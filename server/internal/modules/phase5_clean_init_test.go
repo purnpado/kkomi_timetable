@@ -44,10 +44,20 @@ func TestPhase5EnsureCleanInitAdminOnly(t *testing.T) {
 		t.Fatalf("EnsureCleanInit 이후 IsDemoMode()는 false여야 합니다")
 	}
 
-	// 3. 기본 일과시간표 7건 및 학교 기본설정 1건이 존재해야 함
+	// 3. 기본 일과시간표 8건(1~7교시 + 점심시간) 및 학교 기본설정 1건이 존재해야 함
 	bells, err := database.LoadCollection[protocol.BellPeriod](store, "bell_schedule")
-	if err != nil || len(bells) != 7 {
-		t.Fatalf("기본 일과시간표 7건이 준비되지 않았습니다: len=%d, err=%v", len(bells), err)
+	if err != nil || len(bells) != 8 {
+		t.Fatalf("기본 일과시간표 8건(1~7교시+점심시간)이 준비되지 않았습니다: len=%d, err=%v", len(bells), err)
+	}
+	hasLunch := false
+	for _, b := range bells {
+		if b.IsBreak {
+			hasLunch = true
+			break
+		}
+	}
+	if !hasLunch {
+		t.Fatalf("기본 일과시간표에 점심시간(IsBreak=true) 항목이 포함되어야 합니다: %+v", bells)
 	}
 	configs, err := database.LoadCollection[protocol.SchoolConfig](store, "school_configs")
 	if err != nil || len(configs) != 1 {

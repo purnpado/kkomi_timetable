@@ -1,5 +1,10 @@
 package protocol
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Role은 업무분장(RBAC) 권한 상수를 정의합니다. 1인의 교사가 여러 권한을 겸임할 수 있습니다.
 type Role string
 
@@ -335,10 +340,23 @@ type SchoolEvent struct {
 	CommittedBy     string         `json:"committedBy"`
 }
 
-// BellPeriod는 교시별 시종시간(수업 중 방해 금지 모드 판정 기준)입니다.
+// BellPeriod는 교시별 시종시간(수업 중 방해 금지 모드 판정 기준) 및 점심시간 구간을 정의합니다.
 type BellPeriod struct {
 	Period    int    `json:"period"`
-	Label     string `json:"label"`     // 예: "1교시", "아침조회"
-	StartTime string `json:"startTime"` // "08:40"
-	EndTime   string `json:"endTime"`   // "09:30"
+	Label     string `json:"label"`             // 예: "1교시", "점심시간"
+	StartTime string `json:"startTime"`         // "08:40"
+	EndTime   string `json:"endTime"`           // "09:30"
+	IsBreak   bool   `json:"isBreak,omitempty"` // true면 점심시간 등 비수업(방해 금지 제외) 구간
+}
+
+// BellRecordID는 bell_schedule 컬렉션에 저장할 정규화된 레코드 키를 반환합니다.
+func BellRecordID(b BellPeriod) string {
+	if b.Period > 0 && !b.IsBreak {
+		return fmt.Sprintf("period-%d", b.Period)
+	}
+	label := strings.TrimSpace(b.Label)
+	if label != "" && !strings.Contains(label, "점심") {
+		return "break-" + label
+	}
+	return "break-lunch"
 }

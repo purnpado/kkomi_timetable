@@ -52,7 +52,11 @@ export default function DashboardView({ user, summary, teachersCount = 0, cellsC
   const pendingReqs = summary?.pendingApprovals || [];
   const openExt = summary?.openExternalExams || [];
   const bells = useMemo(
-    () => [...(summary?.bellSchedule || [])].filter((b) => b.period > 0).sort((a, b) => a.period - b.period),
+    () => [...(summary?.bellSchedule || [])].filter((b) => b.period > 0 && !b.isBreak).sort((a, b) => a.period - b.period),
+    [summary?.bellSchedule]
+  );
+  const lunchBell = useMemo(
+    () => (summary?.bellSchedule || []).find((b) => b.isBreak || b.period === 0) || null,
     [summary?.bellSchedule]
   );
   const bellMap = {};
@@ -75,8 +79,11 @@ export default function DashboardView({ user, summary, teachersCount = 0, cellsC
     if (nowMin >= lastEnd) return { statusLabel: `정규 일과 종료 (${nowHHMM})`, tone: "green", completedCount: bells.length, pct: 100, currentPeriod: 0 };
     const pct = Math.max(0, Math.min(100, Math.round(((nowMin - firstStart) / Math.max(1, lastEnd - firstStart)) * 100)));
     if (currentPeriod > 0) return { statusLabel: `${currentPeriod}교시 수업 중 (${nowHHMM})`, tone: "amber", completedCount, pct, currentPeriod };
+    if (lunchBell && nowMin >= toMinutes(lunchBell.startTime) && nowMin < toMinutes(lunchBell.endTime)) {
+      return { statusLabel: `${lunchBell.label || "점심시간"} (${nowHHMM})`, tone: "green", completedCount, pct, currentPeriod: 0 };
+    }
     return { statusLabel: `쉬는·점심시간 (${nowHHMM})`, tone: "blue", completedCount, pct, currentPeriod: 0 };
-  }, [bells, nowHHMM]);
+  }, [bells, lunchBell, nowHHMM]);
 
   const showSetupGuide = cellsCount === 0 && (hasRole(user, "MASTER") || hasRole(user, "TIMETABLE_ADMIN"));
 
@@ -111,9 +118,16 @@ export default function DashboardView({ user, summary, teachersCount = 0, cellsC
                 <StatusDot tone={timelineState.tone} label={timelineState.statusLabel} />
               </span>
             </div>
-            <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
-              완료 {timelineState.completedCount} / {bells.length}교시
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {lunchBell && (
+                <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {lunchBell.label || "점심시간"} {lunchBell.startTime}~{lunchBell.endTime}
+                </span>
+              )}
+              <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+                완료 {timelineState.completedCount} / {bells.length}교시
+              </span>
+            </div>
           </div>
           <ProgressBar value={timelineState.pct} max={100} tone={timelineState.tone} showPct={false} height={6} />
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(7, bells.length)}, minmax(0, 1fr))`, gap: 6, marginTop: 8 }}>

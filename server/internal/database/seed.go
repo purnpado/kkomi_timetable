@@ -1,7 +1,6 @@
 package database
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -34,8 +33,7 @@ func SeedIfEmpty(s *Store) error {
 	}
 
 	for _, b := range DefaultBellSchedule() {
-		id := fmt.Sprintf("period-%d", b.Period)
-		if err := s.SaveRecord("bell_schedule", id, b); err != nil {
+		if err := s.SaveRecord("bell_schedule", protocol.BellRecordID(b), b); err != nil {
 			return err
 		}
 	}
@@ -226,13 +224,14 @@ func buildSeedTeachers(pwHash string) []protocol.Teacher {
 	}
 }
 
-// DefaultBellSchedule은 기본 1~7교시 일과시간표를 반환합니다.
+// DefaultBellSchedule은 기본 1~7교시 및 점심시간 일과시간표를 반환합니다.
 func DefaultBellSchedule() []protocol.BellPeriod {
 	return []protocol.BellPeriod{
 		{Period: 1, Label: "1교시", StartTime: "08:40", EndTime: "09:30"},
 		{Period: 2, Label: "2교시", StartTime: "09:40", EndTime: "10:30"},
 		{Period: 3, Label: "3교시", StartTime: "10:40", EndTime: "11:30"},
 		{Period: 4, Label: "4교시", StartTime: "11:40", EndTime: "12:30"},
+		{Period: 0, Label: "점심시간", StartTime: "12:30", EndTime: "13:30", IsBreak: true},
 		{Period: 5, Label: "5교시", StartTime: "13:30", EndTime: "14:20"},
 		{Period: 6, Label: "6교시", StartTime: "14:30", EndTime: "15:20"},
 		{Period: 7, Label: "7교시", StartTime: "15:30", EndTime: "16:20"},

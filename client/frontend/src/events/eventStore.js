@@ -141,12 +141,15 @@ export async function apiFetch(serverUrl, path, teacherId, options = {}) {
   return data;
 }
 
-// 현재 시각이 시종시간표 기준 수업 중인지 판별합니다. (수업 중 방해 금지 모드)
+// 현재 시각이 시종시간표 기준 수업 중인지 판별합니다. (수업 중 방해 금지 모드, 점심/휴식 구간 제외)
 export function checkInClassNow(bellSchedule = []) {
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   for (const b of bellSchedule) {
     if (hhmm >= b.startTime && hhmm <= b.endTime) {
+      if (b.isBreak || b.period <= 0) {
+        return { inClass: false, periodLabel: b.label || "점심시간" };
+      }
       return { inClass: true, periodLabel: b.label };
     }
   }

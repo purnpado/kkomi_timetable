@@ -252,12 +252,13 @@ func TestFullAPIEndpointsE2E(t *testing.T) {
 		t.Fatalf("학년·학급별 기초 시간표 자동 편성 실패: status=%d", code)
 	}
 
-	// 8. 정규 일과시간 설정, 과목별 상이 시험시간 배정 및 시스템 전체 초기화 검증
+	// 8. 정규 일과시간 설정(점심시간 포함), 과목별 상이 시험시간 배정 및 시스템 전체 초기화 검증
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/calendar/bells", tokTimetable, []protocol.BellPeriod{
 		{Period: 1, Label: "1교시", StartTime: "08:50", EndTime: "09:35"},
+		{Period: 0, Label: "점심시간", StartTime: "12:20", EndTime: "13:20", IsBreak: true},
 		{Period: 2, Label: "2교시", StartTime: "09:45", EndTime: "10:30"},
 	})
-	if code != http.StatusOK || !strings.Contains(string(raw), "08:50") {
+	if code != http.StatusOK || !strings.Contains(string(raw), "08:50") || !strings.Contains(string(raw), "점심시간") {
 		t.Fatalf("정규 일과시간 설정 실패: status=%d, body=%s", code, string(raw))
 	}
 

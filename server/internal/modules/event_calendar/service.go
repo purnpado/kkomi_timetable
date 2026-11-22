@@ -38,15 +38,32 @@ func (s *Service) ListEvents() ([]protocol.SchoolEvent, error) {
 	return events, nil
 }
 
+func sortBellSchedule(bells []protocol.BellPeriod) {
+	sort.Slice(bells, func(i, j int) bool {
+		if bells[i].StartTime != bells[j].StartTime && bells[i].StartTime != "" && bells[j].StartTime != "" {
+			return bells[i].StartTime < bells[j].StartTime
+		}
+		if bells[i].Period != bells[j].Period {
+			return bells[i].Period < bells[j].Period
+		}
+		return bells[i].Label < bells[j].Label
+	})
+}
+
+func isAllowedBellItem(b protocol.BellPeriod) bool {
+	if b.Period > 0 {
+		return true
+	}
+	return b.IsBreak || (b.Period == 0 && strings.Contains(b.Label, "점심"))
+}
+
 // ListBellSchedule은 현재 적용 중인 정규 교시별 시종시간표를 반환합니다.
 func (s *Service) ListBellSchedule() ([]protocol.BellPeriod, error) {
 	bells, err := database.LoadCollection[protocol.BellPeriod](s.store, "bell_schedule")
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(bells, func(i, j int) bool {
-		return bells[i].Period < bells[j].Period
-	})
+	sortBellSchedule(bells)
 	return bells, nil
 }
 
@@ -66,10 +83,10 @@ func (s *Service) EffectiveBellSchedule(dateStr string) ([]protocol.BellPeriod, 
 		return base, nil
 	}
 
-	merged := make(map[int]protocol.BellPeriod, len(base))
+	merged := make(map[string]protocol.BellPeriod, len(base))
 	for _, b := range base {
-		if b.Period > 0 {
-			merged[b.Period] = b
+		if isAllowedBellItem(b) {
+			merged[protocol.BellRecordID(b)] = b
 		}
 	}
 	for _, ev := range events {
@@ -77,17 +94,20 @@ func (s *Service) EffectiveBellSchedule(dateStr string) ([]protocol.BellPeriod, 
 			continue
 		}
 		for _, ov := range ev.BellOverride {
-			if ov.Period <= 0 {
+			if !isAllowedBellItem(ov) {
 				continue
 			}
+			key := protocol.BellRecordID(ov)
 			if ov.Label == "" {
-				if prev, ok := merged[ov.Period]; ok && prev.Label != "" {
+				if prev, ok := merged[key]; ok && prev.Label != "" {
 					ov.Label = prev.Label
+				} else if ov.IsBreak || ov.Period == 0 {
+					ov.Label = "점심시간"
 				} else {
 					ov.Label = fmt.Sprintf("%d교시", ov.Period)
 				}
 			}
-			merged[ov.Period] = ov
+			merged[key] = ov
 		}
 	}
 
@@ -95,13 +115,11 @@ func (s *Service) EffectiveBellSchedule(dateStr string) ([]protocol.BellPeriod, 
 	for _, b := range merged {
 		out = append(out, b)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].Period < out[j].Period
-	})
+	sortBellSchedule(out)
 	return out, nil
 }
 
-// SaveBellSchedule은 마스터 또는 시간표 담당교사가 정규 일과시간(1~7교시 시작·종료 시각)을 저장합니다.
+// SaveBellSchedule은 마스터 또는 시간표 담당교사가 정규 일과시간(1~7교시 및 점심시간 시작·종료 시각)을 저장합니다.
 func (s *Service) SaveBellSchedule(bells []protocol.BellPeriod, actorName string) ([]protocol.BellPeriod, error) {
 	if len(bells) == 0 {
 		return nil, fmt.Errorf("저장할 일과시간 데이터가 비어 있습니다")
@@ -111,13 +129,18 @@ func (s *Service) SaveBellSchedule(bells []protocol.BellPeriod, actorName string
 			return err
 		}
 		for _, b := range bells {
-			if b.Period <= 0 {
+			if !isAllowedBellItem(b) {
 				continue
 			}
-			if b.Label == "" {
+			if b.Period == 0 && (b.IsBreak || strings.Contains(b.Label, "점심")) {
+				b.IsBreak = true
+				if strings.TrimSpace(b.Label) == "" {
+					b.Label = "점심시간"
+				}
+			} else if strings.TrimSpace(b.Label) == "" {
 				b.Label = fmt.Sprintf("%d교시", b.Period)
 			}
-			if err := tx.SaveRecord("bell_schedule", fmt.Sprintf("period-%d", b.Period), b); err != nil {
+			if err := tx.SaveRecord("bell_schedule", protocol.BellRecordID(b), b); err != nil {
 				return err
 			}
 		}
@@ -132,8 +155,8 @@ func (s *Service) SaveBellSchedule(bells []protocol.BellPeriod, actorName string
 	if s.bus != nil {
 		s.bus.Publish(protocol.DomainEvent{
 			Type:      protocol.EventBellScheduleChanged,
-			Title:     "⏰ 정규 일과시간표(시종시간) 변경 반영",
-			Message:   "1~7교시 일과시간 설정이 갱신되어 전 교원 시간표 및 방해 금지 타이머에 적용되었습니다.",
+			Title:     "정규 일과시간표(시종시간) 변경 반영",
+			Message:   "1~7교시 및 점심시간 일과시간 설정이 갱신되어 전 교원 시간표 및 방해 금지 타이머에 적용되었습니다.",
 			ActorName: actorName,
 			Payload:   saved,
 		})

@@ -298,12 +298,14 @@ export default function BaseTimetableBuilder({
             </thead>
             <tbody>
               {PERIODS.map((p) => {
-                const bell = (bellSchedule || []).find((b) => b.period === p);
+                const bell = (bellSchedule || []).find((b) => b.period === p && !b.isBreak);
+                const lunchBell = p === 4 ? (bellSchedule || []).find((b) => b.isBreak || b.period === 0) : null;
                 return (
-                <tr key={p}>
+                <React.Fragment key={p}>
+                <tr>
                   <td>
                     <b>{p}교시</b>
-                    {bell && <div style={{ fontSize: 10.5, color: "#64748b" }}>{bell.startTime}~{bell.endTime}</div>}
+                    {bell && <div style={{ fontSize: 10.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{bell.startTime}~{bell.endTime}</div>}
                   </td>
                   {[1, 2, 3, 4, 5].map((d) => {
                     const slot = findSlot(d, p);
@@ -362,6 +364,14 @@ export default function BaseTimetableBuilder({
                     );
                   })}
                 </tr>
+                {lunchBell && (
+                  <tr style={{ background: "#f0fdf4" }}>
+                    <td colSpan={6} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "#087f5b", fontVariantNumeric: "tabular-nums" }}>
+                      {lunchBell.label || "점심시간"} · {lunchBell.startTime}~{lunchBell.endTime}
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
                 );
               })}
             </tbody>

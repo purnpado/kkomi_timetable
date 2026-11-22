@@ -73,7 +73,7 @@ func EnsureCleanInit(s *Store) error {
 			return err
 		}
 		for _, b := range DefaultBellSchedule() {
-			if err := tx.SaveRecord("bell_schedule", fmt.Sprintf("period-%d", b.Period), b); err != nil {
+			if err := tx.SaveRecord("bell_schedule", protocol.BellRecordID(b), b); err != nil {
 				return err
 			}
 		}
@@ -148,7 +148,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 				return err
 			}
 			for _, b := range DefaultBellSchedule() {
-				if err := tx.SaveRecord("bell_schedule", fmt.Sprintf("period-%d", b.Period), b); err != nil {
+				if err := tx.SaveRecord("bell_schedule", protocol.BellRecordID(b), b); err != nil {
 					return err
 				}
 			}
