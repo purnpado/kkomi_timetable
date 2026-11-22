@@ -83,6 +83,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/auth/change-password", a.handleChangePassword)
 	mux.HandleFunc("/api/auth/reset-password", a.handleResetPassword)
 	mux.HandleFunc("/api/teachers", a.handleTeachers)
+	mux.HandleFunc("/api/teachers/batch", a.handleTeachersBatch)
 	mux.HandleFunc("/api/teachers/import-xlsx", a.handleImportTeachersXLSX)
 	mux.HandleFunc("/api/teachers/roles", a.handleUpdateRoles)
 	mux.HandleFunc("/api/teachers/handover", a.handleRoleHandover)

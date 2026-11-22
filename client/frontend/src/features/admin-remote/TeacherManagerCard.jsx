@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Download, KeyRound, Pencil, ShieldAlert, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { Download, KeyRound, Pencil, Search, ShieldAlert, Sparkles, Trash2, Upload, UserPlus, X } from "lucide-react";
 import {
   apiFetch,
   effectiveTeacherType,
@@ -11,46 +11,106 @@ import {
   isSystemAdminAccount,
   TEACHER_TYPES,
 } from "../../events/eventStore";
+import {
+  deriveShortSubject,
+  findSubjectMeta,
+  generateUniqueUsername,
+  getAllSubjects,
+  getCurriculumGroups,
+} from "../../constants/curriculum2022";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import AppTooltip from "../../components/ui/AppTooltip";
+import TeacherQuickBatchPanel from "./TeacherQuickBatchPanel";
 
 const DEFAULT_POSITIONS = new Set(TEACHER_TYPES.map((m) => m.defaultPosition));
 const DEFAULT_SUBJECTS = new Set(TEACHER_TYPES.map((m) => m.defaultSubject));
+const ALL_2022_SUBJECTS = getAllSubjects("ALL");
 
 // TeacherManagerCard는 최고관리자 또는 시간표 담당교사가 클라이언트에서 신규 교사 등록·수정,
-// 비교과 유형 및 결보강 대타 제외 설정, 명렬표 엑셀 다운로드/일괄 업로드를 수행하는 관리 카드입니다.
+// 2022 개정 교육과정 교과목 기반 스마트 단건·일괄 등록, 비교과 유형 설정, 명렬표 엑셀 입출력을 수행하는 관리 카드입니다.
 export default function TeacherManagerCard({ serverUrl, user, teachers, onRefresh, onNotify, showSystemAdminSection = false }) {
+  const [entryMode, setEntryMode] = useState("SINGLE"); // SINGLE | BATCH
+  const [schoolLevel, setSchoolLevel] = useState("HIGH");
+  const [selectedGroup, setSelectedGroup] = useState("국어");
   const [editingId, setEditingId] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
+  const [usernameEdited, setUsernameEdited] = useState(false);
   const [teacherType, setTeacherType] = useState("SUBJECT");
   const [hasClasses, setHasClasses] = useState(true);
   const [substituteExempt, setSubstituteExempt] = useState(false);
   const [subject, setSubject] = useState("국어");
+  const [shortSubject, setShortSubject] = useState("국어");
   const [position, setPosition] = useState("평교사");
   const [homeroomClass, setHomeroomClass] = useState("");
   const [defaultRoom, setDefaultRoom] = useState("");
   const [transferDate, setTransferDate] = useState("2026-03-01");
   const [itinerantDaysText, setItinerantDaysText] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("ALL"); // ALL | SUBJECT | NON_SUBJECT
   const [confirmTarget, setConfirmTarget] = useState(null);
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const systemAdmin = useMemo(() => (teachers || []).find(isSystemAdminAccount), [teachers]);
+  const curriculumGroups = useMemo(() => getCurriculumGroups(schoolLevel), [schoolLevel]);
+  const activeGroupSubjects = useMemo(() => {
+    const found = curriculumGroups.find((g) => g.group === selectedGroup) || curriculumGroups[0];
+    return found?.items || [];
+  }, [curriculumGroups, selectedGroup]);
+  const filteredTeachers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return facultyTeachers.filter((t) => {
+      const effType = effectiveTeacherType(t);
+      if (typeFilter === "SUBJECT" && effType !== "SUBJECT") return false;
+      if (typeFilter === "NON_SUBJECT" && effType === "SUBJECT") return false;
+      if (!q) return true;
+      return [t.name, t.username, t.subject, t.homeroomClass, t.defaultRoom, t.position]
+        .some((v) => String(v || "").toLowerCase().includes(q));
+    });
+  }, [facultyTeachers, searchQuery, typeFilter]);
 
   const resetForm = () => {
     setEditingId("");
     setName("");
     setUsername("");
+    setUsernameEdited(false);
     setTeacherType("SUBJECT");
     setHasClasses(true);
     setSubstituteExempt(false);
     setSubject("국어");
+    setShortSubject("국어");
     setPosition("평교사");
     setHomeroomClass("");
     setDefaultRoom("");
     setTransferDate("2026-03-01");
     setItinerantDaysText("");
+  };
+
+  const applySubjectMeta = (nextSubj) => {
+    setSubject(nextSubj);
+    const meta = findSubjectMeta(nextSubj);
+    if (!meta) {
+      setShortSubject(deriveShortSubject(nextSubj));
+      return;
+    }
+    setShortSubject(meta.shortName || deriveShortSubject(nextSubj));
+    if (meta.teacherType) {
+      setTeacherType(meta.teacherType);
+      setHasClasses(Boolean(meta.hasClasses));
+      setSubstituteExempt(Boolean(meta.substituteExempt));
+      if (!editingId && (!position || DEFAULT_POSITIONS.has(position))) {
+        setPosition(meta.defaultPosition || "평교사");
+      }
+    } else {
+      setTeacherType("SUBJECT");
+      setHasClasses(true);
+      setSubstituteExempt(false);
+      if (!editingId && (!position || DEFAULT_POSITIONS.has(position))) {
+        setPosition("평교사");
+      }
+    }
+    if (!editingId) setDefaultRoom(meta.defaultRoom || "");
   };
 
   const handleTeacherTypeChange = (nextType) => {
@@ -60,19 +120,29 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     setSubstituteExempt(meta.defaultSubstituteExempt);
     if (!editingId) {
       if (!position || DEFAULT_POSITIONS.has(position)) setPosition(meta.defaultPosition);
-      if (!subject || DEFAULT_SUBJECTS.has(subject)) setSubject(meta.defaultSubject);
+      if (!subject || DEFAULT_SUBJECTS.has(subject)) applySubjectMeta(meta.defaultSubject);
+    }
+  };
+
+  const handleNameChange = (nextName) => {
+    setName(nextName);
+    if (!editingId && !usernameEdited) {
+      setUsername(generateUniqueUsername(nextName, teachers));
     }
   };
 
   const handleStartEdit = (t) => {
+    setEntryMode("SINGLE");
     const effType = effectiveTeacherType(t);
     setEditingId(t.id);
     setName(t.name || "");
     setUsername(t.username || "");
+    setUsernameEdited(true);
     setTeacherType(effType);
     setHasClasses(hasRegularClasses(t));
     setSubstituteExempt(isSubstituteExcluded(t));
     setSubject(t.subject || "");
+    setShortSubject(t.shortSubject || deriveShortSubject(t.subject || ""));
     setPosition(t.position || "평교사");
     setHomeroomClass(t.homeroomClass || "");
     setDefaultRoom(t.defaultRoom || "");
@@ -102,6 +172,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             substituteExempt,
             position: position.trim() || getTeacherTypeMeta(teacherType).defaultPosition,
             subject: subject.trim() || getTeacherTypeMeta(teacherType).defaultSubject,
+            shortSubject: shortSubject.trim() || deriveShortSubject(subject),
             defaultRoom: defaultRoom.trim(),
             homeroomClass: homeroomClass.trim(),
             transferDate,
@@ -166,7 +237,13 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
         <h3 style={{ margin: 0, fontSize: 15 }}>
           <UserPlus size={15} style={{ verticalAlign: "middle" }} /> 교사·비교과·교과교실 기초 명렬표 ({facultyTeachers.length}명)
         </h3>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button type="button" className={`btn btn-sm ${entryMode === "SINGLE" ? "btn-primary" : ""}`} onClick={() => setEntryMode("SINGLE")}>
+            단건 등록
+          </button>
+          <button type="button" className={`btn btn-sm ${entryMode === "BATCH" ? "btn-primary" : ""}`} onClick={() => setEntryMode("BATCH")}>
+            <Sparkles size={13} /> 2022 개정 스마트 일괄 등록
+          </button>
           <button
             type="button"
             className="btn btn-sm"
@@ -177,52 +254,131 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
           >
             <Download size={13} /> 교사 명렬표 엑셀 (.xlsx)
           </button>
-          <label className="btn btn-sm btn-primary" style={{ cursor: "pointer" }}>
-            <Upload size={13} /> 명렬표 엑셀 일괄 업로드
+          <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+            <Upload size={13} /> 명렬표 엑셀 업로드
             <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => handleImportTeachersXLSX(e.target.files?.[0])} />
           </label>
         </div>
       </div>
 
-      <form onSubmit={handleSaveTeacher} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 8 }}>
-          <input className="input" placeholder="성명 (예: 박새별)" value={name} onChange={(e) => setName(e.target.value)} required />
-          <input className="input" placeholder="아이디 (예: teacher01)" value={username} onChange={(e) => setUsername(e.target.value)} disabled={Boolean(editingId)} required />
-          <select className="select" value={teacherType} onChange={(e) => handleTeacherTypeChange(e.target.value)}>
-            {TEACHER_TYPES.map((tp) => (
-              <option key={tp.value} value={tp.value}>{tp.label}</option>
-            ))}
-          </select>
-          <input className="input" placeholder="담당과목 (예: 수학/보건)" value={subject} onChange={(e) => setSubject(e.target.value)} required />
-          <input className="input" placeholder="직위 (예: 평교사)" value={position} onChange={(e) => setPosition(e.target.value)} />
-          <input className="input" placeholder="담임학급 (예: 1-3)" value={homeroomClass} onChange={(e) => setHomeroomClass(e.target.value)} />
-          <input className="input" placeholder="전용교과교실" value={defaultRoom} onChange={(e) => setDefaultRoom(e.target.value)} />
-          <input className="input" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} title="현임교 전입일" />
-          <input className="input" placeholder="순회요일 (예: 1,3,5)" value={itinerantDaysText} onChange={(e) => setItinerantDaysText(e.target.value)} />
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <input type="checkbox" checked={hasClasses} onChange={(e) => setHasClasses(e.target.checked)} />
-              정규 수업 담당 (시간표 자동 편성 포함)
-            </label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <input type="checkbox" checked={substituteExempt} onChange={(e) => setSubstituteExempt(e.target.checked)} />
-              결보강 대타 후보에서 제외
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: 6 }}>
-            {editingId && (
-              <button type="button" className="btn btn-sm" onClick={resetForm}>
-                <X size={13} /> 편집 취소
-              </button>
-            )}
-            <button type="submit" className="btn btn-sm btn-primary">
-              {editingId ? "교원 정보 수정 저장" : "교사 등록/갱신"}
+      {entryMode === "BATCH" ? (
+        <TeacherQuickBatchPanel serverUrl={serverUrl} user={user} existingTeachers={facultyTeachers} onRefresh={onRefresh} onNotify={onNotify} />
+      ) : (
+        <form onSubmit={handleSaveTeacher} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingBottom: 6, borderBottom: "1px solid #e2e8f0" }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>2022 개정 교과 빠른 선택:</span>
+            <button
+              type="button"
+              className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`}
+              style={{ fontSize: 11, padding: "3px 8px" }}
+              onClick={() => {
+                setSchoolLevel("HIGH");
+                setSelectedGroup(getCurriculumGroups("HIGH")[0]?.group || "국어");
+              }}
+            >
+              고등학교
             </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`}
+              style={{ fontSize: 11, padding: "3px 8px" }}
+              onClick={() => {
+                setSchoolLevel("MIDDLE");
+                setSelectedGroup(getCurriculumGroups("MIDDLE")[0]?.group || "국어");
+              }}
+            >
+              중학교
+            </button>
+            <select className="select" style={{ width: 145, padding: "4px 8px", fontSize: 11.5 }} value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}>
+              {curriculumGroups.map((g) => <option key={g.group} value={g.group}>{g.group}</option>)}
+            </select>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {activeGroupSubjects.map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  className={`btn btn-sm ${subject === item.name ? "btn-green" : ""}`}
+                  style={{ fontSize: 11, padding: "3px 8px" }}
+                  onClick={() => applySubjectMeta(item.name)}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 8 }}>
+            <input className="input" placeholder="성명 (예: 박새별)" value={name} onChange={(e) => handleNameChange(e.target.value)} required />
+            <input
+              className="input"
+              placeholder="아이디 (자동 생성)"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setUsernameEdited(true);
+              }}
+              disabled={Boolean(editingId)}
+              required
+            />
+            <select className="select" value={teacherType} onChange={(e) => handleTeacherTypeChange(e.target.value)}>
+              {TEACHER_TYPES.map((tp) => <option key={tp.value} value={tp.value}>{tp.label}</option>)}
+            </select>
+            <input
+              className="input"
+              list="kkomi-curriculum-2022"
+              placeholder="담당과목 (예: 공통국어)"
+              value={subject}
+              onChange={(e) => applySubjectMeta(e.target.value)}
+              required
+            />
+            <input className="input" placeholder="단축명(2자)" value={shortSubject} onChange={(e) => setShortSubject(e.target.value)} maxLength={4} />
+            <input className="input" placeholder="직위 (예: 평교사)" value={position} onChange={(e) => setPosition(e.target.value)} />
+            <input className="input" placeholder="담임학급 (예: 1-3)" value={homeroomClass} onChange={(e) => setHomeroomClass(e.target.value)} />
+            <input className="input" placeholder="전용교과교실" value={defaultRoom} onChange={(e) => setDefaultRoom(e.target.value)} />
+            <input className="input" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} title="현임교 전입일" />
+            <input className="input" placeholder="순회요일 (예: 1,3,5)" value={itinerantDaysText} onChange={(e) => setItinerantDaysText(e.target.value)} />
+          </div>
+          <datalist id="kkomi-curriculum-2022">
+            {ALL_2022_SUBJECTS.map((item) => <option key={item.name} value={item.name}>{`${item.group} · ${item.shortName}`}</option>)}
+          </datalist>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <input type="checkbox" checked={hasClasses} onChange={(e) => setHasClasses(e.target.checked)} />
+                정규 수업 담당 (시간표 자동 편성 포함)
+              </label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <input type="checkbox" checked={substituteExempt} onChange={(e) => setSubstituteExempt(e.target.checked)} />
+                결보강 대타 후보에서 제외
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {editingId && (
+                <button type="button" className="btn btn-sm" onClick={resetForm}>
+                  <X size={13} /> 편집 취소
+                </button>
+              )}
+              <button type="submit" className="btn btn-sm btn-primary">
+                {editingId ? "교원 정보 수정 저장" : "교사 등록/갱신"}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+        <div style={{ position: "relative", flex: "1 1 220px", maxWidth: 320 }}>
+          <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "#64748b" }} />
+          <input className="input" style={{ paddingLeft: 28, paddingTop: 5, paddingBottom: 5, fontSize: 12.5 }} placeholder="성명·과목·담임·전용실 검색" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
-      </form>
+        <div style={{ display: "flex", gap: 5 }}>
+          {[["ALL", "전체"], ["SUBJECT", "교과"], ["NON_SUBJECT", "비교과·특수"]].map(([val, lbl]) => (
+            <button key={val} type="button" className={`btn btn-sm ${typeFilter === val ? "btn-primary" : ""}`} onClick={() => setTypeFilter(val)}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div style={{ maxHeight: 260, overflowY: "auto" }}>
         <table className="table">
@@ -230,7 +386,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             <tr><th>성명 (아이디)</th><th>구분 · 과목</th><th>담임 / 전용실</th><th>수업 · 대타</th><th>전입일 · 순회</th><th>관리</th></tr>
           </thead>
           <tbody>
-            {facultyTeachers.map((t) => {
+            {filteredTeachers.map((t) => {
               const effType = effectiveTeacherType(t);
               const meta = getTeacherTypeMeta(effType);
               const clsOn = hasRegularClasses(t);

@@ -3,7 +3,10 @@ import { Building2, CheckCircle2, Download, Plus, Save, Sparkles, Trash2, Upload
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { FoldCard, HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
+import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
+
+const LOAD_SUBJECTS_2022 = getAllSubjects("ALL");
 
 const DAY_LABELS = [
   { key: 1, label: "월" },
@@ -353,7 +356,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onRef
             >
               {regularTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>)}
             </select>
-            <input className="input" placeholder="과목명" value={formSubject} onChange={(e) => setFormSubject(e.target.value)} required />
+            <input className="input" list="curriculum-2022-load-subjects" placeholder="과목명 (2022 개정 자동완성)" value={formSubject} onChange={(e) => setFormSubject(e.target.value)} required />
             <select className="select" value={formRoom} onChange={(e) => setFormRoom(e.target.value)}>
               <option value="">일반 학급교실</option>
               {(config.specialRooms || []).map((rm) => <option key={rm.id} value={rm.name}>{rm.name}</option>)}
@@ -361,6 +364,9 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onRef
             <input className="input" type="number" min={1} max={4} title="연속수업 시수(1=단시간, 2=2연강)" value={formBlock} onChange={(e) => setFormBlock(e.target.value)} placeholder="연속시수" />
             <input className="input" value={formSimGroup} onChange={(e) => setFormSimGroup(e.target.value)} placeholder="동시수업 그룹(선택)" />
           </div>
+          <datalist id="curriculum-2022-load-subjects">
+            {LOAD_SUBJECTS_2022.map((item) => <option key={item.name} value={item.name}>{item.group}</option>)}
+          </datalist>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <b style={{ fontSize: 12 }}>복수 코티칭 협력교사 (선택):</b>
             {regularTeachers

@@ -111,3 +111,63 @@ func TestStage1APINonSubjectAndSpecialClass(t *testing.T) {
 		t.Fatalf("특수학급고사실 대타 추천 API 실패: status=%d, body=%s", code, string(raw))
 	}
 }
+
+// TestStage1BatchTeachersAPI는 2022 개정 교과 기반 다수 교원 스마트 일괄 등록, 아이디 자동 생성,
+// 기존 교원 통계 보존 및 비-MASTER 권한 상승 차단을 검증합니다.
+func TestStage1BatchTeachersAPI(t *testing.T) {
+	_, h := newTestServerApp(t)
+	tokTimetable := loginForToken(t, h, "timetable", "1234")
+
+	// 1. 시간표 담당교사(TIMETABLE_ADMIN)가 2022 개정 과목 및 비교과 교원을 일괄 등록 (빈 아이디 자동 생성 포함)
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/teachers/batch", tokTimetable, map[string]interface{}{
+		"teachers": []map[string]interface{}{
+			{"name": "김신규", "subject": "공통국어", "shortSubject": "공국", "homeroomClass": "1-3"},
+			{"name": "김신규", "subject": "통합과학", "shortSubject": "통과", "defaultRoom": "과학실1"},
+			{"name": "신특수", "subject": "특수학급", "shortSubject": "특수", "teacherType": "SPECIAL", "hasClasses": false, "substituteExempt": true, "defaultRoom": "특수학급실"},
+		},
+	})
+	if code != http.StatusOK || !strings.Contains(string(raw), `"savedCount":3`) {
+		t.Fatalf("교사 일괄 등록 API 실패: status=%d, body=%s", code, string(raw))
+	}
+
+	var batchRes struct {
+		SavedCount int                `json:"savedCount"`
+		Teachers   []protocol.Teacher `json:"teachers"`
+	}
+	if err := json.Unmarshal(raw, &batchRes); err != nil || len(batchRes.Teachers) != 3 {
+		t.Fatalf("교사 일괄 등록 응답 파싱 실패: err=%v, raw=%s", err, string(raw))
+	}
+	if batchRes.Teachers[0].Username == "" || batchRes.Teachers[0].Username == batchRes.Teachers[1].Username {
+		t.Fatalf("동명이인 자동 아이디가 중복되거나 비어 있습니다: %+v", batchRes.Teachers)
+	}
+	if !batchRes.Teachers[2].InternalExamExempt || batchRes.Teachers[2].TeacherType != protocol.TeacherTypeSpecial {
+		t.Fatalf("일괄 등록 특수교사의 자동 고사장 전담 제외 설정 누락: %+v", batchRes.Teachers[2])
+	}
+
+	// 2. 기존 교원(t06 강국어)을 일괄 갱신해도 기존 통계가 보존되는지 검증
+	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/teachers/batch", tokTimetable, map[string]interface{}{
+		"teachers": []map[string]interface{}{
+			{"id": "t06", "username": "t06", "name": "강국어", "subject": "화법과 언어", "shortSubject": "화언"},
+		},
+	})
+	if code != http.StatusOK || !strings.Contains(string(raw), "화법과 언어") {
+		t.Fatalf("기존 교원 일괄 갱신 실패: status=%d, body=%s", code, string(raw))
+	}
+	var updRes struct {
+		Teachers []protocol.Teacher `json:"teachers"`
+	}
+	_ = json.Unmarshal(raw, &updRes)
+	if len(updRes.Teachers) != 1 || updRes.Teachers[0].SubstitutionCount == 0 {
+		t.Fatalf("기존 교원 일괄 갱신 후 결보강 통계가 초기화되었습니다: %+v", updRes.Teachers)
+	}
+
+	// 3. 비-MASTER 교사가 일괄 등록으로 MASTER 권한 부여 시도 시 차단 검증
+	code, _ = doRecorderReq(t, h, http.MethodPost, "/api/teachers/batch", tokTimetable, map[string]interface{}{
+		"teachers": []map[string]interface{}{
+			{"name": "권한탈취", "username": "escalate", "subject": "국어", "roles": []string{"MASTER", "TEACHER"}},
+		},
+	})
+	if code == http.StatusOK {
+		t.Fatalf("비-MASTER 계정이 일괄 등록으로 MASTER 권한을 부여했는데 차단되지 않았습니다")
+	}
+}

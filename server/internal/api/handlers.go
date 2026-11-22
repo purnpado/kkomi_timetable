@@ -128,6 +128,33 @@ func (a *ServerApp) handleTeachers(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
 }
 
+func (a *ServerApp) handleTeachersBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleMaster, protocol.RoleTimetableAdmin)
+	if !ok {
+		return
+	}
+	var body struct {
+		Teachers []protocol.Teacher `json:"teachers"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	saved, err := a.Auth.SaveTeachersBatchByActor(actor, body.Teachers)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"savedCount": len(saved),
+		"teachers":   saved,
+	})
+}
+
 func (a *ServerApp) handleUpdateRoles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
