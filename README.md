@@ -19,9 +19,9 @@
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
 
-> **운영 원칙 (선 테스트 후 빌드 & GitHub Releases 기반 자동 업데이트):**
+> **운영 원칙 (선 테스트 후 빌드 · Gitea 프리뷰 우선 → 안정화 후 GitHub 정식 릴리즈):**
 > 1. **추측 구현 금지 ([AGENTS.md](AGENTS.md)):** 모든 변경은 로컬에서 `go vet ./...`, `go test -v ./...`(단위 + API/WebSocket E2E) 및 프론트엔드 빌드로 실제 검증을 통과한 뒤에만 `bin/` 및 릴리즈 빌드를 실행합니다.
-> 2. **현재 정식 릴리즈 버전 (`v0.2.0`):** `시스템·초기화·권한` 화면 또는 클라이언트 패치 기능에서 **GitHub Releases(`purnpado/kkomi_timetable`)** 최신 버전을 조회하고 서버·클라이언트를 원클릭으로 자동 업데이트할 수 있습니다.
+> 2. **이원화 릴리즈 운영 (`Gitea 프리뷰` → `GitHub 정식`):** 수정·검증 배포본은 **Gitea(`purnpadosori/kkomi_timetable`)** 프리뷰(`prerelease`, `scripts/release_gitea_preview.sh`)로 우선 배포하여 점검하고, 안정화 확인 후 **GitHub Releases(`purnpado/kkomi_timetable`)** 정식 버전을 갱신합니다(`v0.2.0` 기준 자동 업데이트 지원).
 
 ---
 
@@ -125,7 +125,8 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.0_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.0.zip`
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.0_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.0.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.0` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.

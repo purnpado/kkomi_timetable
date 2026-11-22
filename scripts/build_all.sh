@@ -152,6 +152,32 @@ PYEOF
 cp "$ROOT_DIR/dist/release/꼬미시간_v${VERSION}_windows_portable.zip" "$ROOT_DIR/dist/release/kkomi-timetable_v${VERSION}.zip"
 rm -rf "$STAGE_DIR"
 
+(
+  cd "$ROOT_DIR/dist/release"
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 *.exe *.zip > SHA256SUMS.txt
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum *.exe *.zip > SHA256SUMS.txt
+  fi
+)
+
+cat << NOTES > "$ROOT_DIR/dist/release/RELEASE_NOTES.md"
+# 꼬미시간 v${VERSION} 프리뷰 · Windows 배포 안내
+
+## 주요 변경 내역
+- 1~6단계 통합 고도화 완료 (비교과·특수반 전담 배정, 시간표 전수 탐색/FET 복구/창체·시수 원장, 교내·외부 시험감독 내규, 월간 달력/주간업무표/휴업일 차감, Radix 시각화 키트, 꼬미시간서버 Wails v3 GUI 컨트롤 센터 & 트레이)
+
+## 업데이트 및 실행 방법
+1. **처음 설치:** \`꼬미시간_v${VERSION}_windows_portable.zip\` 압축을 원하는 폴더(예: \`D:\\꼬미시간\`)에 풉니다. (기존 사용자 \`data/\`, \`backups/\` 폴더는 자동 보존됩니다.)
+2. **기존 사용자 수동 업데이트:** 실행 중인 프로그램을 닫은 뒤 \`꼬미시간서버.exe\` 또는 \`꼬미시간.exe\` 파일을 교체하세요.
+3. **무결성 확인:** 첨부된 \`SHA256SUMS.txt\`로 실행 파일과 압축 파일의 SHA-256 지문값을 대조할 수 있습니다.
+
+## Windows 학교·사무실 PC 실행 시 유의사항
+- 코드 서명이 없는 초기 배포본이므로 Windows **SmartScreen** 경고가 나타나면 \`[추가 정보] → [실행]\`을 눌러 실행하세요.
+- 백신(V3 등)에서 "처음 보는 프로그램 분석" 안내가 표시될 수 있으나 외부로 자료를 전송하지 않는 로컬 포터블 프로그램입니다.
+- \`Program Files\` 대신 쓰기 권한이 있는 사용자 폴더에 압축 해제해 실행하세요.
+NOTES
+
 echo "============================================================"
 echo "✅ 빌드 및 Windows 릴리즈 완료!"
 ls -lh bin/darwin/ bin/windows/ dist/release/
