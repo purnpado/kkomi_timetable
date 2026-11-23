@@ -1,0 +1,160 @@
+import React from "react";
+import { Building2, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import { cloneCurriculumPreset } from "../../constants/curriculumPresets2022";
+import { apiFetch } from "../../events/eventStore";
+import BellScheduleEditor from "../timetable/BellScheduleEditor";
+
+const MIDDLE_BELLS = [
+  { period: 1, label: "1교시", startTime: "08:50", endTime: "09:35" },
+  { period: 2, label: "2교시", startTime: "09:45", endTime: "10:30" },
+  { period: 3, label: "3교시", startTime: "10:40", endTime: "11:25" },
+  { period: 4, label: "4교시", startTime: "11:35", endTime: "12:20" },
+  { period: 0, label: "점심시간", startTime: "12:20", endTime: "13:20", isBreak: true },
+  { period: 5, label: "5교시", startTime: "13:20", endTime: "14:05" },
+  { period: 6, label: "6교시", startTime: "14:15", endTime: "15:00" },
+  { period: 7, label: "7교시", startTime: "15:10", endTime: "15:55" },
+];
+
+const HIGH_BELLS = [
+  { period: 1, label: "1교시", startTime: "08:40", endTime: "09:30" },
+  { period: 2, label: "2교시", startTime: "09:40", endTime: "10:30" },
+  { period: 3, label: "3교시", startTime: "10:40", endTime: "11:30" },
+  { period: 4, label: "4교시", startTime: "11:40", endTime: "12:30" },
+  { period: 0, label: "점심시간", startTime: "12:30", endTime: "13:30", isBreak: true },
+  { period: 5, label: "5교시", startTime: "13:30", endTime: "14:20" },
+  { period: 6, label: "6교시", startTime: "14:30", endTime: "15:20" },
+  { period: 7, label: "7교시", startTime: "15:30", endTime: "16:20" },
+];
+
+// Step1SchoolBellPanel은 1단계(학교명·학교급·학년도/학기·교시별 일과시간) 설정 패널입니다.
+export default function Step1SchoolBellPanel({ serverUrl, user, config, onChangeConfig, bellSchedule, onRefresh, onNotify }) {
+  const schoolLevel = config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH";
+
+  const handleApplyLevelBell = async (targetLevel) => {
+    const preset = targetLevel === "MIDDLE" ? MIDDLE_BELLS : HIGH_BELLS;
+    try {
+      await apiFetch(serverUrl, "/api/calendar/bells", user.id, {
+        method: "POST",
+        body: JSON.stringify(preset),
+      });
+      onNotify("일과시간 프리셋 적용", `${targetLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과시간이 서버에 저장되었습니다.`);
+      onRefresh();
+    } catch (err) {
+      onNotify("일과시간 적용 실패", err.message, true);
+    }
+  };
+
+  const handleApplyLevelCurriculum = () => {
+    onChangeConfig((prev) => ({
+      ...prev,
+      schoolLevel,
+      curriculumSubjects: cloneCurriculumPreset(schoolLevel),
+    }));
+    onNotify("2022 표준 편제표 반영", `${schoolLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표가 3단계에 채워졌습니다. 상단/하단 저장을 눌러 확정하세요.`);
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
+              <Building2 size={16} color="#3b5bdb" /> 1-1. 학교 기본 정보 · 학교급 선택
+            </h3>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+              입력한 학교명은 모든 공문·한글(.hwpx)·엑셀(.xlsx)·인쇄물 상단에 자동 반영됩니다.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm" onClick={() => handleApplyLevelBell(schoolLevel)}>
+              <Clock size={13} /> {schoolLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과시간 즉시 적용
+            </button>
+            <button type="button" className="btn btn-sm" onClick={handleApplyLevelCurriculum}>
+              <Sparkles size={13} /> {schoolLevel === "MIDDLE" ? "중학교" : "고등학교"} 2022 표준 편제표 함께 채우기
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1.5fr) 110px 110px", gap: 10, marginBottom: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
+            학교명
+            <input
+              className="input"
+              placeholder="예: 한빛중학교"
+              value={config.schoolName || ""}
+              onChange={(e) => onChangeConfig({ ...config, schoolName: e.target.value })}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
+            학년도
+            <input
+              className="input"
+              type="number"
+              min={2020}
+              max={2040}
+              value={config.academicYear || 2026}
+              onChange={(e) => onChangeConfig({ ...config, academicYear: Number(e.target.value) || 2026 })}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
+            학기
+            <select
+              className="select"
+              value={config.semester || 1}
+              onChange={(e) => onChangeConfig({ ...config, semester: Number(e.target.value) || 1 })}
+            >
+              <option value={1}>1학기</option>
+              <option value={2}>2학기</option>
+            </select>
+          </label>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
+          {[
+            {
+              key: "MIDDLE",
+              title: "중학교 과정",
+              badge: "45분 수업 · 자유학기제",
+              desc: "45분 일과, 2022 중학교 편제(국·사/역/도·수·과/기가/정·체·예·영) 및 자유학기제(무시험 학년)를 기본 제공합니다.",
+            },
+            {
+              key: "HIGH",
+              title: "고등학교 과정",
+              badge: "50분 수업 · 선택과목",
+              desc: "50분 일과, 2022 고등학교 공통/선택 편제 및 가상 선택반 시간표 연동 옵션을 기본 제공합니다.",
+            },
+          ].map((lvl) => {
+            const active = schoolLevel === lvl.key;
+            return (
+              <button
+                key={lvl.key}
+                type="button"
+                onClick={() => onChangeConfig({ ...config, schoolLevel: lvl.key })}
+                style={{
+                  textAlign: "left",
+                  padding: "12px 14px",
+                  borderRadius: 12,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  border: active ? "2px solid var(--primary)" : "1px solid var(--border)",
+                  background: active ? "var(--primary-soft)" : "#f8fafc",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <b style={{ fontSize: 14, color: active ? "#1e3a8a" : "#0f172a", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    {active && <CheckCircle2 size={14} color="#3b5bdb" />}
+                    {lvl.title}
+                  </b>
+                  <span className={`badge ${active ? "badge-blue" : "badge-gray"}`}>{lvl.badge}</span>
+                </div>
+                <div style={{ fontSize: 12, color: "#475569", lineHeight: 1.45 }}>{lvl.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} onRefresh={onRefresh} onNotify={onNotify} />
+    </div>
+  );
+}

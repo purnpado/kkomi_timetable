@@ -22,6 +22,7 @@ const (
 	EventSchoolEventDeleted        EventType = "SchoolEventDeleted"
 	EventSystemReset               EventType = "SystemReset"
 	EventSystemRestored            EventType = "SystemRestored"
+	EventSchoolConfigUpdated       EventType = "SchoolConfigUpdated"
 )
 
 // DomainEvent는 모듈 간 및 서버-클라이언트 간 실시간 전달되는 이벤트 봉투입니다.
@@ -55,4 +56,6 @@ type DashboardSummary struct {
 	PendingEvents      []SchoolEvent            `json:"pendingEvents"`
 	OpenExternalExams  []ExternalExamNotice     `json:"openExternalExams"`
 	AdminPendingCounts map[string]int           `json:"adminPendingCounts"`
+	SchoolConfig       SchoolConfig             `json:"schoolConfig"`
+	TeachingLoadsCount int                      `json:"teachingLoadsCount"`
 }

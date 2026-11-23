@@ -9,7 +9,7 @@ import RoleMatrixPanel from "./RoleMatrixPanel";
 
 // AdminRemoteView는 최고관리자(MASTER)의 교사 관리, RBAC 권한 매트릭스·인계,
 // 전체 시스템 초기화, 원격 DB 암호화 백업·복원 및 GitHub 릴리즈 기반 무중단 자가 업데이트를 담당합니다.
-export default function AdminRemoteView({ serverUrl, serverVersion = "", user, teachers, onRefresh, onResetComplete, onNotify }) {
+export default function AdminRemoteView({ serverUrl, serverVersion = "", user, teachers, schoolConfig, onRefresh, onResetComplete, onNotify }) {
   const [adminTab, setAdminTab] = useState("teachers");
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const systemAdmin = useMemo(() => (teachers || []).find(isSystemAdminAccount), [teachers]);
@@ -141,7 +141,15 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       </div>
 
       <Tabs.Content value="teachers">
-        <TeacherManagerCard serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} showSystemAdminSection />
+        <TeacherManagerCard
+          serverUrl={serverUrl}
+          user={user}
+          teachers={teachers}
+          defaultSchoolLevel={schoolConfig?.schoolLevel || "HIGH"}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+          showSystemAdminSection
+        />
       </Tabs.Content>
 
       <Tabs.Content value="roles">

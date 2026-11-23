@@ -273,22 +273,26 @@ func (a *ServerApp) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bells, _ := a.Calendar.EffectiveBellSchedule(today)
+	schoolCfg, _ := a.Timetable.GetSchoolConfig()
+	loads, _ := a.Timetable.ListTeachingLoads()
 
 	summary := protocol.DashboardSummary{
-		ServerVersion:     ws.ServerVersion,
-		ServerIP:          ws.LocalIPAddress(),
-		DatabaseMode:      a.Store.ModeLabel(),
-		TodayDate:         today,
-		TodayWeekday:      wd,
-		BellSchedule:      bells,
-		MyTodayLessons:    myLessons,
-		HomeroomLessons:   homeroomLessons,
-		TodayEvents:       todayEvents,
-		WeekEvents:        weekEvents,
-		MyExamSlots:       myExamSlots,
-		PendingApprovals:  pendingApprovals,
-		PendingEvents:     pendingEvents,
-		OpenExternalExams: openExternal,
+		ServerVersion:      ws.ServerVersion,
+		ServerIP:           ws.LocalIPAddress(),
+		DatabaseMode:       a.Store.ModeLabel(),
+		TodayDate:          today,
+		TodayWeekday:       wd,
+		BellSchedule:       bells,
+		MyTodayLessons:     myLessons,
+		HomeroomLessons:    homeroomLessons,
+		TodayEvents:        todayEvents,
+		WeekEvents:         weekEvents,
+		MyExamSlots:        myExamSlots,
+		PendingApprovals:   pendingApprovals,
+		PendingEvents:      pendingEvents,
+		OpenExternalExams:  openExternal,
+		SchoolConfig:       schoolCfg,
+		TeachingLoadsCount: len(loads),
 		AdminPendingCounts: map[string]int{
 			"timetable": len(pendingApprovals),
 			"events":    len(pendingEvents),

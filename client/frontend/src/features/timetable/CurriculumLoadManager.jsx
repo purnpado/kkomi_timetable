@@ -19,7 +19,7 @@ const DAY_LABELS = [
 
 // CurriculumLoadManager는 컴시간(주간시간표) 구조에 맞춰
 // [학급수·요일별 기준시수·교과교실 설정], [교사별 시수표 매트릭스], [엑셀 일괄 입출력], [시수 기반 자동 편성]을 통합 제공합니다.
-export default function CurriculumLoadManager({ serverUrl, user, teachers, onRefresh, onNotify }) {
+export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpenSetup, onRefresh, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [subMode, setSubMode] = useState(isAdmin ? "EXPERT" : "EXPERT"); // EXPERT | SIMPLE
   const [config, setConfig] = useState(null);
@@ -170,7 +170,12 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onRef
           <b style={{ fontSize: 13.5 }}>시수 배정 · 시수표 작업 모드</b>
           <span className="badge badge-blue">교과협의회 배정 → 일과계 취합·시간표 자동 편성</span>
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {isAdmin && onOpenSetup && (
+            <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>
+              학교 초기 설정(편제·학급)
+            </button>
+          )}
           <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
             <Sparkles size={13} /> 전문가 모드 (교과 시수 배정)
           </button>

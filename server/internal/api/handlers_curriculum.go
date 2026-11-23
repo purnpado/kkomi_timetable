@@ -23,7 +23,7 @@ func (a *ServerApp) handleSchoolConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, cfg)
 	case http.MethodPost:
-		if _, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin); !ok {
+		if _, ok := a.requireRole(w, r, protocol.RoleMaster, protocol.RoleTimetableAdmin); !ok {
 			return
 		}
 		var cfg protocol.SchoolConfig

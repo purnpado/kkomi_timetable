@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Lock, RefreshCw, Sparkles, Unlock } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import { isCreativeSubject } from "../../constants/curriculumPresets2022";
 import { effectiveItinerantType } from "../admin-remote/TeacherItinerantField";
 import {
   convertPlanToTeachingLoads,
@@ -13,15 +14,26 @@ import ExpertLoadSummary from "./ExpertLoadSummary";
 
 // ExpertLoadSimulator는 apricot-paddle 전문가 모드의 좌측 3단 설정과 우측 5종 배정안·반 배정 카드 드래그/고정을 제공합니다.
 export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, onLoadsApplied, onNotify }) {
+  const curriculumList = useMemo(
+    () => (config?.curriculumSubjects || []).filter((s) => !isCreativeSubject(s) && [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)),
+    [config?.curriculumSubjects]
+  );
+
   const subjectCatalog = useMemo(() => {
-    const set = new Set((teachers || []).map((t) => String(t.subject || "").trim()).filter(Boolean));
-    return ["국어", "수학", "영어", "사회", "과학", "체육", "음악", "미술", "정보", ...Array.from(set)].filter(
+    const currNames = curriculumList.map((c) => String(c.subject || "").trim()).filter(Boolean);
+    const tNames = (teachers || []).map((t) => String(t.subject || "").trim()).filter(Boolean);
+    return [...currNames, "국어", "수학", "영어", "사회", "과학", "체육", "음악", "미술", "정보", ...tNames].filter(
       (v, i, arr) => arr.indexOf(v) === i
     );
-  }, [teachers]);
+  }, [curriculumList, teachers]);
 
   const [selectedSubject, setSelectedSubject] = useState(() => (user?.subject && user.subject !== "시스템" ? user.subject : "국어"));
   const [includeAllTeachers, setIncludeAllTeachers] = useState(false);
+
+  const matchedCurrItem = useMemo(
+    () => curriculumList.find((c) => c.subject === selectedSubject) || null,
+    [curriculumList, selectedSubject]
+  );
 
   const [gradeConfigs, setGradeConfigs] = useState(() => [
     { grade: 1, gradeName: "1학년", subject: selectedSubject, classCount: config?.gradeClassCounts?.[1] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0 },
@@ -29,10 +41,21 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     { grade: 3, gradeName: "3학년", subject: selectedSubject, classCount: config?.gradeClassCounts?.[3] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0 },
   ]);
 
+  const syncFromCurriculum = (subj, currItem = matchedCurrItem) => {
+    setGradeConfigs((prev) =>
+      prev.map((g) => ({
+        ...g,
+        subject: subj,
+        classCount: config?.gradeClassCounts?.[g.grade] ?? g.classCount,
+        hoursPerClass: currItem ? Number(currItem.gradeHours?.[g.grade] || 0) : g.hoursPerClass,
+        freeSemester: currItem ? Boolean(currItem.isFreeSemester?.[g.grade]) : g.freeSemester,
+      }))
+    );
+  };
+
   useEffect(() => {
-    if (!config?.gradeClassCounts) return;
-    setGradeConfigs((prev) => prev.map((g) => ({ ...g, classCount: config.gradeClassCounts[g.grade] ?? g.classCount })));
-  }, [config?.gradeClassCounts]);
+    syncFromCurriculum(selectedSubject, matchedCurrItem);
+  }, [config?.gradeClassCounts, matchedCurrItem]);
 
   const matchedTeachers = useMemo(() => {
     const list = teachers || [];
@@ -107,7 +130,8 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
 
   const handleSubjectChange = (nextSubj) => {
     setSelectedSubject(nextSubj);
-    setGradeConfigs((prev) => prev.map((g) => ({ ...g, subject: nextSubj })));
+    const nextItem = curriculumList.find((c) => c.subject === nextSubj) || null;
+    syncFromCurriculum(nextSubj, nextItem);
     setLockedClasses({});
   };
 
@@ -188,6 +212,11 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
             참여 교사 {teachersConfig.length}명 · 총 수업 {totalSubjectHrs}시간
           </span>
+          {matchedCurrItem && (
+            <button type="button" className="badge badge-green" style={{ border: 0, cursor: "pointer" }} onClick={() => syncFromCurriculum(selectedSubject, matchedCurrItem)}>
+              편제표 연동 ({[1, 2, 3].map((g) => `${g}학:${matchedCurrItem.gradeHours?.[g] || 0}h`).join(" · ")}) · 다시 불러오기
+            </button>
+          )}
         </div>
         <div style={{ fontSize: 11.5, color: "#64748b" }}>
           반 카드를 끌어 다른 반과 맞교환하거나 자물쇠 아이콘으로 반을 고정해 재계산할 수 있습니다.

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookOpen, CalendarDays, CheckSquare, Clock, Lock, Rocket, ShieldAlert, Unlock, Users } from "lucide-react";
 import { formatUserDisplayName, hasRole } from "../../events/eventStore";
+import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 
 function currentHHMM() {
@@ -38,7 +39,7 @@ function StatGauge({ label, value, max, color }) {
 }
 
 // DashboardView는 눈에 확 들어오는 히어로 배너와 4대 KPI 요약 카드를 갖춘 오늘의 교무 통합 대시보드입니다.
-export default function DashboardView({ user, summary, teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval }) {
+export default function DashboardView({ user, summary, teachers = [], teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval }) {
   const [nowHHMM, setNowHHMM] = useState(currentHHMM);
   useEffect(() => {
     const id = setInterval(() => setNowHHMM(currentHHMM()), 30000);
@@ -85,7 +86,18 @@ export default function DashboardView({ user, summary, teachersCount = 0, cellsC
     return { statusLabel: `쉬는·점심시간 (${nowHHMM})`, tone: "blue", completedCount, pct, currentPeriod: 0 };
   }, [bells, lunchBell, nowHHMM]);
 
-  const showSetupGuide = cellsCount === 0 && (hasRole(user, "MASTER") || hasRole(user, "TIMETABLE_ADMIN"));
+  const setupProgress = useMemo(
+    () =>
+      computeSetupProgress({
+        schoolConfig: summary?.schoolConfig,
+        bellSchedule: summary?.bellSchedule || [],
+        teachers,
+        teachingLoadsCount: summary?.teachingLoadsCount || 0,
+        cellsCount,
+      }),
+    [summary?.schoolConfig, summary?.bellSchedule, teachers, summary?.teachingLoadsCount, cellsCount]
+  );
+  const showSetupGuide = !setupProgress.isAllDone && hasRole(user, "MASTER", "TIMETABLE_ADMIN");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -163,25 +175,55 @@ export default function DashboardView({ user, summary, teachersCount = 0, cellsC
 
       {showSetupGuide && (
         <div className="card" style={{ borderColor: "#93c5fd", background: "#f8faff" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
             <div>
-              <h3 style={{ margin: "0 0 4px", fontSize: 15, display: "flex", alignItems: "center", gap: 6, color: "#1e3a8a" }}>
-                <Rocket size={16} /> 초기 학교 설정 시작 가이드
-              </h3>
-              <div style={{ fontSize: 12.5, color: "#475569" }}>
-                현재 교사 {teachersCount}명 · 편성된 시간표 {cellsCount}셀입니다. 아래 순서대로 기초 데이터를 등록해 보세요.
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <Rocket size={16} color="#1e3a8a" />
+                <h3 style={{ margin: 0, fontSize: 15, color: "#1e3a8a" }}>
+                  학교 초기 설정 5단계 진행 가이드
+                </h3>
+                <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {setupProgress.completedCount}/{setupProgress.totalCount}단계 완료
+                </span>
+                {setupProgress.warnings.length > 0 && (
+                  <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
+                    확인 필요 {setupProgress.warnings.length}건
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 12, color: "#475569", marginTop: 3 }}>
+                각 단계를 눌러 학교명·일과시간 → 학급·특별실 → 2022 편제표 → 교사·권한 → 시수 배정 순서대로 진행하세요.
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {hasRole(user, "MASTER") && (
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate("admin-remote")}>
-                  1. 교사 명렬표·권한 등록
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate("school-setup", { setupStep: 1 })}>
+              학교 초기 설정 열기
+            </button>
+          </div>
+          <ProgressBar value={setupProgress.completedCount} max={setupProgress.totalCount} tone="blue" showPct={false} height={6} />
+          <div className="setup-stepper" style={{ marginTop: 10 }}>
+            {setupProgress.steps.map((st) => {
+              const tone = st.status === "done" ? "green" : st.status === "in_progress" ? "amber" : "gray";
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`setup-step-btn ${st.status === "done" ? "done" : ""}`}
+                  onClick={() =>
+                    st.stepNo === 5
+                      ? onNavigate("timetable", { subTab: "curriculum" })
+                      : onNavigate("school-setup", { setupStep: st.stepNo })
+                  }
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
+                    <span style={{ fontWeight: 800, fontSize: 12 }}>{st.stepNo}. {st.shortTitle}</span>
+                    <StatusDot tone={tone} />
+                  </div>
+                  <div style={{ fontSize: 11, color: "#475569", marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
+                    {st.badgeText}
+                  </div>
                 </button>
-              )}
-              <button type="button" className="btn btn-sm" onClick={() => onNavigate("timetable")}>
-                2. 시수표 설정 및 기초 시간표 작성/엑셀 가져오기
-              </button>
-            </div>
+              );
+            })}
           </div>
         </div>
       )}

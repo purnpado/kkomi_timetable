@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import {
   deriveShortSubject,
@@ -11,8 +11,12 @@ import { renderItinerantBadge, TeacherItinerantSelector } from "./TeacherItinera
 
 // TeacherQuickBatchPanel은 2022 개정 교육과정 교과목 칩 선택 또는 엑셀 붙여넣기로
 // 여러 명의 교사를 한 번에 명렬표 대기열에 담아 일괄 등록하는 스마트 패널입니다.
-export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeachers, onRefresh, onNotify }) {
-  const [schoolLevel, setSchoolLevel] = useState("HIGH");
+export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeachers, defaultSchoolLevel = "HIGH", onRefresh, onNotify }) {
+  const [schoolLevel, setSchoolLevel] = useState(defaultSchoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH");
+
+  useEffect(() => {
+    setSchoolLevel(defaultSchoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH");
+  }, [defaultSchoolLevel]);
   const groups = useMemo(() => getCurriculumGroups(schoolLevel), [schoolLevel]);
   const [selectedGroup, setSelectedGroup] = useState("국어");
   const [selectedSubject, setSelectedSubject] = useState("공통국어");

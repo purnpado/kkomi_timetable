@@ -370,7 +370,9 @@ func DefaultSchoolConfig() protocol.SchoolConfig {
 	return protocol.SchoolConfig{
 		ID:                 "default",
 		SchoolName:         "꼬미중·고등학교",
+		SchoolLevel:        "HIGH",
 		AcademicYear:       2026,
+		Semester:           1,
 		GradeClassCounts:   map[int]int{1: 2, 2: 2, 3: 2},
 		VirtualClassCounts: map[int]int{1: 0, 2: 1, 3: 0},
 		DailyPeriodLimits: map[int]map[int]int{

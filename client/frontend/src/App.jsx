@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  BarChart3, CalendarDays, ClipboardList, Download, Globe, KeyRound, LayoutDashboard,
-  LogOut, ServerCog, ShieldCheck, TableProperties,
-} from "lucide-react";
+import { ClipboardList, Download } from "lucide-react";
 import {
   apiFetch, applySelfUpdateBridge, checkInClassNow, clearAuthToken, connectDesktopBridge,
-  disconnectDesktopBridge, formatUserDisplayName, getAuthToken, hasRole, isFacultyTeacher, isWailsRuntime,
-  resolveServerUrl, ROLE_LABELS, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
+  disconnectDesktopBridge, getAuthToken, hasRole, isFacultyTeacher, isWailsRuntime,
+  resolveServerUrl, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
   toggleSideDockBridge,
 } from "./events/eventStore";
 import { AppTooltipProvider } from "./components/ui/AppTooltip";
+import SidebarNav from "./components/ui/SidebarNav";
 import TopBar from "./components/ui/TopBar";
 import ToastHub from "./components/ui/ToastHub";
 import ApprovalModal from "./components/ui/ApprovalModal";
@@ -18,6 +16,7 @@ import SideDockWidget from "./components/ui/SideDockWidget";
 import PasswordChangeModal from "./components/ui/PasswordChangeModal";
 import LoginView from "./features/login/LoginView";
 import DashboardView from "./features/dashboard/DashboardView";
+import SchoolSetupView from "./features/setup/SchoolSetupView";
 import TimetableView from "./features/timetable/TimetableView";
 import InternalExamView from "./features/internal-exam/InternalExamView";
 import ExternalExamView from "./features/external-exam/ExternalExamView";
@@ -25,20 +24,12 @@ import CalendarView from "./features/calendar/CalendarView";
 import ReportsSettlementView from "./features/reports/ReportsSettlementView";
 import AdminRemoteView from "./features/admin-remote/AdminRemoteView";
 
-const NAV_ITEMS = [
-  { id: "dashboard", label: "오늘의 대시보드", icon: LayoutDashboard },
-  { id: "timetable", label: "정규·일일 시간표", icon: TableProperties },
-  { id: "internal-exam", label: "교내 시험감독", icon: ShieldCheck },
-  { id: "external-exam", label: "외부 시험감독", icon: Globe },
-  { id: "calendar", label: "주중·월중 행사", icon: CalendarDays },
-  { id: "reports", label: "통계·정산·공문", icon: BarChart3 },
-  { id: "admin-remote", label: "시스템·초기화·권한", icon: ServerCog, adminOnly: true },
-];
-
 export default function App() {
   const [serverUrl, setServerUrl] = useState("http://127.0.0.1:18090");
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [setupStep, setSetupStep] = useState(1);
+  const [timetableSubTab, setTimetableSubTab] = useState("");
   const [dockMode, setDockMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -233,6 +224,18 @@ export default function App() {
     }
   };
 
+  const handleNavigate = (tab, options = {}) => {
+    if (options.setupStep >= 1 && options.setupStep <= 4) {
+      setSetupStep(options.setupStep);
+    }
+    if (options.subTab) {
+      setTimetableSubTab(options.subTab);
+    } else if (tab === "timetable") {
+      setTimetableSubTab("");
+    }
+    setActiveTab(tab);
+  };
+
   const renderMainContent = () => {
     if (!user) {
       return (
@@ -266,48 +269,18 @@ export default function App() {
 
     return (
       <div className="app-shell">
-        <aside className="sidebar no-print">
-          <div className="brand-box">
-            <div className="brand-logo"><CalendarDays size={20} color="#ffffff" /></div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>꼬미시간</div>
-              <div style={{ fontSize: 11, color: "#93c5fd" }}>v{summary?.serverVersion || "0.2.0"} · 교무 통합</div>
-            </div>
-          </div>
-
-          {NAV_ITEMS.filter((item) => !item.adminOnly || hasRole(user, "MASTER")).map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-btn ${activeTab === item.id ? "active" : ""}`}
-                onClick={() => setActiveTab(item.id)}
-              >
-                <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                  <Icon size={16} /> {item.label}
-                </span>
-                {item.id === "timetable" && pendingQueue.length > 0 && <span className="badge badge-amber">{pendingQueue.length}</span>}
-                {item.id === "calendar" && pendingEventCount > 0 && <span className="badge badge-amber">{pendingEventCount}</span>}
-              </button>
-            );
-          })}
-
-          <div style={{ marginTop: "auto", padding: "12px 6px 4px", borderTop: "1px solid rgba(255,255,255,0.12)", fontSize: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 13 }}>{formatUserDisplayName(user)}</div>
-              <div style={{ color: "#94a3b8", fontSize: 11, marginTop: 2 }}>
-                {(user.roles || []).map((r) => ROLE_LABELS[r] || r).join(" · ")}
-              </div>
-            </div>
-            <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={() => setPwModalOpen(true)}>
-              <KeyRound size={13} /> 비밀번호 변경
-            </button>
-            <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={handleLogout}>
-              <LogOut size={13} /> 로그아웃 / 계정 전환
-            </button>
-          </div>
-        </aside>
+        <SidebarNav
+          user={user}
+          summary={summary}
+          teachers={teachers}
+          cellsCount={cells.length}
+          activeTab={activeTab}
+          pendingQueueCount={pendingQueue.length}
+          pendingEventCount={pendingEventCount}
+          onSelectTab={(tabId) => handleNavigate(tabId)}
+          onOpenPassword={() => setPwModalOpen(true)}
+          onLogout={handleLogout}
+        />
 
         <div className="main-area">
           <TopBar
@@ -368,13 +341,29 @@ export default function App() {
           )}
 
           <main className="content-scroll">
+            {activeTab === "school-setup" && hasRole(user, "MASTER", "TIMETABLE_ADMIN") && (
+              <SchoolSetupView
+                serverUrl={serverUrl}
+                user={user}
+                schoolConfig={summary?.schoolConfig}
+                bellSchedule={summary?.bellSchedule || []}
+                teachers={teachers}
+                teachingLoadsCount={summary?.teachingLoadsCount || 0}
+                cellsCount={cells.length}
+                initialStep={setupStep}
+                onRefresh={() => refreshAll()}
+                onNavigate={handleNavigate}
+                onNotify={pushToast}
+              />
+            )}
             {activeTab === "dashboard" && (
               <DashboardView
                 user={user}
                 summary={summary}
+                teachers={teachers}
                 teachersCount={teachers.filter(isFacultyTeacher).length}
                 cellsCount={cells.length}
-                onNavigate={setActiveTab}
+                onNavigate={handleNavigate}
                 onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
               />
             )}
@@ -386,6 +375,9 @@ export default function App() {
                 teachers={teachers}
                 requests={requests}
                 bellSchedule={summary?.bellSchedule || []}
+                schoolConfig={summary?.schoolConfig}
+                requestedSubTab={timetableSubTab}
+                onNavigate={handleNavigate}
                 onRefresh={() => refreshAll()}
                 onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
                 onNotify={pushToast}
@@ -409,6 +401,7 @@ export default function App() {
                 serverVersion={summary?.serverVersion || ""}
                 user={user}
                 teachers={teachers}
+                schoolConfig={summary?.schoolConfig}
                 onRefresh={() => refreshAll()}
                 onResetComplete={() => resetClientSession()}
                 onNotify={pushToast}

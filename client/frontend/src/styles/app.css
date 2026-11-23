@@ -49,8 +49,38 @@ html, body, #root {
   flex-direction: column;
   padding: 16px 12px;
   gap: 6px;
+  overflow-y: auto;
   box-shadow: 4px 0 20px rgba(15, 23, 42, 0.14);
 }
+
+.nav-group-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #93c5fd;
+  letter-spacing: 0.03em;
+  padding: 8px 10px 2px;
+  margin-top: 2px;
+}
+
+.setup-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.setup-step-btn {
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.14s var(--ease-out), background-color 0.14s var(--ease-out);
+}
+.setup-step-btn:hover { border-color: #748ffc; background: #fff; }
+.setup-step-btn.active { border: 2px solid var(--primary); background: var(--primary-soft); }
+.setup-step-btn.done:not(.active) { background: var(--green-soft); border-color: #96f2d7; }
 
 .brand-box {
   display: flex;
@@ -296,6 +326,7 @@ html, body, #root {
 
 @media (max-width: 1020px) {
   .kpi-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .setup-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

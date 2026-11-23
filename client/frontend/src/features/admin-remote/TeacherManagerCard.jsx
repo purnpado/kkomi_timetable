@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Download, KeyRound, Pencil, Search, ShieldAlert, Sparkles, Trash2, Upload, UserPlus, X } from "lucide-react";
 import {
   apiFetch,
@@ -30,9 +30,13 @@ const ALL_2022_SUBJECTS = getAllSubjects("ALL");
 
 // TeacherManagerCard는 최고관리자 또는 시간표 담당교사가 클라이언트에서 신규 교사 등록·수정,
 // 2022 개정 교육과정 교과목 기반 스마트 단건·일괄 등록, 비교과 유형 설정, 명렬표 엑셀 입출력을 수행하는 관리 카드입니다.
-export default function TeacherManagerCard({ serverUrl, user, teachers, onRefresh, onNotify, showSystemAdminSection = false }) {
+export default function TeacherManagerCard({ serverUrl, user, teachers, onRefresh, onNotify, showSystemAdminSection = false, defaultSchoolLevel = "HIGH" }) {
   const [entryMode, setEntryMode] = useState("SINGLE"); // SINGLE | BATCH
-  const [schoolLevel, setSchoolLevel] = useState("HIGH");
+  const [schoolLevel, setSchoolLevel] = useState(defaultSchoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH");
+
+  useEffect(() => {
+    setSchoolLevel(defaultSchoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH");
+  }, [defaultSchoolLevel]);
   const [selectedGroup, setSelectedGroup] = useState("국어");
   const [editingId, setEditingId] = useState("");
   const [name, setName] = useState("");
@@ -275,7 +279,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
       </div>
 
       {entryMode === "BATCH" ? (
-        <TeacherQuickBatchPanel serverUrl={serverUrl} user={user} existingTeachers={facultyTeachers} onRefresh={onRefresh} onNotify={onNotify} />
+        <TeacherQuickBatchPanel serverUrl={serverUrl} user={user} existingTeachers={facultyTeachers} defaultSchoolLevel={schoolLevel} onRefresh={onRefresh} onNotify={onNotify} />
       ) : (
         <form onSubmit={handleSaveTeacher} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingBottom: 6, borderBottom: "1px solid #e2e8f0" }}>

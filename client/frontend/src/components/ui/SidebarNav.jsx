@@ -1,0 +1,131 @@
+import React from "react";
+import {
+  BarChart3, CalendarDays, Globe, KeyRound, LayoutDashboard,
+  LogOut, Rocket, ServerCog, ShieldCheck, TableProperties,
+} from "lucide-react";
+import { formatUserDisplayName, hasRole, ROLE_LABELS } from "../../events/eventStore";
+import { computeSetupProgress } from "../../constants/curriculumPresets2022";
+
+const NAV_GROUPS = [
+  {
+    key: "setup",
+    label: "초기 설정 · 기준",
+    items: [
+      { id: "school-setup", label: "학교 초기 설정", icon: Rocket, setupAdminOnly: true },
+    ],
+  },
+  {
+    key: "daily",
+    label: "일상 교무 운영",
+    items: [
+      { id: "dashboard", label: "오늘의 대시보드", icon: LayoutDashboard },
+      { id: "timetable", label: "시간표 편성·결보강", icon: TableProperties },
+      { id: "internal-exam", label: "교내 시험감독", icon: ShieldCheck },
+      { id: "external-exam", label: "외부 시험감독", icon: Globe },
+      { id: "calendar", label: "주중·월중 행사", icon: CalendarDays },
+    ],
+  },
+  {
+    key: "system",
+    label: "정산 · 시스템",
+    items: [
+      { id: "reports", label: "통계·정산·공문", icon: BarChart3 },
+      { id: "admin-remote", label: "권한·백업·업데이트", icon: ServerCog, masterOnly: true },
+    ],
+  },
+];
+
+// SidebarNav는 3그룹 사이드바 메뉴(초기 설정·기준 / 일상 교무 운영 / 정산·시스템)와 학교 프로필을 표시합니다.
+export default function SidebarNav({
+  user,
+  summary,
+  teachers = [],
+  cellsCount = 0,
+  activeTab,
+  pendingQueueCount = 0,
+  pendingEventCount = 0,
+  onSelectTab,
+  onOpenPassword,
+  onLogout,
+}) {
+  const schoolCfg = summary?.schoolConfig || {};
+  const canSetup = hasRole(user, "MASTER", "TIMETABLE_ADMIN");
+  const isMaster = hasRole(user, "MASTER");
+  const setupProg = computeSetupProgress({
+    schoolConfig: schoolCfg,
+    bellSchedule: summary?.bellSchedule || [],
+    teachers,
+    teachingLoadsCount: summary?.teachingLoadsCount || 0,
+    cellsCount,
+  });
+
+  return (
+    <aside className="sidebar no-print">
+      <div className="brand-box">
+        <div className="brand-logo"><CalendarDays size={20} color="#ffffff" /></div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {schoolCfg.schoolName || "꼬미시간"}
+          </div>
+          <div style={{ fontSize: 11, color: "#93c5fd" }}>
+            꼬미시간 v{summary?.serverVersion || "0.2.1"} · {schoolCfg.schoolLevel === "MIDDLE" ? "중학교" : "고등학교"}
+          </div>
+        </div>
+      </div>
+
+      {NAV_GROUPS.map((grp) => {
+        const visibleItems = grp.items.filter((item) => {
+          if (item.masterOnly) return isMaster;
+          if (item.setupAdminOnly) return canSetup;
+          return true;
+        });
+        if (visibleItems.length === 0) return null;
+        return (
+          <div key={grp.key} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <div className="nav-group-label">{grp.label}</div>
+            {visibleItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-btn ${activeTab === item.id ? "active" : ""}`}
+                  onClick={() => onSelectTab(item.id)}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                    <Icon size={16} /> {item.label}
+                  </span>
+                  {item.id === "school-setup" && (
+                    <span
+                      className={`badge ${setupProg.isAllDone ? "badge-green" : "badge-amber"}`}
+                      style={{ fontVariantNumeric: "tabular-nums" }}
+                    >
+                      {setupProg.isAllDone ? "완료" : `${setupProg.completedCount}/${setupProg.totalCount}`}
+                    </span>
+                  )}
+                  {item.id === "timetable" && pendingQueueCount > 0 && <span className="badge badge-amber">{pendingQueueCount}</span>}
+                  {item.id === "calendar" && pendingEventCount > 0 && <span className="badge badge-amber">{pendingEventCount}</span>}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+
+      <div style={{ marginTop: "auto", padding: "12px 6px 4px", borderTop: "1px solid rgba(255,255,255,0.12)", fontSize: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 13 }}>{formatUserDisplayName(user)}</div>
+          <div style={{ color: "#94a3b8", fontSize: 11, marginTop: 2 }}>
+            {(user.roles || []).map((r) => ROLE_LABELS[r] || r).join(" · ")}
+          </div>
+        </div>
+        <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={onOpenPassword}>
+          <KeyRound size={13} /> 비밀번호 변경
+        </button>
+        <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={onLogout}>
+          <LogOut size={13} /> 로그아웃 / 계정 전환
+        </button>
+      </div>
+    </aside>
+  );
+}

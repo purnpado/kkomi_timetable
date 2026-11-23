@@ -1,0 +1,319 @@
+import React, { useMemo, useState } from "react";
+import { BookOpenCheck, Plus, Sparkles, Trash2 } from "lucide-react";
+import { deriveShortSubject, findSubjectMeta, getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
+import {
+  cloneCurriculumPreset,
+  getCurriculumGradeTotals,
+  getDailyLimitTotals,
+} from "../../constants/curriculumPresets2022";
+import { ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
+
+// Step3CurriculumMatrixPanel은 3단계(2022 개정 교육과정 편제표 매트릭스·학년별 기준 시수 대조·지필평가 여부) 설정 패널입니다.
+export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onNotify }) {
+  const schoolLevel = config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH";
+  const subjects = config?.curriculumSubjects || [];
+  const allLevelSubjects = useMemo(() => getAllSubjects(schoolLevel), [schoolLevel]);
+  const groupNames = useMemo(() => [...getCurriculumGroups(schoolLevel).map((g) => g.group), "창체", "기타"], [schoolLevel]);
+
+  const [newGroup, setNewGroup] = useState("국어");
+  const [newSubject, setNewSubject] = useState("");
+  const [newHours, setNewHours] = useState({ 1: 4, 2: 4, 3: 4 });
+  const [newRoom, setNewRoom] = useState("");
+  const [newBlock, setNewBlock] = useState(1);
+
+  const currTotals = useMemo(() => getCurriculumGradeTotals(subjects), [subjects]);
+  const dailyTotals = useMemo(() => getDailyLimitTotals(config?.dailyPeriodLimits || {}), [config?.dailyPeriodLimits]);
+
+  const isGradeFree = (g) => subjects.some((s) => Boolean(s?.isFreeSemester?.[g]));
+
+  const handleLoadPreset = (targetLevel) => {
+    onChangeConfig({
+      ...config,
+      schoolLevel: targetLevel,
+      curriculumSubjects: cloneCurriculumPreset(targetLevel),
+    });
+    onNotify?.("2022 표준 편제표 적용", `${targetLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표를 불러왔습니다. 학교 실정에 맞게 시수를 조정한 뒤 저장하세요.`);
+  };
+
+  const toggleFreeSemester = (g, enabled) => {
+    const next = subjects.map((item) => ({
+      ...item,
+      isFreeSemester: { ...(item.isFreeSemester || {}), [g]: enabled },
+      gradeHasExam: { ...(item.gradeHasExam || {}), [g]: enabled ? false : item.gradeHasExam?.[g] ?? false },
+    }));
+    onChangeConfig({ ...config, curriculumSubjects: next });
+  };
+
+  const updateRow = (idx, updater) => {
+    const next = subjects.map((row, i) => (i === idx ? updater(row) : row));
+    onChangeConfig({ ...config, curriculumSubjects: next });
+  };
+
+  const handleAddSubject = (e) => {
+    e.preventDefault();
+    const subj = newSubject.trim();
+    if (!subj) return;
+    const meta = findSubjectMeta(subj);
+    const entry = {
+      id: `curr-${Date.now()}`,
+      group: newGroup.trim() || meta?.group || "기타",
+      subject: subj,
+      shortSubject: meta?.shortName || deriveShortSubject(subj),
+      gradeHours: {
+        1: Math.max(0, Number(newHours[1] || 0)),
+        2: Math.max(0, Number(newHours[2] || 0)),
+        3: Math.max(0, Number(newHours[3] || 0)),
+      },
+      gradeHasExam: { 1: !isGradeFree(1), 2: !isGradeFree(2), 3: !isGradeFree(3) },
+      isFreeSemester: { 1: isGradeFree(1), 2: isGradeFree(2), 3: isGradeFree(3) },
+      dedicatedRoom: newRoom.trim() || meta?.defaultRoom || "",
+      blockHours: Math.max(1, Number(newBlock) || 1),
+    };
+    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
+    setNewSubject("");
+    setNewRoom("");
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
+              <BookOpenCheck size={16} color="#3b5bdb" /> 3-1. 2022 개정 교육과정 편제표 · 주당 시수 대조
+            </h3>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+              여기서 등록한 학년별 반당 시수는 5단계(전문가 모드) 시수 배정표의 기본값으로 자동 연결됩니다.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`}
+              onClick={() => handleLoadPreset("MIDDLE")}
+            >
+              <Sparkles size={13} /> 2022 중학교 표준 편제 불러오기
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`}
+              onClick={() => handleLoadPreset("HIGH")}
+            >
+              <Sparkles size={13} /> 2022 고등학교 표준 편제 불러오기
+            </button>
+          </div>
+        </div>
+
+        {schoolLevel === "MIDDLE" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
+            <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
+            {[1, 2, 3].map((g) => (
+              <SwitchToggle
+                key={g}
+                checked={isGradeFree(g)}
+                onCheckedChange={(checked) => toggleFreeSemester(g, checked)}
+                label={`${g}학년 자유학기제`}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="grid-3">
+          {[1, 2, 3].map((g) => {
+            const cSum = currTotals[g];
+            const dSum = dailyTotals[g];
+            const diff = cSum - dSum;
+            const clsCnt = Number(config?.gradeClassCounts?.[g] || 0);
+            const tone = clsCnt === 0 ? "gray" : diff === 0 ? "green" : diff < 0 ? "amber" : "red";
+            const label = clsCnt === 0 ? "학급 없음" : diff === 0 ? "기준시수 일치" : diff < 0 ? `${Math.abs(diff)}시간 부족` : `${diff}시간 초과`;
+            return (
+              <div key={g} style={{ padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface-alt)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <b style={{ fontSize: 13 }}>{g}학년 ({clsCnt}학급)</b>
+                  <span className={`badge badge-${tone}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {cSum}/{dSum}h · {label}
+                  </span>
+                </div>
+                <ProgressBar value={cSum} max={Math.max(1, dSum)} tone={tone} showPct={false} height={6} />
+                <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 6, fontVariantNumeric: "tabular-nums" }}>
+                  학년 총 주당 시수: <b>{cSum * clsCnt}시간</b> (자유학기: {isGradeFree(g) ? "예" : "아니오"})
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 15 }}>3-2. 교과목 편제표 상세 편집 ({subjects.length}과목)</h3>
+          <span className="badge badge-gray">지필 체크는 2단계 교내 시험감독 개편과 자동 연동됩니다</span>
+        </div>
+
+        <div style={{ maxHeight: 360, overflowY: "auto", marginBottom: 12 }}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>교과군</th>
+                <th>과목명 (단축)</th>
+                <th style={{ width: 68 }}>1학년</th>
+                <th style={{ width: 68 }}>2학년</th>
+                <th style={{ width: 68 }}>3학년</th>
+                <th>총 시수</th>
+                <th>지필평가 (1·2·3)</th>
+                <th>특별실 / 연강</th>
+                <th>삭제</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subjects.length === 0 ? (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
+                    등록된 편제 과목이 없습니다. 상단의 [2022 표준 편제 불러오기]를 누르거나 아래에서 직접 추가하세요.
+                  </td>
+                </tr>
+              ) : (
+                subjects.map((row, idx) => {
+                  const totalSchoolHrs = [1, 2, 3].reduce(
+                    (acc, g) => acc + Number(row.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
+                    0
+                  );
+                  return (
+                    <tr key={row.id || `${row.subject}-${idx}`}>
+                      <td style={{ fontSize: 12, color: "#475569" }}>{row.group || "-"}</td>
+                      <td>
+                        <b>{row.subject}</b>{" "}
+                        <span style={{ fontSize: 11, color: "#64748b" }}>({row.shortSubject || row.subject.slice(0, 2)})</span>
+                      </td>
+                      {[1, 2, 3].map((g) => (
+                        <td key={g}>
+                          <input
+                            className="input"
+                            type="number"
+                            min={0}
+                            max={12}
+                            style={{ width: 54, padding: "3px 5px", fontSize: 12, fontVariantNumeric: "tabular-nums" }}
+                            value={row.gradeHours?.[g] ?? 0}
+                            onChange={(e) =>
+                              updateRow(idx, (r) => ({
+                                ...r,
+                                gradeHours: { ...(r.gradeHours || {}), [g]: Math.max(0, Number(e.target.value) || 0) },
+                              }))
+                            }
+                          />
+                        </td>
+                      ))}
+                      <td style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{totalSchoolHrs}h</td>
+                      <td>
+                        <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 11.5 }}>
+                          {[1, 2, 3].map((g) => {
+                            const active = Boolean(row.gradeHours?.[g] > 0);
+                            const checked = Boolean(row.gradeHasExam?.[g]);
+                            return (
+                              <label key={g} style={{ display: "inline-flex", alignItems: "center", gap: 2, opacity: active ? 1 : 0.4 }}>
+                                <input
+                                  type="checkbox"
+                                  disabled={!active}
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    updateRow(idx, (r) => ({
+                                      ...r,
+                                      gradeHasExam: { ...(r.gradeHasExam || {}), [g]: e.target.checked },
+                                    }))
+                                  }
+                                />
+                                {g}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                          <select
+                            className="select"
+                            style={{ width: 96, padding: "3px 5px", fontSize: 11.5 }}
+                            value={row.dedicatedRoom || ""}
+                            onChange={(e) => updateRow(idx, (r) => ({ ...r, dedicatedRoom: e.target.value }))}
+                          >
+                            <option value="">일반교실</option>
+                            {(config?.specialRooms || []).map((rm) => (
+                              <option key={rm.id} value={rm.name}>{rm.name}</option>
+                            ))}
+                          </select>
+                          <input
+                            className="input"
+                            type="number"
+                            min={1}
+                            max={4}
+                            title="연속 시수"
+                            style={{ width: 42, padding: "3px 4px", fontSize: 11.5 }}
+                            value={row.blockHours || 1}
+                            onChange={(e) => updateRow(idx, (r) => ({ ...r, blockHours: Math.max(1, Number(e.target.value) || 1) }))}
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          style={{ padding: "3px 7px" }}
+                          onClick={() => onChangeConfig({ ...config, curriculumSubjects: subjects.filter((_, i) => i !== idx) })}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <form onSubmit={handleAddSubject} style={{ display: "grid", gridTemplateColumns: "130px 1.2fr 60px 60px 60px 110px 60px auto", gap: 6, alignItems: "center", padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+          <select className="select" value={newGroup} onChange={(e) => setNewGroup(e.target.value)}>
+            {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+          <input
+            className="input"
+            list="setup-curr-subjects-2022"
+            placeholder="과목명 (예: 확률과 통계)"
+            value={newSubject}
+            onChange={(e) => {
+              const v = e.target.value;
+              setNewSubject(v);
+              const meta = findSubjectMeta(v);
+              if (meta?.defaultRoom) setNewRoom(meta.defaultRoom);
+              if (meta?.group) setNewGroup(meta.group);
+            }}
+            required
+          />
+          {[1, 2, 3].map((g) => (
+            <input
+              key={g}
+              className="input"
+              type="number"
+              min={0}
+              max={12}
+              placeholder={`${g}학`}
+              value={newHours[g]}
+              onChange={(e) => setNewHours({ ...newHours, [g]: Number(e.target.value) || 0 })}
+            />
+          ))}
+          <select className="select" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
+            <option value="">일반교실</option>
+            {(config?.specialRooms || []).map((rm) => <option key={rm.id} value={rm.name}>{rm.name}</option>)}
+          </select>
+          <input className="input" type="number" min={1} max={4} title="연속시수" value={newBlock} onChange={(e) => setNewBlock(e.target.value)} />
+          <button type="submit" className="btn btn-sm btn-primary">
+            <Plus size={13} /> 과목 추가
+          </button>
+          <datalist id="setup-curr-subjects-2022">
+            {allLevelSubjects.map((item) => <option key={item.name} value={item.name}>{item.group}</option>)}
+          </datalist>
+        </form>
+      </div>
+    </div>
+  );
+}

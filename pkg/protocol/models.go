@@ -114,17 +114,34 @@ type SpecialRoom struct {
 	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 동시 수용 학급수 (기본 1, 예: 체육관 2학급)
 }
 
-// SchoolConfig는 학교 기본사항(학년별 학급수, 가상학급수, 요일별 기준 시수, 교과교실) 설정입니다.
+// CurriculumSubject는 학교 교육과정 편제표의 단일 과목 및 학년별 주당 시수·지필평가 여부 정의입니다.
+type CurriculumSubject struct {
+	ID             string       `json:"id"`
+	Group          string       `json:"group"`                    // 교과군명 (국어·수학·영어·사회·과학·체육·예술·선택 등)
+	Subject        string       `json:"subject"`                  // 과목명
+	ShortSubject   string       `json:"shortSubject,omitempty"`   // 2자 단축 과목명
+	GradeHours     map[int]int  `json:"gradeHours"`               // 학년(1~3) -> 반당 주당 시수
+	GradeHasExam   map[int]bool `json:"gradeHasExam,omitempty"`   // 학년(1~3) -> 지필평가 실시 여부
+	IsFreeSemester map[int]bool `json:"isFreeSemester,omitempty"` // 학년(1~3) -> 자유학기제(지필 미실시) 여부
+	DedicatedRoom  string       `json:"dedicatedRoom,omitempty"`  // 지정 특별실
+	BlockHours     int          `json:"blockHours,omitempty"`     // 기본 연속수업 시수 (기본 1)
+}
+
+// SchoolConfig는 학교 기본사항(학교명·학교급·학급수·요일별 기준 시수·교과교실·교육과정 편제표) 설정입니다.
 type SchoolConfig struct {
 	ID                   string                 `json:"id"`
 	SchoolName           string                 `json:"schoolName"`
+	SchoolLevel          string                 `json:"schoolLevel,omitempty"`          // "MIDDLE"(중학교) | "HIGH"(고등학교)
 	AcademicYear         int                    `json:"academicYear"`
+	Semester             int                    `json:"semester,omitempty"`             // 1 또는 2 (기본 1)
 	GradeClassCounts     map[int]int            `json:"gradeClassCounts"`               // 학년 -> 실제 학급수 (1~3)
 	VirtualClassCounts   map[int]int            `json:"virtualClassCounts"`             // 학년 -> 수준별/선택 가상학급수
 	DailyPeriodLimits    map[int]map[int]int    `json:"dailyPeriodLimits"`              // 학년 -> (요일 1~5 -> 기준 교시수)
 	SpecialRooms         []SpecialRoom          `json:"specialRooms"`                   // 교과교실·특별실 등록부
 	SubjectClassroomMode *bool                  `json:"subjectClassroomMode,omitempty"` // 교과교실제 활성화 여부 (nil이면 기본 true)
 	CreativeActivities   []CreativeActivitySlot `json:"creativeActivities,omitempty"`   // 창체 동시/고정 편성 슬롯
+	CurriculumSubjects   []CurriculumSubject    `json:"curriculumSubjects,omitempty"`   // 2022 개정 교육과정 편제표 과목 목록
+	SetupCompletedSteps  []string               `json:"setupCompletedSteps,omitempty"`  // 완료 처리된 초기 설정 단계 키
 }
 
 // TeachingLoad는 컴시간 방식 교사별·과목별·학급별 주당 배당 시수표 행 모델입니다.

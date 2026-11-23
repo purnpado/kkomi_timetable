@@ -54,6 +54,18 @@ func (s *Service) SaveSchoolConfig(cfg protocol.SchoolConfig) (protocol.SchoolCo
 	if err := s.store.SaveRecord("school_configs", cfg.ID, cfg); err != nil {
 		return cfg, err
 	}
+	if s.bus != nil {
+		levelLabel := "고등학교"
+		if cfg.SchoolLevel == "MIDDLE" {
+			levelLabel = "중학교"
+		}
+		s.bus.Publish(protocol.DomainEvent{
+			Type:    protocol.EventSchoolConfigUpdated,
+			Title:   "학교 기본설정 저장 완료",
+			Message: fmt.Sprintf("%s (%s · %d학년도 %d학기 · 편제 %d과목)", cfg.SchoolName, levelLabel, cfg.AcademicYear, cfg.Semester, len(cfg.CurriculumSubjects)),
+			Payload: cfg,
+		})
+	}
 	return cfg, nil
 }
 
@@ -65,8 +77,16 @@ func normalizeSchoolConfig(cfg protocol.SchoolConfig) protocol.SchoolConfig {
 	if strings.TrimSpace(cfg.SchoolName) == "" {
 		cfg.SchoolName = def.SchoolName
 	}
+	if strings.ToUpper(strings.TrimSpace(cfg.SchoolLevel)) == "MIDDLE" {
+		cfg.SchoolLevel = "MIDDLE"
+	} else {
+		cfg.SchoolLevel = "HIGH"
+	}
 	if cfg.AcademicYear == 0 {
 		cfg.AcademicYear = def.AcademicYear
+	}
+	if cfg.Semester != 2 {
+		cfg.Semester = 1
 	}
 	if len(cfg.GradeClassCounts) == 0 {
 		cfg.GradeClassCounts = def.GradeClassCounts
@@ -81,6 +101,38 @@ func normalizeSchoolConfig(cfg protocol.SchoolConfig) protocol.SchoolConfig {
 		if cfg.SpecialRooms[i].MaxConcurrent <= 0 {
 			cfg.SpecialRooms[i].MaxConcurrent = 1
 		}
+	}
+	if len(cfg.CurriculumSubjects) > 0 {
+		cleaned := make([]protocol.CurriculumSubject, 0, len(cfg.CurriculumSubjects))
+		for i, item := range cfg.CurriculumSubjects {
+			item.Subject = strings.TrimSpace(item.Subject)
+			if item.Subject == "" {
+				continue
+			}
+			item.ID = strings.TrimSpace(item.ID)
+			if item.ID == "" {
+				item.ID = fmt.Sprintf("curr-%d", i+1)
+			}
+			item.Group = strings.TrimSpace(item.Group)
+			item.DedicatedRoom = strings.TrimSpace(item.DedicatedRoom)
+			item.ShortSubject = strings.TrimSpace(item.ShortSubject)
+			if item.ShortSubject == "" {
+				runes := []rune(item.Subject)
+				if len(runes) > 2 {
+					item.ShortSubject = string(runes[:2])
+				} else {
+					item.ShortSubject = item.Subject
+				}
+			}
+			if item.GradeHours == nil {
+				item.GradeHours = map[int]int{}
+			}
+			if item.BlockHours <= 0 {
+				item.BlockHours = 1
+			}
+			cleaned = append(cleaned, item)
+		}
+		cfg.CurriculumSubjects = cleaned
 	}
 	return cfg
 }

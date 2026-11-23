@@ -20,8 +20,25 @@ import SemesterLedgerPanel from "./SemesterLedgerPanel";
 
 // TimetableView는 60fps HTML5 Canvas 다주간 시간표 조정, 주중 미출근·주차간 교환,
 // 교사별 시수표/교과교실·공강제약·시나리오 비교 및 실행취소(Undo/Redo)·나이스(NEIS) 입력 도우미를 제공합니다.
-export default function TimetableView({ serverUrl, user, cells, teachers, requests, bellSchedule, onRefresh, onOpenApproval, onNotify }) {
-  const [subTab, setSubTab] = useState("board");
+export default function TimetableView({
+  serverUrl,
+  user,
+  cells,
+  teachers,
+  requests,
+  bellSchedule,
+  schoolConfig,
+  requestedSubTab = "",
+  onNavigate,
+  onRefresh,
+  onOpenApproval,
+  onNotify,
+}) {
+  const [subTab, setSubTab] = useState(requestedSubTab || "board");
+
+  useEffect(() => {
+    if (requestedSubTab) setSubTab(requestedSubTab);
+  }, [requestedSubTab]);
   const [selectedWeekStart, setSelectedWeekStart] = useState(() => getMondayISO());
   const [changeScope, setChangeScope] = useState("DATE_ONLY");
   const [moveWholeBlock, setMoveWholeBlock] = useState(true);
@@ -293,7 +310,14 @@ export default function TimetableView({ serverUrl, user, cells, teachers, reques
       ) : subTab === "ledger" ? (
         <SemesterLedgerPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
       ) : subTab === "curriculum" ? (
-        <CurriculumLoadManager serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />
+        <CurriculumLoadManager
+          serverUrl={serverUrl}
+          user={user}
+          teachers={teachers}
+          onOpenSetup={(step) => onNavigate?.("school-setup", { setupStep: step || 1 })}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
       ) : isAdmin && subTab === "constraints" ? (
         <ConstraintManager serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />
       ) : isAdmin && subTab === "scenarios" ? (
@@ -312,7 +336,14 @@ export default function TimetableView({ serverUrl, user, cells, teachers, reques
           onNotify={onNotify}
         />
       ) : isAdmin && subTab === "teachers" ? (
-        <TeacherManagerCard serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />
+        <TeacherManagerCard
+          serverUrl={serverUrl}
+          user={user}
+          teachers={teachers}
+          defaultSchoolLevel={schoolConfig?.schoolLevel || "HIGH"}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
       ) : (
         <>
           <div className="card">
