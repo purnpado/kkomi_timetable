@@ -184,3 +184,54 @@ func TestStage2APIEndpointsAndPermissions(t *testing.T) {
 		t.Fatalf("학기 시수 원장 데이터 검증 실패: err=%v, cfg=%+v, rows=%d", err, ledger.Config, len(ledger.Rows))
 	}
 }
+
+// TestStage2ExpertLoadsDeptSubmissionAndMergeAPI는 일반 교과 교사가 전문가 모드에서 만든
+// 분반(3+1) 시수표를 제출하고, 시간표 담당자가 승인 시 마스터 시수표에 자동 병합되는지 검증합니다.
+func TestStage2ExpertLoadsDeptSubmissionAndMergeAPI(t *testing.T) {
+	_, h := newTestServerApp(t)
+	tokAdmin := loginForToken(t, h, "admin", "1234")
+	tokT06 := loginForToken(t, h, "t06", "1234")
+
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/timetable/dept-submissions", tokT06, map[string]interface{}{
+		"department": "국어과",
+		"gradeScope": "1학년",
+		"note":       "1-1반 3+1 분반 협의안",
+		"loads": []map[string]interface{}{
+			{"teacherId": "t06", "grade": 1, "subject": "공통국어", "classHours": map[string]int{"1-1": 3, "1-2": 4}},
+			{"teacherId": "t17", "grade": 1, "subject": "공통국어", "classHours": map[string]int{"1-1": 1}},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("분반 시수표 제출 실패: status=%d, body=%s", code, string(raw))
+	}
+	var sub protocol.DeptLoadSubmission
+	if err := json.Unmarshal(raw, &sub); err != nil || sub.LoadCount != 2 || sub.TotalHours != 8 {
+		t.Fatalf("제출 시수 합계 계산 오류: err=%v, sub=%+v", err, sub)
+	}
+
+	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/timetable/dept-submissions/review", tokAdmin, map[string]interface{}{
+		"id": sub.ID, "status": "APPROVED", "reviewNote": "취합 승인",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("제출 시수표 승인 실패: status=%d, body=%s", code, string(raw))
+	}
+
+	code, raw = doRecorderReq(t, h, http.MethodGet, "/api/timetable/loads", tokT06, nil)
+	if code != http.StatusOK {
+		t.Fatalf("마스터 시수표 조회 실패: %d", code)
+	}
+	var loadResp struct {
+		Loads []protocol.TeachingLoad `json:"loads"`
+	}
+	_ = json.Unmarshal(raw, &loadResp)
+	foundSplit := false
+	for _, ld := range loadResp.Loads {
+		if ld.Subject == "공통국어" && ld.TeacherID == "t17" && ld.ClassHours["1-1"] == 1 {
+			foundSplit = true
+			break
+		}
+	}
+	if !foundSplit {
+		t.Fatalf("승인된 분반 시수(공통국어 t17 1-1:1h)가 마스터 시수표에 병합되지 않았습니다: %+v", loadResp.Loads)
+	}
+}

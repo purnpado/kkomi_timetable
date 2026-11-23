@@ -393,3 +393,55 @@ func TestStage2CreativeActivitiesWorkflowLockAndSemesterLedger(t *testing.T) {
 			report.Summary["unresolvedDebtCount"], report2.Summary["unresolvedDebtCount"])
 	}
 }
+
+// TestBidirectionalItinerantTeachers는 순회 나감(OUTGOING) 및 순회 오심(INCOMING) 교사의
+// 본교 근무 요일 자동 계산과 비출강 요일 수업 차단 동작을 검증합니다.
+func TestBidirectionalItinerantTeachers(t *testing.T) {
+	store, bus := setupTestEnv(t)
+	authSvc := auth.NewService(store, bus)
+	ttSvc := timetable.NewService(store, bus)
+
+	hasCls := true
+	// 1. 순회 나가는 선생님 (화·목 타교 출강 -> 본교 근무 요일 월·수·금 자동 산출)
+	savedOut, err := authSvc.SaveTeacher(protocol.Teacher{
+		ID: "t-itin-out", Username: "itinout", Name: "최순출", Subject: "과학",
+		TeacherType: protocol.TeacherTypeSubject, HasClasses: &hasCls,
+		ItinerantType: protocol.ItinerantOutgoing, ItinerantOutDays: []int{2, 4},
+		ItinerantExternalHours: 6, ItinerantSchool: "서부중",
+		Roles: []protocol.Role{protocol.RoleTeacher},
+	}, "1234")
+	if err != nil {
+		t.Fatalf("순회 나감 교사 등록 실패: %v", err)
+	}
+	if len(savedOut.ItinerantDays) != 3 || savedOut.ItinerantDays[0] != 1 || savedOut.ItinerantDays[1] != 3 || savedOut.ItinerantDays[2] != 5 {
+		t.Fatalf("순회 나감 교사의 본교 근무 가능 요일([1,3,5]) 자동 계산 오류: %+v", savedOut.ItinerantDays)
+	}
+
+	// 화요일(2)에는 순회 나감으로 수업 배정 차단되어야 함
+	if _, err := ttSvc.SaveCell(protocol.TimetableCell{
+		DayOfWeek: 2, Period: 1, ClassName: "1-1", Grade: 1, Subject: "과학", TeacherID: savedOut.ID,
+	}); err == nil {
+		t.Fatalf("순회 나가는 요일(화)에 수업 배정이 차단되지 않았습니다")
+	}
+	// 월요일(1)에는 본교 근무 가능하므로 정상 배정 가능해야 함
+	if _, err := ttSvc.SaveCell(protocol.TimetableCell{
+		DayOfWeek: 1, Period: 7, ClassName: "1-1", Grade: 1, Subject: "과학", TeacherID: savedOut.ID,
+	}); err != nil {
+		t.Fatalf("본교 근무 요일(월) 수업 배정 실패: %v", err)
+	}
+
+	// 2. 순회 오시는 선생님 (월·수 본교 출강)
+	savedIn, err := authSvc.SaveTeacher(protocol.Teacher{
+		ID: "t-itin-in", Username: "itinin", Name: "정순입", Subject: "중국어",
+		TeacherType: protocol.TeacherTypeSubject, HasClasses: &hasCls,
+		ItinerantType: protocol.ItinerantIncoming, ItinerantDays: []int{1, 3},
+		ItinerantExternalHours: 6, ItinerantSchool: "동부중",
+		Roles: []protocol.Role{protocol.RoleTeacher},
+	}, "1234")
+	if err != nil {
+		t.Fatalf("순회 오심 교사 등록 실패: %v", err)
+	}
+	if savedIn.ItinerantType != protocol.ItinerantIncoming || len(savedIn.ItinerantOutDays) != 0 || len(savedIn.ItinerantDays) != 2 {
+		t.Fatalf("순회 오심 교사 속성 보존 오류: %+v", savedIn)
+	}
+}

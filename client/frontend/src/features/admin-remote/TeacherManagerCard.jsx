@@ -22,6 +22,7 @@ import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import AppTooltip from "../../components/ui/AppTooltip";
 import TeacherQuickBatchPanel from "./TeacherQuickBatchPanel";
+import { effectiveItinerantType, renderItinerantBadge, TeacherItinerantSelector } from "./TeacherItinerantField";
 
 const DEFAULT_POSITIONS = new Set(TEACHER_TYPES.map((m) => m.defaultPosition));
 const DEFAULT_SUBJECTS = new Set(TEACHER_TYPES.map((m) => m.defaultSubject));
@@ -46,7 +47,10 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
   const [homeroomClass, setHomeroomClass] = useState("");
   const [defaultRoom, setDefaultRoom] = useState("");
   const [transferDate, setTransferDate] = useState("2026-03-01");
-  const [itinerantDaysText, setItinerantDaysText] = useState("");
+  const [itinerantType, setItinerantType] = useState("");
+  const [itinerantSelDays, setItinerantSelDays] = useState([]);
+  const [itinerantExtHours, setItinerantExtHours] = useState(0);
+  const [itinerantSchool, setItinerantSchool] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL"); // ALL | SUBJECT | NON_SUBJECT
   const [confirmTarget, setConfirmTarget] = useState(null);
@@ -84,7 +88,10 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     setHomeroomClass("");
     setDefaultRoom("");
     setTransferDate("2026-03-01");
-    setItinerantDaysText("");
+    setItinerantType("");
+    setItinerantSelDays([]);
+    setItinerantExtHours(0);
+    setItinerantSchool("");
   };
 
   const applySubjectMeta = (nextSubj) => {
@@ -147,17 +154,19 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     setHomeroomClass(t.homeroomClass || "");
     setDefaultRoom(t.defaultRoom || "");
     setTransferDate(t.transferDate || "2026-03-01");
-    setItinerantDaysText((t.itinerantDays || []).join(","));
+    const effItin = effectiveItinerantType(t);
+    setItinerantType(effItin);
+    setItinerantSelDays(effItin === "OUTGOING" ? [...(t.itinerantOutDays || [])] : [...(t.itinerantDays || [])]);
+    setItinerantExtHours(Number(t.itinerantExternalHours || 0));
+    setItinerantSchool(t.itinerantSchool || "");
   };
 
   const handleSaveTeacher = async (e) => {
     e.preventDefault();
     if (!name.trim() || !username.trim()) return;
-    const itinerantDays = itinerantDaysText
-      .split(",")
-      .map((s) => Number(s.trim()))
-      .filter((n) => n >= 1 && n <= 5);
     const prevTeacher = editingId ? facultyTeachers.find((t) => t.id === editingId) : null;
+    const itinerantDays = itinerantType === "INCOMING" ? itinerantSelDays : [];
+    const itinerantOutDays = itinerantType === "OUTGOING" ? itinerantSelDays : [];
     try {
       await apiFetch(serverUrl, "/api/teachers", user.id, {
         method: "POST",
@@ -176,7 +185,11 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             defaultRoom: defaultRoom.trim(),
             homeroomClass: homeroomClass.trim(),
             transferDate,
+            itinerantType,
             itinerantDays,
+            itinerantOutDays,
+            itinerantExternalHours: itinerantType ? Number(itinerantExtHours || 0) : 0,
+            itinerantSchool: itinerantType ? itinerantSchool.trim() : "",
             roles: prevTeacher?.roles || ["TEACHER"],
           },
           password: editingId ? "" : "1234",
@@ -266,41 +279,15 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
       ) : (
         <form onSubmit={handleSaveTeacher} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingBottom: 6, borderBottom: "1px solid #e2e8f0" }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>2022 개정 교과 빠른 선택:</span>
-            <button
-              type="button"
-              className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`}
-              style={{ fontSize: 11, padding: "3px 8px" }}
-              onClick={() => {
-                setSchoolLevel("HIGH");
-                setSelectedGroup(getCurriculumGroups("HIGH")[0]?.group || "국어");
-              }}
-            >
-              고등학교
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`}
-              style={{ fontSize: 11, padding: "3px 8px" }}
-              onClick={() => {
-                setSchoolLevel("MIDDLE");
-                setSelectedGroup(getCurriculumGroups("MIDDLE")[0]?.group || "국어");
-              }}
-            >
-              중학교
-            </button>
-            <select className="select" style={{ width: 145, padding: "4px 8px", fontSize: 11.5 }} value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>2022 개정 교과:</span>
+            <button type="button" className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => { setSchoolLevel("HIGH"); setSelectedGroup(getCurriculumGroups("HIGH")[0]?.group || "국어"); }}>고등학교</button>
+            <button type="button" className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => { setSchoolLevel("MIDDLE"); setSelectedGroup(getCurriculumGroups("MIDDLE")[0]?.group || "국어"); }}>중학교</button>
+            <select className="select" style={{ width: 140, padding: "4px 8px", fontSize: 11.5 }} value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}>
               {curriculumGroups.map((g) => <option key={g.group} value={g.group}>{g.group}</option>)}
             </select>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
               {activeGroupSubjects.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  className={`btn btn-sm ${subject === item.name ? "btn-green" : ""}`}
-                  style={{ fontSize: 11, padding: "3px 8px" }}
-                  onClick={() => applySubjectMeta(item.name)}
-                >
+                <button key={item.name} type="button" className={`btn btn-sm ${subject === item.name ? "btn-green" : ""}`} style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => applySubjectMeta(item.name)}>
                   {item.name}
                 </button>
               ))}
@@ -336,8 +323,28 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             <input className="input" placeholder="담임학급 (예: 1-3)" value={homeroomClass} onChange={(e) => setHomeroomClass(e.target.value)} />
             <input className="input" placeholder="전용교과교실" value={defaultRoom} onChange={(e) => setDefaultRoom(e.target.value)} />
             <input className="input" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} title="현임교 전입일" />
-            <input className="input" placeholder="순회요일 (예: 1,3,5)" value={itinerantDaysText} onChange={(e) => setItinerantDaysText(e.target.value)} />
           </div>
+          <TeacherItinerantSelector
+            compact
+            itinerantType={itinerantType}
+            onTypeChange={(nt) => {
+              setItinerantType(nt);
+              if (!nt) {
+                setItinerantSelDays([]);
+                setItinerantExtHours(0);
+              } else if (nt === "OUTGOING" && position === "순회교사") {
+                setPosition("평교사");
+              } else if (nt === "INCOMING" && position === "평교사") {
+                setPosition("순회교사");
+              }
+            }}
+            selectedDays={itinerantSelDays}
+            onDaysChange={setItinerantSelDays}
+            externalHours={itinerantExtHours}
+            onHoursChange={setItinerantExtHours}
+            schoolName={itinerantSchool}
+            onSchoolChange={setItinerantSchool}
+          />
           <datalist id="kkomi-curriculum-2022">
             {ALL_2022_SUBJECTS.map((item) => <option key={item.name} value={item.name}>{`${item.group} · ${item.shortName}`}</option>)}
           </datalist>
@@ -407,7 +414,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
                     </span>
                     {subEx && <span className="badge badge-red">대타제외</span>}
                   </td>
-                  <td>{t.transferDate || "-"} · {t.itinerantDays?.length ? t.itinerantDays.join(",") : "전일"}</td>
+                  <td>{t.transferDate || "-"} · {renderItinerantBadge(t)}</td>
                   <td style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                     <button type="button" className="btn btn-sm" onClick={() => handleStartEdit(t)}>
                       <Pencil size={12} /> 수정

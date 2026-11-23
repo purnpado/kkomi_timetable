@@ -198,7 +198,55 @@ func (s *Service) SubmitDeptLoads(sub protocol.DeptLoadSubmission) (protocol.Dep
 	if sub.ID == "" {
 		sub.ID = fmt.Sprintf("dsub-%d", time.Now().UnixNano())
 	}
-	if sub.LoadCount == 0 && sub.TotalHours == 0 {
+	if len(sub.Loads) > 0 {
+		cleanLoads := make([]protocol.TeachingLoad, 0, len(sub.Loads))
+		totalHrs := 0
+		for _, ld := range sub.Loads {
+			ld.TeacherID = strings.TrimSpace(ld.TeacherID)
+			ld.Subject = strings.TrimSpace(ld.Subject)
+			if ld.TeacherID == "" || ld.Subject == "" {
+				continue
+			}
+			if ld.Grade < 1 || ld.Grade > 3 {
+				ld.Grade = 1
+			}
+			if ld.BlockHours <= 0 {
+				ld.BlockHours = 1
+			}
+			if ld.ShortSubject == "" {
+				runes := []rune(ld.Subject)
+				if len(runes) > 2 {
+					ld.ShortSubject = string(runes[:2])
+				} else {
+					ld.ShortSubject = ld.Subject
+				}
+			}
+			if ld.SubjectCode == "" {
+				ld.SubjectCode = subjectToCode(ld.Subject, ld.Grade)
+			}
+			sum := 0
+			cleanedHours := make(map[string]int, len(ld.ClassHours))
+			for cls, hrs := range ld.ClassHours {
+				if hrs > 0 {
+					cleanedHours[strings.TrimSpace(cls)] = hrs
+					sum += hrs
+				}
+			}
+			if sum <= 0 {
+				continue
+			}
+			ld.ClassHours = cleanedHours
+			ld.TotalHours = sum
+			if ld.ID == "" {
+				ld.ID = fmt.Sprintf("ld-%d-%s-%s", ld.Grade, ld.TeacherID, strings.ReplaceAll(ld.Subject, " ", ""))
+			}
+			cleanLoads = append(cleanLoads, ld)
+			totalHrs += sum
+		}
+		sub.Loads = cleanLoads
+		sub.LoadCount = len(cleanLoads)
+		sub.TotalHours = totalHrs
+	} else if sub.LoadCount == 0 && sub.TotalHours == 0 {
 		loads, _ := s.ListTeachingLoads()
 		for _, ld := range loads {
 			if strings.Contains(ld.Subject, sub.Department) || sub.Department == "전체교과" {
@@ -215,7 +263,7 @@ func (s *Service) SubmitDeptLoads(sub protocol.DeptLoadSubmission) (protocol.Dep
 	return sub, nil
 }
 
-// ReviewDeptSubmission은 일과계가 교과별 시수 제출 내역을 승인(취합 완료)하거나 보완 요청합니다.
+// ReviewDeptSubmission은 일과계가 교과별 시수 제출 내역을 승인(취합 완료 및 마스터 시수표 병합)하거나 보완 요청합니다.
 func (s *Service) ReviewDeptSubmission(id, status, reviewerName, reviewNote string) (protocol.DeptLoadSubmission, error) {
 	loaded, err := database.LoadRecord[protocol.DeptLoadSubmission](s.store, "dept_load_submissions", id)
 	if err != nil || loaded == nil {
@@ -229,6 +277,49 @@ func (s *Service) ReviewDeptSubmission(id, status, reviewerName, reviewNote stri
 	loaded.ReviewedBy = reviewerName
 	loaded.ReviewedAt = time.Now().Format("2006-01-02 15:04:05")
 	loaded.ReviewNote = strings.TrimSpace(reviewNote)
+
+	if st == "APPROVED" && len(loaded.Loads) > 0 {
+		type loadKey struct {
+			teacherID string
+			grade     int
+			subject   string
+		}
+		replaceKeys := make(map[loadKey]bool, len(loaded.Loads))
+		for _, ld := range loaded.Loads {
+			replaceKeys[loadKey{strings.TrimSpace(ld.TeacherID), ld.Grade, strings.TrimSpace(ld.Subject)}] = true
+		}
+		if err := s.store.WithTx(func(tx *database.TxStore) error {
+			existingLoads, lErr := database.LoadCollectionTx[protocol.TeachingLoad](tx, "teaching_loads")
+			if lErr != nil {
+				return lErr
+			}
+			for _, old := range existingLoads {
+				if replaceKeys[loadKey{strings.TrimSpace(old.TeacherID), old.Grade, strings.TrimSpace(old.Subject)}] {
+					if dErr := tx.DeleteRecord("teaching_loads", old.ID); dErr != nil {
+						return dErr
+					}
+				}
+			}
+			for _, ld := range loaded.Loads {
+				if sErr := tx.SaveRecord("teaching_loads", ld.ID, ld); sErr != nil {
+					return sErr
+				}
+			}
+			return tx.SaveRecord("dept_load_submissions", loaded.ID, *loaded)
+		}); err != nil {
+			return *loaded, err
+		}
+		if s.bus != nil {
+			s.bus.Publish(protocol.DomainEvent{
+				Type:      protocol.EventTimetableCellsUpdated,
+				Title:     fmt.Sprintf("[%s] 교과 시수표 취합 승인·반영", loaded.Department),
+				Message:   fmt.Sprintf("%d건(%d시간)의 시수 배당이 마스터 시수표에 병합되었습니다.", len(loaded.Loads), loaded.TotalHours),
+				ActorName: reviewerName,
+			})
+		}
+		return *loaded, nil
+	}
+
 	if err := s.store.SaveRecord("dept_load_submissions", loaded.ID, *loaded); err != nil {
 		return *loaded, err
 	}

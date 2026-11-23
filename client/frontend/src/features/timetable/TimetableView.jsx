@@ -240,11 +240,11 @@ export default function TimetableView({ serverUrl, user, cells, teachers, reques
             <Tabs.Trigger value="ledger" className="radix-tabs-trigger">
               <ClipboardList size={14} /> 학기 시수 원장
             </Tabs.Trigger>
+            <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
+              <BookOpenCheck size={14} /> 시수배정 · 시수표
+            </Tabs.Trigger>
             {isAdmin && (
               <>
-                <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
-                  <BookOpenCheck size={14} /> 시수표 · 교과교실
-                </Tabs.Trigger>
                 <Tabs.Trigger value="constraints" className="radix-tabs-trigger">
                   <Sliders size={14} /> 공강·기피 제약
                 </Tabs.Trigger>
@@ -292,7 +292,7 @@ export default function TimetableView({ serverUrl, user, cells, teachers, reques
         <TimetableWorkflowPanel serverUrl={serverUrl} user={user} onRefresh={onRefresh} onNotify={onNotify} />
       ) : subTab === "ledger" ? (
         <SemesterLedgerPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
-      ) : isAdmin && subTab === "curriculum" ? (
+      ) : subTab === "curriculum" ? (
         <CurriculumLoadManager serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />
       ) : isAdmin && subTab === "constraints" ? (
         <ConstraintManager serverUrl={serverUrl} user={user} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />

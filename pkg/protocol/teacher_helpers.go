@@ -1,6 +1,66 @@
 package protocol
 
-import "strings"
+import (
+	"slices"
+	"sort"
+	"strings"
+)
+
+const (
+	ItinerantNone     = ""
+	ItinerantOutgoing = "OUTGOING"
+	ItinerantIncoming = "INCOMING"
+)
+
+// NormalizeItinerantType은 영문·한글 순회교사 구분 문자열을 표준 코드("", "OUTGOING", "INCOMING")로 변환합니다.
+func NormalizeItinerantType(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ItinerantNone
+	}
+	upper := strings.ToUpper(s)
+	switch upper {
+	case ItinerantOutgoing, "OUT":
+		return ItinerantOutgoing
+	case ItinerantIncoming, "IN":
+		return ItinerantIncoming
+	}
+	lower := strings.ToLower(s)
+	switch {
+	case strings.Contains(lower, "나감") || strings.Contains(lower, "출강") && strings.Contains(lower, "타교"):
+		return ItinerantOutgoing
+	case strings.Contains(lower, "오심") || strings.Contains(lower, "들어옴") || strings.Contains(lower, "내교"):
+		return ItinerantIncoming
+	default:
+		return ItinerantNone
+	}
+}
+
+func normalizeWeekdays(days []int) []int {
+	if len(days) == 0 {
+		return nil
+	}
+	seen := make(map[int]bool, 5)
+	out := make([]int, 0, len(days))
+	for _, d := range days {
+		if d >= 1 && d <= 5 && !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+func complementWeekdays(days []int) []int {
+	var out []int
+	for d := 1; d <= 5; d++ {
+		if !slices.Contains(days, d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
 
 // IsSystemAdminAccount는 실제 교원이 아닌 서버 초기 구동·비상 관리용 기본 '최고관리자(admin)' 시스템 계정인지 판별합니다.
 func IsSystemAdminAccount(t Teacher) bool {
@@ -125,6 +185,52 @@ func PopulateTeacherDefaults(t *Teacher) {
 	t.TeacherType = effType
 	t.HasClasses = BoolPtr(hasCls)
 	t.SubstituteExempt = BoolPtr(subEx)
+
+	t.ItinerantDays = normalizeWeekdays(t.ItinerantDays)
+	t.ItinerantOutDays = normalizeWeekdays(t.ItinerantOutDays)
+	t.ItinerantSchool = strings.TrimSpace(t.ItinerantSchool)
+	if t.ItinerantExternalHours < 0 {
+		t.ItinerantExternalHours = 0
+	}
+
+	itType := NormalizeItinerantType(t.ItinerantType)
+	if itType == ItinerantNone {
+		if len(t.ItinerantOutDays) > 0 {
+			itType = ItinerantOutgoing
+		} else if len(t.ItinerantDays) > 0 && len(t.ItinerantDays) < 5 {
+			itType = ItinerantIncoming
+		}
+	}
+	switch itType {
+	case ItinerantOutgoing:
+		if len(t.ItinerantOutDays) > 0 {
+			if comp := complementWeekdays(t.ItinerantOutDays); len(comp) > 0 {
+				t.ItinerantDays = comp
+			}
+		} else if len(t.ItinerantDays) > 0 && len(t.ItinerantDays) < 5 {
+			t.ItinerantOutDays = complementWeekdays(t.ItinerantDays)
+		}
+	case ItinerantIncoming:
+		t.ItinerantOutDays = nil
+	default:
+		t.ItinerantOutDays = nil
+		if len(t.ItinerantDays) == 5 {
+			t.ItinerantDays = nil
+		}
+	}
+	t.ItinerantType = itType
+}
+
+// ItinerantTypeLabel은 순회교사 구분의 한글 라벨을 반환합니다.
+func ItinerantTypeLabel(itType string) string {
+	switch NormalizeItinerantType(itType) {
+	case ItinerantOutgoing:
+		return "순회나감"
+	case ItinerantIncoming:
+		return "순회오심"
+	default:
+		return "전일"
+	}
 }
 
 // TeacherTypeLabel은 교원 유형의 한글 라벨을 반환합니다.

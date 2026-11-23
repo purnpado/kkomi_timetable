@@ -156,14 +156,15 @@ type TimetableWorkflowState struct {
 
 // DeptLoadSubmission은 교과부장별 배당 시수표 제출 및 취합 상태입니다.
 type DeptLoadSubmission struct {
-	ID          string `json:"id"`
-	Department  string `json:"department"`
-	SubmitterID string `json:"submitterId"`
-	Submitter   string `json:"submitter"`
-	GradeScope  string `json:"gradeScope"`
-	LoadCount   int    `json:"loadCount"`
-	TotalHours  int    `json:"totalHours"`
-	Status      string `json:"status"` // DRAFT, SUBMITTED, APPROVED, REVISION_REQUESTED
+	ID          string         `json:"id"`
+	Department  string         `json:"department"`
+	SubmitterID string         `json:"submitterId"`
+	Submitter   string         `json:"submitter"`
+	GradeScope  string         `json:"gradeScope"`
+	LoadCount   int            `json:"loadCount"`
+	TotalHours  int            `json:"totalHours"`
+	Loads       []TeachingLoad `json:"loads,omitempty"`
+	Status      string         `json:"status"` // DRAFT, SUBMITTED, APPROVED, REVISION_REQUESTED
 	Note        string `json:"note"`
 	ReviewNote  string `json:"reviewNote,omitempty"`
 	SubmittedAt string `json:"submittedAt"`

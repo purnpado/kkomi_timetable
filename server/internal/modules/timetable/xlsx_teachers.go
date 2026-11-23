@@ -33,6 +33,7 @@ func (s *Service) ExportTeachersXLSX() ([]byte, error) {
 		"ID", "아이디", "성명", "담당과목", "단축과목명", "직위",
 		"담임학급", "부장여부(Y/N)", "전용교과교실", "연락처", "전입일(YYYY-MM-DD)", "출강요일(1~5)", "면제사유",
 		"교원유형", "수업유무(Y/N)", "결보강대타제외(Y/N)",
+		"순회구분", "타교순회요일(1~5)", "순회시수", "순회학교",
 	}
 	for c, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(c+1, 1)
@@ -45,9 +46,12 @@ func (s *Service) ExportTeachersXLSX() ([]byte, error) {
 			continue
 		}
 		protocol.PopulateTeacherDefaults(&t)
-		var days []string
+		var days, outDays []string
 		for _, d := range t.ItinerantDays {
 			days = append(days, strconv.Itoa(d))
+		}
+		for _, d := range t.ItinerantOutDays {
+			outDays = append(outDays, strconv.Itoa(d))
 		}
 		vals := []interface{}{
 			t.ID, t.Username, t.Name, t.Subject, t.ShortSubject, t.Position,
@@ -56,6 +60,10 @@ func (s *Service) ExportTeachersXLSX() ([]byte, error) {
 			protocol.TeacherTypeLabel(t.TeacherType),
 			boolToYN(protocol.HasRegularClasses(t)),
 			boolToYN(protocol.IsSubstituteExcluded(t)),
+			protocol.ItinerantTypeLabel(t.ItinerantType),
+			strings.Join(outDays, ","),
+			t.ItinerantExternalHours,
+			t.ItinerantSchool,
 		}
 		for c, v := range vals {
 			cell, _ := excelize.CoordinatesToCellName(c+1, rowIdx)
@@ -102,9 +110,13 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 		"transfer":    {"전입일", "현임교전입일"},
 		"itinerant":   {"출강요일", "순회요일"},
 		"exempt":      {"면제사유"},
-		"teacherType": {"교원유형", "교사유형", "직군", "비교과구분"},
-		"hasClasses":  {"수업유무", "수업여부", "정규수업"},
-		"subExempt":   {"결보강대타제외", "대타제외", "보강제외"},
+		"teacherType":     {"교원유형", "교사유형", "직군", "비교과구분"},
+		"hasClasses":      {"수업유무", "수업여부", "정규수업"},
+		"subExempt":       {"결보강대타제외", "대타제외", "보강제외"},
+		"itinerantType":   {"순회구분", "순회유형", "순회형태"},
+		"itinerantOut":    {"타교순회요일", "순회나감요일", "출강나감요일"},
+		"itinerantHours":  {"순회시수", "타교시수", "본교목표시수"},
+		"itinerantSchool": {"순회학교", "방문교", "원적교"},
 	})
 	useColMap := len(colMap) >= 2
 	colOr := func(k string, fb int) int {
@@ -134,6 +146,10 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 	_, hasTypeCol := colMap["teacherType"]
 	_, hasClsCol := colMap["hasClasses"]
 	_, hasSubExCol := colMap["subExempt"]
+	_, hasItinTypeCol := colMap["itinerantType"]
+	_, hasItinOutCol := colMap["itinerantOut"]
+	_, hasItinHrsCol := colMap["itinerantHours"]
+	_, hasItinSchCol := colMap["itinerantSchool"]
 
 	for _, row := range grid[headerIdx+1:] {
 		name := gridCell(row, colOr("name", 2))
@@ -189,6 +205,20 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 				t.SubstituteExempt = protocol.BoolPtr(v)
 			}
 		}
+		if hasItinTypeCol {
+			t.ItinerantType = protocol.NormalizeItinerantType(gridCell(row, colMap["itinerantType"]))
+		}
+		if hasItinOutCol {
+			t.ItinerantOutDays = normalizeKoreanDays(gridCell(row, colMap["itinerantOut"]))
+		}
+		if hasItinHrsCol {
+			if hrs, err := strconv.Atoi(strings.TrimSpace(gridCell(row, colMap["itinerantHours"]))); err == nil && hrs >= 0 {
+				t.ItinerantExternalHours = hrs
+			}
+		}
+		if hasItinSchCol {
+			t.ItinerantSchool = strings.TrimSpace(gridCell(row, colMap["itinerantSchool"]))
+		}
 		if hasExemptCol {
 			for _, part := range strings.Split(gridCell(row, colMap["exempt"]), ",") {
 				if p := strings.TrimSpace(part); p != "" {
@@ -226,6 +256,18 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 			}
 			if !hasSubExCol || t.SubstituteExempt == nil {
 				t.SubstituteExempt = prev.SubstituteExempt
+			}
+			if !hasItinTypeCol && prev.ItinerantType != "" {
+				t.ItinerantType = prev.ItinerantType
+			}
+			if !hasItinOutCol && len(prev.ItinerantOutDays) > 0 && t.ItinerantType == protocol.ItinerantOutgoing {
+				t.ItinerantOutDays = prev.ItinerantOutDays
+			}
+			if !hasItinHrsCol && prev.ItinerantExternalHours > 0 {
+				t.ItinerantExternalHours = prev.ItinerantExternalHours
+			}
+			if !hasItinSchCol && prev.ItinerantSchool != "" {
+				t.ItinerantSchool = prev.ItinerantSchool
 			}
 			if protocol.IsSystemAdminAccount(prev) || strings.EqualFold(prev.Username, "admin") {
 				t.Name, t.Subject, t.Position = prev.Name, prev.Subject, prev.Position

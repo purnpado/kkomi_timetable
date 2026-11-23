@@ -92,10 +92,14 @@ export default function TimetableWorkflowPanel({ serverUrl, user, onRefresh, onN
 
   const handleReviewSub = async (id, status) => {
     try {
-      await apiFetch(serverUrl, "/api/timetable/dept-submissions/review", user.id, {
+      const updated = await apiFetch(serverUrl, "/api/timetable/dept-submissions/review", user.id, {
         method: "POST",
         body: JSON.stringify({ id, status, reviewNote: status === "APPROVED" ? "취합 확인" : "시수 보완 요망" }),
       });
+      if (status === "APPROVED" && updated?.loads?.length > 0) {
+        onNotify?.("교과 시수표 취합 및 마스터 반영 완료", `${updated.department} ${updated.loadCount}건(${updated.totalHours}시간)이 마스터 시수표에 병합되었습니다.`);
+        onRefresh?.();
+      }
       loadAll();
     } catch (err) {
       onNotify?.("검토 처리 실패", err.message, true);
@@ -225,6 +229,7 @@ export default function TimetableWorkflowPanel({ serverUrl, user, onRefresh, onN
               <div key={s.id} style={{ padding: "8px 10px", background: "#f8fafc", borderRadius: 8, fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                 <div>
                   <b>{s.department}</b> ({s.gradeScope} · {s.submitter}) · {s.totalHours}시수
+                  {s.loads?.length > 0 && <span className="badge badge-blue" style={{ marginLeft: 6 }}>배당표 {s.loads.length}건</span>}
                   <div style={{ fontSize: 11, color: "#64748b" }}>{s.note || "메모 없음"}</div>
                 </div>
                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>

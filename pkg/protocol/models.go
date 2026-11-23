@@ -64,7 +64,11 @@ type Teacher struct {
 	InternalExamCount        int      `json:"internalExamCount"`                  // 올해 교내 시험감독 누적 횟수
 	SubstitutionCount        int      `json:"substitutionCount"`                  // 올해 결보강/대타 횟수
 	ExemptReasons            []string `json:"exemptReasons"`                      // 외부감독 면제 사유 (예: 임산부, 수험생 자녀, 원로교사)
-	ItinerantDays            []int    `json:"itinerantDays"`                      // 순회교사 출강 가능 요일 (1=월 ~ 5=금, 빈 슬라이스면 전일 근무)
+	ItinerantDays            []int    `json:"itinerantDays"`                      // 본교 출강 가능 요일 (1=월 ~ 5=금, 빈 슬라이스면 전일 근무)
+	ItinerantType            string   `json:"itinerantType,omitempty"`          // "", "OUTGOING"(순회나감), "INCOMING"(순회오심)
+	ItinerantOutDays         []int    `json:"itinerantOutDays,omitempty"`       // OUTGOING 교사가 타교로 순회 나가는 요일 (1=월 ~ 5=금)
+	ItinerantExternalHours   int      `json:"itinerantExternalHours,omitempty"` // 순회 나감 시 타교 수업 시수 / 순회 오심 시 본교 목표 시수
+	ItinerantSchool          string   `json:"itinerantSchool,omitempty"`        // 순회 상대 학교명 (방문교 또는 원적교)
 	ParentOfStudentClass     string   `json:"parentOfStudentClass"`               // 학부모 명예감독일 경우 자녀 학년-반 (예: "1-2")
 	IsParentHonorary         bool     `json:"isParentHonorary"`                   // 학부모 명예감독 여부
 	InternalExamExempt       bool     `json:"internalExamExempt"`                 // 특수반 등 교내 감독 제외 여부

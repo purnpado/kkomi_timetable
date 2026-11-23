@@ -7,6 +7,7 @@ import {
   parseBulkTeacherText,
 } from "../../constants/curriculum2022";
 import { apiFetch, getTeacherTypeMeta } from "../../events/eventStore";
+import { renderItinerantBadge, TeacherItinerantSelector } from "./TeacherItinerantField";
 
 // TeacherQuickBatchPanel은 2022 개정 교육과정 교과목 칩 선택 또는 엑셀 붙여넣기로
 // 여러 명의 교사를 한 번에 명렬표 대기열에 담아 일괄 등록하는 스마트 패널입니다.
@@ -18,6 +19,10 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
   const [defaultRoom, setDefaultRoom] = useState("");
   const [defaultPosition, setDefaultPosition] = useState("평교사");
   const [defaultTransferDate, setDefaultTransferDate] = useState("2026-03-01");
+  const [itinerantType, setItinerantType] = useState("");
+  const [itinerantSelDays, setItinerantSelDays] = useState([]);
+  const [itinerantExtHours, setItinerantExtHours] = useState(0);
+  const [itinerantSchool, setItinerantSchool] = useState("");
   const [inputMode, setInputMode] = useState("BY_SUBJECT"); // BY_SUBJECT | PASTE_TABLE
   const [namesText, setNamesText] = useState("");
   const [pasteText, setPasteText] = useState("");
@@ -54,6 +59,11 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
         ...row,
         defaultRoom: defaultRoom.trim(),
         position: defaultPosition.trim() || row.position,
+        itinerantType,
+        itinerantDays: itinerantType === "INCOMING" ? [...itinerantSelDays] : [],
+        itinerantOutDays: itinerantType === "OUTGOING" ? [...itinerantSelDays] : [],
+        itinerantExternalHours: itinerantType ? Number(itinerantExtHours || 0) : 0,
+        itinerantSchool: itinerantType ? itinerantSchool.trim() : "",
       })
     );
     if (parsed.length === 0) return;
@@ -108,6 +118,11 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
         homeroomClass: String(row.homeroomClass || "").trim(),
         defaultRoom: String(row.defaultRoom || "").trim(),
         transferDate: row.transferDate || "2026-03-01",
+        itinerantType: row.itinerantType || "",
+        itinerantDays: row.itinerantDays || [],
+        itinerantOutDays: row.itinerantOutDays || [],
+        itinerantExternalHours: Number(row.itinerantExternalHours || 0),
+        itinerantSchool: row.itinerantSchool || "",
         roles: ["TEACHER"],
       }));
       const res = await apiFetch(serverUrl, "/api/teachers/batch", user.id, {
@@ -189,6 +204,23 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
             <input className="input" placeholder="전용교과교실 (선택)" value={defaultRoom} onChange={(e) => setDefaultRoom(e.target.value)} />
             <input className="input" type="date" value={defaultTransferDate} onChange={(e) => setDefaultTransferDate(e.target.value)} title="공통 전입일" />
           </div>
+          <TeacherItinerantSelector
+            compact
+            itinerantType={itinerantType}
+            onTypeChange={(nt) => {
+              setItinerantType(nt);
+              if (!nt) {
+                setItinerantSelDays([]);
+                setItinerantExtHours(0);
+              }
+            }}
+            selectedDays={itinerantSelDays}
+            onDaysChange={setItinerantSelDays}
+            externalHours={itinerantExtHours}
+            onHoursChange={setItinerantExtHours}
+            schoolName={itinerantSchool}
+            onSchoolChange={setItinerantSchool}
+          />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 11.5, color: "#64748b" }}>
               과목 선택 후 해당 교과 선생님 이름만 쉼표(,)로 나열해 추가하면 아이디·단축명·비교과 구분이 자동 채워집니다.
@@ -232,7 +264,7 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
           <div style={{ maxHeight: 210, overflowY: "auto" }}>
             <table className="table">
               <thead>
-                <tr><th>구분</th><th>성명</th><th>아이디</th><th>담당과목</th><th>단축</th><th>담임</th><th>전용교실</th><th>삭제</th></tr>
+                <tr><th>구분</th><th>성명</th><th>아이디</th><th>담당과목</th><th>단축</th><th>담임</th><th>전용교실</th><th>순회근무</th><th>삭제</th></tr>
               </thead>
               <tbody>
                 {pendingList.map((row, idx) => {
@@ -261,6 +293,7 @@ export default function TeacherQuickBatchPanel({ serverUrl, user, existingTeache
                       <td>
                         <input className="input" style={{ padding: "4px 6px", fontSize: 12, width: 88 }} value={row.defaultRoom} onChange={(e) => updatePendingRow(idx, "defaultRoom", e.target.value)} placeholder="학급교실" />
                       </td>
+                      <td>{renderItinerantBadge(row)}</td>
                       <td>
                         <button type="button" className="btn btn-sm btn-danger" style={{ padding: "4px 7px" }} onClick={() => setPendingList((prev) => prev.filter((_, i) => i !== idx))}>
                           <Trash2 size={12} />

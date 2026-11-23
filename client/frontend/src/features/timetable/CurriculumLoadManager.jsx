@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Building2, CheckCircle2, Download, Plus, Save, Sparkles, Trash2, Upload } from "lucide-react";
-import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
+import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { FoldCard, HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
+import ExpertLoadSimulator from "./ExpertLoadSimulator";
 
 const LOAD_SUBJECTS_2022 = getAllSubjects("ALL");
 
@@ -19,6 +20,8 @@ const DAY_LABELS = [
 // CurriculumLoadManager는 컴시간(주간시간표) 구조에 맞춰
 // [학급수·요일별 기준시수·교과교실 설정], [교사별 시수표 매트릭스], [엑셀 일괄 입출력], [시수 기반 자동 편성]을 통합 제공합니다.
 export default function CurriculumLoadManager({ serverUrl, user, teachers, onRefresh, onNotify }) {
+  const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
+  const [subMode, setSubMode] = useState(isAdmin ? "EXPERT" : "EXPERT"); // EXPERT | SIMPLE
   const [config, setConfig] = useState(null);
   const [loads, setLoads] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -162,6 +165,27 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onRef
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="card no-print" style={{ padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <b style={{ fontSize: 13.5 }}>시수 배정 · 시수표 작업 모드</b>
+          <span className="badge badge-blue">교과협의회 배정 → 일과계 취합·시간표 자동 편성</span>
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
+            <Sparkles size={13} /> 전문가 모드 (교과 시수 배정)
+          </button>
+          {isAdmin && (
+            <button type="button" className={`btn btn-sm ${subMode === "SIMPLE" ? "btn-primary" : ""}`} onClick={() => setSubMode("SIMPLE")}>
+              간편 시수표 · 학교 기본사항 ({loads.length}건)
+            </button>
+          )}
+        </div>
+      </div>
+
+      {subMode === "EXPERT" || !isAdmin ? (
+        <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
+      ) : (
+        <>
       <div className="grid-2">
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -442,6 +466,8 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onRef
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
