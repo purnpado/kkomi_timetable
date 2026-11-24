@@ -70,6 +70,7 @@ SQL
 # 4. Docker 이미지 빌드, 컨테이너 기동 및 NPG 네트워크 자동 연결
 echo "▶ [4/4] 꼬미시간 컨테이너 빌드 및 기동 (127.0.0.1:18086 -> 18086)..."
 docker compose build
+rm -f "${STACK_DIR}/live/kkomi-timetable-server"
 docker compose up -d
 
 for net in $(docker inspect npg-proxy --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null || true); do
