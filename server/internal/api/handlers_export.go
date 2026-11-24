@@ -154,6 +154,13 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 		fairness, _ := a.InternalExam.CalculateFairnessSummary()
 		raw, err = exporter.BuildInternalExamScheduleXLSX(examCfg, slots, fairness)
 		fileName = "교내시험감독_배정_시수표.xlsx"
+	case "neis-pack":
+		cfg, _ := a.Timetable.GetSchoolConfig()
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		raw, err = exporter.BuildNEISPackXLSX(cfg.SchoolName, cells, teachers)
+		fileName = "나이스_일괄시간표.xlsx"
 	case "calendar":
 		events, _ := a.Calendar.ListEvents()
 		raw, err = exporter.BuildEventsXLSX(events)
@@ -194,6 +201,16 @@ func (a *ServerApp) handleExportPrint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		htmlDoc = doc
+	case "all-classes", "by-class", "by-teacher", "by-room", "daily-changes":
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		reqs, _ := a.Timetable.ListRequests()
+		periodLabel := "정규 기본 시간표"
+		if weekStart != "" {
+			periodLabel = fmt.Sprintf("%s 주간", weekStart)
+		}
+		htmlDoc = exporter.BuildTimetablePrintPackHTML(r.URL.Query().Get("kind"), titlePrefix, periodLabel, cells, teachers, reqs)
 	case "settlement":
 		htmlDoc = a.buildSettlementPrintHTML(r)
 	case "internal-exam":

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardList, Compass, FileSpreadsheet, FileText, Inbox, Lock, Redo2, TableProperties, Undo2, Zap } from "lucide-react";
+import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardList, Compass, FileSpreadsheet, FileText, Grid3x3, Inbox, Lock, Printer, Redo2, TableProperties, Undo2, Zap } from "lucide-react";
 import TimetableCanvas from "../../components/canvas/TimetableCanvas";
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher, isSubstituteExcluded } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
@@ -8,13 +8,14 @@ import ActionMenu from "../../components/ui/ActionMenu";
 import AppTooltip from "../../components/ui/AppTooltip";
 import { SwitchToggle } from "../../components/ui/SmartVisualKit";
 import ChainSwapPreview from "./ChainSwapPreview";
+import MasterBoardGridView from "./MasterBoardGridView";
 import MultiWeekAbsenceView, { addDaysISO, getMondayISO } from "./MultiWeekAbsenceView";
 import SwapExplorerModal from "./SwapExplorerModal";
 import TimetableRequestAndNEISPanel from "./TimetableRequestAndNEISPanel";
 import SemesterLedgerPanel from "./SemesterLedgerPanel";
 import { useTimetableHistory } from "./useTimetableHistory";
 
-const ALLOWED_TABS = new Set(["board", "multiweek", "requests", "ledger"]);
+const ALLOWED_TABS = new Set(["board", "mastergrid", "multiweek", "requests", "ledger"]);
 
 // TimetableView는 그룹 2 [결보강 · 시간표 운영] 전용 화면입니다.
 // 주간·다주간 시간표(Canvas), 주중 미출근 일괄 대책, 결보강 신청·승인함, 학기 시수 원장·나이스 4개 탭으로 슬림화되어
@@ -205,17 +206,16 @@ export default function TimetableView({
   };
 
   const thisMonday = getMondayISO();
+  const weekQs = selectedWeekStart ? `&weekStart=${encodeURIComponent(selectedWeekStart)}` : "";
   const exportMenuItems = [
-    {
-      label: "결보강·수업교환 대장 (.hwpx)",
-      icon: FileText,
-      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=timetable", "결보강_수업교환_대장.hwpx").catch((err) => onNotify("문서 출력 실패", err.message, true)),
-    },
-    {
-      label: "나이스 결보강 업로드 (.xlsx)",
-      icon: FileSpreadsheet,
-      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=timetable", "나이스_결보강대장.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)),
-    },
+    { label: "결보강·수업교환 대장 (.hwpx)", icon: FileText, onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=timetable", "결보강_수업교환_대장.hwpx").catch((err) => onNotify("문서 출력 실패", err.message, true)) },
+    { label: "나이스 결보강 업로드 (.xlsx)", icon: FileSpreadsheet, onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=timetable", "나이스_결보강대장.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)) },
+    { label: "나이스 전체 시간표 일괄 (.xlsx)", icon: FileSpreadsheet, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=neis-pack${weekQs}`, "나이스_일괄시간표.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)) },
+    { label: "인쇄 1 · 전체 학급 장판지", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=all-classes${weekQs}`, "전체학급_장판지.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
+    { label: "인쇄 2 · 학급별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-class${weekQs}`, "학급별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
+    { label: "인쇄 3 · 교사별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-teacher${weekQs}`, "교사별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
+    { label: "인쇄 4 · 특별실별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-room${weekQs}`, "특별실별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
+    { label: "인쇄 5 · 일일 변동 현황판", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=daily-changes${weekQs}`, "일일변동_현황판.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
   ];
 
   return (
@@ -225,6 +225,9 @@ export default function TimetableView({
           <Tabs.List className="radix-tabs-list" aria-label="결보강·시간표 운영 세부 메뉴">
             <Tabs.Trigger value="board" className="radix-tabs-trigger">
               <TableProperties size={14} /> 주간 · 다주간 시간표
+            </Tabs.Trigger>
+            <Tabs.Trigger value="mastergrid" className="radix-tabs-trigger">
+              <Grid3x3 size={14} /> 전교사·전학급 장판지
             </Tabs.Trigger>
             <Tabs.Trigger value="multiweek" className="radix-tabs-trigger">
               <AlertTriangle size={14} /> 주중 미출근 일괄 대책
@@ -255,7 +258,18 @@ export default function TimetableView({
         )}
       </div>
 
-      {subTab === "multiweek" ? (
+      {subTab === "mastergrid" ? (
+        <MasterBoardGridView
+          serverUrl={serverUrl}
+          cells={activeCells}
+          teachers={teachers}
+          teachersMap={teachersMap}
+          weekStart={selectedWeekStart}
+          onEvaluateDrop={handleEvaluateDrop}
+          onRequestCommit={handleRequestFromCanvas}
+          onNotify={onNotify}
+        />
+      ) : subTab === "multiweek" ? (
         <MultiWeekAbsenceView
           serverUrl={serverUrl}
           user={user}
