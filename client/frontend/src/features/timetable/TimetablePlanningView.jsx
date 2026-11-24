@@ -38,6 +38,7 @@ export default function TimetablePlanningView({
   const [subTab, setSubTab] = useState(requestedSubTab || defaultTab);
   const [workflowState, setWorkflowState] = useState({ phase: "COLLECTING" });
   const [unlockConfirmOpen, setUnlockConfirmOpen] = useState(false);
+  const [builderTarget, setBuilderTarget] = useState(null);
 
   useEffect(() => {
     if (!requestedSubTab) return;
@@ -211,6 +212,7 @@ export default function TimetablePlanningView({
           teachers={teachers}
           bellSchedule={bellSchedule}
           schoolConfig={schoolConfig}
+          initialTarget={builderTarget}
           historyStatus={historyStatus}
           onUndo={handleUndo}
           onRedo={handleRedo}
@@ -223,6 +225,12 @@ export default function TimetablePlanningView({
           serverUrl={serverUrl}
           user={user}
           cells={cells}
+          teachers={teachers}
+          onJumpToBuilder={(cell) => {
+            if (cell) setBuilderTarget({ grade: cell.grade || 1, className: cell.className, day: cell.dayOfWeek, period: cell.period, nonce: Date.now() });
+            setSubTab("builder");
+          }}
+          onJumpToConstraints={() => setSubTab("constraints")}
           onRefresh={onRefresh}
           onHistoryRefresh={loadHistory}
           onNotify={onNotify}

@@ -18,6 +18,7 @@ export default function BaseTimetableBuilder({
   teachers,
   bellSchedule = [],
   schoolConfig = null,
+  initialTarget = null,
   historyStatus,
   onUndo,
   onRedo,
@@ -101,6 +102,14 @@ export default function BaseTimetableBuilder({
     });
     return Array.from({ length: maxP }, (_, i) => i + 1);
   }, [bellSchedule, schoolConfig, grade, cells]);
+
+  useEffect(() => {
+    if (!initialTarget?.className) return;
+    setGrade(Number(initialTarget.grade || String(initialTarget.className).split("-")[0] || 1));
+    setClassName(initialTarget.className);
+    setSelectedDay(Number(initialTarget.day || 1));
+    setSelectedPeriod(Number(initialTarget.period || 1));
+  }, [initialTarget?.nonce]);
 
   const classCells = useMemo(() => (cells || []).filter((c) => c.className === className), [cells, className]);
   const findSlot = (d, p) => classCells.find((c) => c.dayOfWeek === d && c.period === p);

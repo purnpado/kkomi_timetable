@@ -1,37 +1,67 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, GitCompare, Save, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, CheckCircle2, GitCompare, Save, Sliders, Trash2, Wrench } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import { inspectTimetableDetails } from "./scenarioInspector";
 
-function MetricChips({ metrics }) {
+const DAYS = ["", "월", "화", "수", "목", "금"];
+
+function MetricChips({ metrics, activeKey = "", onSelectKey = null }) {
   if (!metrics) return null;
+  const chipBtn = (key, label, style) => {
+    const active = activeKey === key;
+    if (!onSelectKey) {
+      return <span key={key} className="badge" style={style}>{label}</span>;
+    }
+    return (
+      <button
+        key={key}
+        type="button"
+        className="badge"
+        onClick={() => onSelectKey(active ? "" : key)}
+        title="클릭하여 상세 내역 확인 및 바로 수정"
+        style={{
+          ...style,
+          border: active ? "2px solid #1e3a8a" : "1px solid transparent",
+          cursor: "pointer",
+          fontFamily: "inherit",
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
       <span className="badge badge-blue">종합 {metrics.score}점</span>
-      <span className="badge">총 {metrics.totalCells}셀</span>
-      <span className="badge" style={{ background: metrics.conflictCount === 0 ? "#dcfce7" : "#fee2e2", color: metrics.conflictCount === 0 ? "#166534" : "#991b1b" }}>
-        충돌 {metrics.conflictCount}건
-      </span>
-      <span className="badge" style={{ background: metrics.hardAvoidViolated === 0 ? "#dcfce7" : "#fee2e2", color: metrics.hardAvoidViolated === 0 ? "#166534" : "#991b1b" }}>
-        금지 위반 {metrics.hardAvoidViolated}건
-      </span>
-      <span className="badge" style={{ background: "#e0f2fe", color: "#075985" }}>
-        기피 {metrics.softAvoidViolated}건
-      </span>
-      <span className="badge" style={{ background: metrics.consecutive4Plus === 0 ? "#f1f5f9" : "#fef3c7", color: "#334155" }}>
-        4연강+ {metrics.consecutive4Plus}회 · 3연강 {metrics.consecutive3Count}회
-      </span>
-      <span className="badge" style={{ background: "#f0fdf4", color: "#15803d" }}>
-        전일 공강 {metrics.freeDayTeachers}명
-      </span>
+      <span className="badge">총 {metrics.totalCells}교시</span>
+      {chipBtn("conflicts", `충돌 ${metrics.conflictCount}건`, { background: metrics.conflictCount === 0 ? "#dcfce7" : "#fee2e2", color: metrics.conflictCount === 0 ? "#166534" : "#991b1b" })}
+      {chipBtn("hard", `금지 위반 ${metrics.hardAvoidViolated}건`, { background: metrics.hardAvoidViolated === 0 ? "#dcfce7" : "#fee2e2", color: metrics.hardAvoidViolated === 0 ? "#166534" : "#991b1b" })}
+      {chipBtn("soft", `기피 ${metrics.softAvoidViolated}건`, { background: "#e0f2fe", color: "#075985" })}
+      {chipBtn("streaks", `4연강+ ${metrics.consecutive4Plus}회 · 3연강 ${metrics.consecutive3Count}회`, { background: metrics.consecutive4Plus === 0 ? "#f1f5f9" : "#fef3c7", color: "#334155" })}
+      {chipBtn("freeday", `전일 공강 ${metrics.freeDayTeachers}명`, { background: "#f0fdf4", color: "#15803d" })}
     </div>
   );
 }
 
-// ScenarioComparePanel은 현재 시간표 스냅샷을 A/B/C안 시나리오로 저장·품질 지표 비교·채택합니다.
-export default function ScenarioComparePanel({ serverUrl, user, cells, onRefresh, onHistoryRefresh, onNotify }) {
+// ScenarioComparePanel은 현재 정규 시간표 점검 현황을 확인하고 항목 클릭 시 즉시 해당 교시·제약 수정으로 연결하며,
+// A/B/C 편성안을 저장·비교·채택합니다.
+export default function ScenarioComparePanel({
+  serverUrl,
+  user,
+  cells,
+  teachers = [],
+  onJumpToBuilder,
+  onJumpToConstraints,
+  onRefresh,
+  onHistoryRefresh,
+  onNotify,
+}) {
   const [scenarios, setScenarios] = useState([]);
   const [currentMetrics, setCurrentMetrics] = useState(null);
+  const [constraints, setConstraints] = useState([]);
+  const [activeInspect, setActiveInspect] = useState("");
   const [slotCode, setSlotCode] = useState("A");
   const [name, setName] = useState("A안 - 고정 공강 우선");
   const [description, setDescription] = useState("부장회의·기피교시 제약을 우선 반영한 초안");
@@ -42,13 +72,19 @@ export default function ScenarioComparePanel({ serverUrl, user, cells, onRefresh
 
   const loadScenarios = useCallback(async () => {
     try {
-      const res = await apiFetch(serverUrl, "/api/timetable/scenarios", user.id);
+      const [res, cons] = await Promise.all([
+        apiFetch(serverUrl, "/api/timetable/scenarios", user.id),
+        apiFetch(serverUrl, "/api/timetable/constraints", user.id).catch(() => []),
+      ]);
       setScenarios(res.scenarios || []);
       setCurrentMetrics(res.currentMetrics || null);
+      setConstraints(cons || []);
     } catch (err) {
       onNotifyRef.current?.("시나리오 목록 조회 실패", err.message, true);
     }
   }, [serverUrl, user?.id]);
+
+  const details = useMemo(() => inspectTimetableDetails(cells, teachers, constraints), [cells, teachers, constraints]);
 
   useEffect(() => {
     loadScenarios();
@@ -102,16 +138,16 @@ export default function ScenarioComparePanel({ serverUrl, user, cells, onRefresh
       <div className="grid-2">
         <div className="card">
           <h3 style={{ margin: "0 0 8px", fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
-            <GitCompare size={16} /> 현재 정규 시간표 품질 진단
+            <GitCompare size={16} /> 현재 정규 시간표 점검 현황
           </h3>
           <div style={{ fontSize: 12, color: "#64748b" }}>
-            자동 편성이나 수동 조정을 마친 뒤 A/B/C안으로 스냅샷을 저장해 품질을 객관적으로 비교하세요.
+            각 점검 항목 배지를 클릭하면 해당 교사·학급 상세 목록이 열리며 바로 수정 화면으로 이동할 수 있습니다.
           </div>
-          <MetricChips metrics={currentMetrics} />
+          <MetricChips metrics={currentMetrics} activeKey={activeInspect} onSelectKey={setActiveInspect} />
         </div>
 
         <div className="card">
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>현재 시간표를 시나리오로 저장</h3>
+          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>현재 시간표를 비교안으로 저장</h3>
           <form onSubmit={handleSaveScenario} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div className="grid-2">
               <select className="select" value={slotCode} onChange={(e) => setSlotCode(e.target.value)}>
@@ -120,15 +156,105 @@ export default function ScenarioComparePanel({ serverUrl, user, cells, onRefresh
                 <option value="C">C안 슬롯</option>
                 <option value="D">D안 슬롯</option>
               </select>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="시나리오 이름" />
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="편성안 이름" />
             </div>
             <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="비고·특징 설명" />
             <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-              <Save size={14} /> {slotCode}안 스냅샷 저장
+              <Save size={14} /> {slotCode}안 저장
             </button>
           </form>
         </div>
       </div>
+
+      {activeInspect && (
+        <div className="card" style={{ borderColor: "#93c5fd", background: "#f8faff" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+            <b style={{ fontSize: 14, color: "#1e3a8a" }}>
+              {activeInspect === "conflicts" && `충돌 상세 내역 (${details.conflicts.length}건)`}
+              {activeInspect === "hard" && `고정 공강(금지) 위반 내역 (${details.hardViolations.length}건)`}
+              {activeInspect === "soft" && `기피 교시 배정 내역 (${details.softViolations.length}건)`}
+              {activeInspect === "streaks" && `교사별 3연강 · 4연강+ 현황 (${details.streaks.length}건)`}
+              {activeInspect === "freeday" && `전일 공강 확보 교사 명단 (${details.freeDayList.length}명)`}
+            </b>
+            <div style={{ display: "flex", gap: 6 }}>
+              {(activeInspect === "hard" || activeInspect === "soft") && onJumpToConstraints && (
+                <button type="button" className="btn btn-sm" onClick={onJumpToConstraints}>
+                  <Sliders size={12} /> 공강·기피 제약 화면 열기
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => setActiveInspect("")}>닫기</button>
+            </div>
+          </div>
+
+          {activeInspect === "conflicts" && (
+            details.conflicts.length === 0 ? <div style={{ fontSize: 12.5, color: "#087f5b" }}>충돌이 0건입니다.</div> : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+                {details.conflicts.map((item, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 10px", background: "#fff", borderRadius: 8, border: "1px solid #fecaca", fontSize: 12 }}>
+                    <span><span className="badge badge-red" style={{ marginRight: 6 }}>{item.type}</span>{item.label}</span>
+                    {onJumpToBuilder && (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => onJumpToBuilder(item.cell)}>
+                        <Wrench size={12} /> 바로 수정 <ArrowRight size={11} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+
+          {(activeInspect === "hard" || activeInspect === "soft") && (() => {
+            const list = activeInspect === "hard" ? details.hardViolations : details.softViolations;
+            return list.length === 0 ? <div style={{ fontSize: 12.5, color: "#087f5b" }}>위반 항목이 0건입니다.</div> : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+                {list.map((item, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 10px", background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }}>
+                    <span>{item.label}</span>
+                    {onJumpToBuilder && (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => onJumpToBuilder(item.cell)}>
+                        <Wrench size={12} /> 바로 수정 <ArrowRight size={11} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
+          {activeInspect === "streaks" && (
+            details.streaks.length === 0 ? <div style={{ fontSize: 12.5, color: "#087f5b" }}>3연강 이상 연속 수업이 없습니다.</div> : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
+                {details.streaks.map((st, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 10px", background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }}>
+                    <span>
+                      <span className={`badge ${st.len >= 4 ? "badge-red" : "badge-amber"}`} style={{ marginRight: 6 }}>{st.len}연강</span>
+                      <b>{st.teacherName}</b> ({st.subject}) · {DAYS[st.day]}요일 {st.startP}~{st.endP}교시
+                      <span style={{ color: "#64748b", marginLeft: 6 }}>[{st.classes}]</span>
+                    </span>
+                    {onJumpToBuilder && (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => onJumpToBuilder(st.cell)}>
+                        <Wrench size={12} /> 해당 교시 수정 <ArrowRight size={11} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+
+          {activeInspect === "freeday" && (
+            details.freeDayList.length === 0 ? <div style={{ fontSize: 12.5, color: "#64748b" }}>전일 공강이 확보된 교사가 없습니다.</div> : (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {details.freeDayList.map((f, i) => (
+                  <span key={i} className="badge badge-green" style={{ padding: "5px 9px" }}>
+                    <b>{f.teacherName}</b> ({f.subject} · 주 {f.total}시간) — {f.freeDays.join("·")}요일 공강
+                  </span>
+                ))}
+              </div>
+            )
+          )}
+        </div>
+      )}
 
       <div className="card">
         <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>저장된 시나리오 A/B/C 비교 ({scenarios.length}개)</h3>
