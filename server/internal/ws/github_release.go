@@ -36,10 +36,12 @@ type GitHubReleaseInfo struct {
 	HTMLURL          string `json:"htmlUrl"`
 	PublishedAt      string `json:"publishedAt"`
 	Body             string `json:"body"`
-	ServerAssetName  string `json:"serverAssetName"`
-	ServerAssetURL   string `json:"serverAssetUrl"`
-	ClientAssetName  string `json:"clientAssetName"`
-	ClientAssetURL   string `json:"clientAssetUrl"`
+	ServerAssetName      string `json:"serverAssetName"`
+	ServerAssetURL       string `json:"serverAssetUrl"`
+	LinuxServerAssetName string `json:"linuxServerAssetName,omitempty"`
+	LinuxServerAssetURL  string `json:"linuxServerAssetUrl,omitempty"`
+	ClientAssetName      string `json:"clientAssetName"`
+	ClientAssetURL       string `json:"clientAssetUrl"`
 	PortableZipName  string `json:"portableZipName"`
 	PortableZipURL   string `json:"portableZipUrl"`
 	ChecksumAssetURL string `json:"checksumAssetUrl,omitempty"`
@@ -188,6 +190,9 @@ func parseReleasePayload(provider, repository, currentVer string, raw ghReleaseP
 		case strings.HasSuffix(low, ".exe") && isServer:
 			info.ServerAssetName = a.Name
 			info.ServerAssetURL = a.BrowserDownloadURL
+		case !strings.HasSuffix(low, ".exe") && !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".txt") && !strings.HasSuffix(low, ".md") && strings.Contains(low, "linux") && isServer:
+			info.LinuxServerAssetName = a.Name
+			info.LinuxServerAssetURL = a.BrowserDownloadURL
 		case strings.HasSuffix(low, ".exe") && !isServer && isClient:
 			info.ClientAssetName = a.Name
 			info.ClientAssetURL = a.BrowserDownloadURL
@@ -261,14 +266,20 @@ func applyReleaseInfo(info *GitHubReleaseInfo, authToken, target string, store *
 	}
 
 	if target == "server" || target == "all" {
-		if info.ServerAssetURL == "" {
-			return info, errors.New("릴리즈에 서버 실행 파일(꼬미시간서버.exe) 에셋이 없습니다")
+		assetName := info.ServerAssetName
+		assetURL := info.ServerAssetURL
+		if runtime.GOOS == "linux" && info.LinuxServerAssetURL != "" {
+			assetName = info.LinuxServerAssetName
+			assetURL = info.LinuxServerAssetURL
 		}
-		isWinAsset := strings.HasSuffix(strings.ToLower(info.ServerAssetName), ".exe")
+		if assetURL == "" {
+			return info, fmt.Errorf("릴리즈에 현재 OS(%s)용 서버 실행 파일 에셋이 없습니다", runtime.GOOS)
+		}
+		isWinAsset := strings.HasSuffix(strings.ToLower(assetName), ".exe")
 		if isWinAsset != (runtime.GOOS == "windows") {
-			return info, fmt.Errorf("현재 서버 OS(%s)와 릴리즈 에셋(%s)의 운영체제가 달라 서버 바이너리를 직접 교체할 수 없습니다", runtime.GOOS, info.ServerAssetName)
+			return info, fmt.Errorf("현재 서버 OS(%s)와 릴리즈 에셋(%s)의 운영체제가 달라 서버 바이너리를 직접 교체할 수 없습니다", runtime.GOOS, assetName)
 		}
-		raw, dlErr := downloadReleaseAsset(client, info.ServerAssetURL, authToken, expectedHashes[info.ServerAssetName])
+		raw, dlErr := downloadReleaseAsset(client, assetURL, authToken, expectedHashes[assetName])
 		if dlErr != nil {
 			return info, fmt.Errorf("서버 바이너리 다운로드/검증 실패: %w", dlErr)
 		}

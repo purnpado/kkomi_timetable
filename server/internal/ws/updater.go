@@ -294,6 +294,11 @@ func SelfReplaceServerAndRestartWithDelay(src io.Reader, store *database.Store, 
 		if onShutdown != nil {
 			onShutdown()
 		}
+		// Docker 컨테이너 환경(restart: unless-stopped)에서는 바이너리 교체 후 깔끔히 종료해 컨테이너가 PID 1로 재기동되도록 함
+		if os.Getenv("KKOMI_DOCKER_EXIT_ON_UPDATE") == "1" {
+			log.Printf("[업데이트] 새 서버 바이너리 교체 완료 — 컨테이너 자동 재시작을 위해 프로세스를 종료합니다")
+			os.Exit(0)
+		}
 		cmd := exec.Command(exePath, os.Args[1:]...)
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
@@ -350,6 +355,7 @@ func validateServerBinaryForOS(path string) error {
 	}
 	isPE := hdr[0] == 'M' && hdr[1] == 'Z'
 	isMachO := isMachOMagic(hdr)
+	isELF := hdr[0] == 0x7F && hdr[1] == 'E' && hdr[2] == 'L' && hdr[3] == 'F'
 	switch runtime.GOOS {
 	case "windows":
 		if !isPE {
@@ -364,6 +370,11 @@ func validateServerBinaryForOS(path string) error {
 		if !isMachO {
 			_ = os.Remove(path)
 			return errors.New("올바른 macOS 실행 파일(Mach-O) 형식이 아닙니다")
+		}
+	case "linux":
+		if !isELF {
+			_ = os.Remove(path)
+			return errors.New("올바른 Linux 실행 파일(ELF 헤더) 형식이 아닙니다")
 		}
 	}
 	return nil

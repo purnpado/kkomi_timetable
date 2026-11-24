@@ -81,10 +81,12 @@ cp build/darwin/icons.icns "bin/darwin/꼬미시간서버.app/Contents/Resources
 xattr -cr "bin/darwin/꼬미시간서버.app" || true
 codesign --force --deep --sign - "bin/darwin/꼬미시간서버.app"
 
-# 4. Windows 교차 빌드 (서버/클라이언트 모두 -H windowsgui Wails v3 네이티브 GUI)
-echo ">>> [4/5] Windows x86_64 실행 파일 크로스 컴파일..."
+# 4. Windows 교차 빌드 + Linux 헤드리스 웹서버 교차 빌드
+echo ">>> [4/5] Windows x86_64 및 Linux 웹서버(headless) 크로스 컴파일..."
+mkdir -p bin/linux
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui ${VER_LDFLAGS}" -o "bin/windows/꼬미시간서버.exe" ./server/cmd/server
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui ${VER_LDFLAGS}" -o "bin/windows/꼬미시간.exe" ./client
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "production headless" -trimpath -buildvcs=false -ldflags="-w -s ${VER_LDFLAGS}" -o "bin/linux/kkomi-timetable-server-linux-amd64" ./server/cmd/server
 
 rm -f client/*.syso server/cmd/server/*.syso
 
@@ -134,6 +136,7 @@ cp "bin/windows/꼬미시간서버.exe" "dist/release/꼬미시간서버.exe"
 cp "bin/windows/꼬미시간.exe" "dist/release/꼬미시간.exe"
 cp "bin/windows/꼬미시간서버.exe" "dist/release/kkomi-timetable-server.exe"
 cp "bin/windows/꼬미시간.exe" "dist/release/kkomi-timetable-client.exe"
+cp "bin/linux/kkomi-timetable-server-linux-amd64" "dist/release/kkomi-timetable-server-linux-amd64"
 
 python3 - <<PYEOF
 import os, unicodedata, zipfile
@@ -157,7 +160,7 @@ rm -rf "$STAGE_DIR"
 (
   cd "$ROOT_DIR/dist/release"
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 *.exe *.zip > SHA256SUMS.txt
+    shasum -a 256 *.exe *.zip kkomi-timetable-server-linux-amd64 > SHA256SUMS.txt
   elif command -v sha256sum >/dev/null 2>&1; then
     sha256sum *.exe *.zip > SHA256SUMS.txt
   fi

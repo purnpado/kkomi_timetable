@@ -8,11 +8,15 @@
 *.pem
 .env
 .env.*
+!.env.example
+!deploy/.env.example
 gitea_token.txt
 update_config.json
 
 # 실행 데이터 및 포터블 MariaDB 런타임 데이터
 data/
+deploy/data/
+deploy/live/
 backups/
 updates/
 runtime/mariadb/data/

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -12,6 +13,11 @@ import (
 	"kkomi-timetable/server/internal/ws"
 )
 
+func isPublicDemoMode() bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv("KKOMI_PUBLIC_DEMO")))
+	return v == "1" || v == "true"
+}
+
 func (a *ServerApp) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":         "ok",
@@ -20,6 +26,7 @@ func (a *ServerApp) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"databaseMode":   a.Store.ModeLabel(),
 		"connectedUsers": a.Hub.ConnectedCount(),
 		"isDemoMode":     a.Auth.IsDemoMode(),
+		"publicDemo":     isPublicDemoMode(),
 		"time":           time.Now().Format("2006-01-02 15:04:05"),
 	})
 }

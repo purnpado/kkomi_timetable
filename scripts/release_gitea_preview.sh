@@ -91,6 +91,7 @@ for line in open(os.path.join(rel_dir, "SHA256SUMS.txt"), encoding="utf-8"):
 upload_files = [
     "kkomi-timetable-server.exe",
     "kkomi-timetable-client.exe",
+    "kkomi-timetable-server-linux-amd64",
     "SHA256SUMS.txt",
     "RELEASE_NOTES.md",
 ]

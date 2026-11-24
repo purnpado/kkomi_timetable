@@ -40,6 +40,10 @@ func (a *ServerApp) handleRestoreBackup(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
+	if isPublicDemoMode() {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 백업 복원이 제한되어 있습니다")
+		return
+	}
 	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
 	if !ok {
 		return
@@ -88,6 +92,10 @@ func (a *ServerApp) handleSystemReset(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if isPublicDemoMode() && body.Mode != "DEMO_SEED_RESET" {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 '체험 데이터 초기화(DEMO_SEED_RESET)'만 허용됩니다")
 		return
 	}
 	backupPath, err := a.Store.ResetSystem(body.Mode)

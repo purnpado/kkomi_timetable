@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,11 +32,17 @@ type Store struct {
 	masterKey   []byte
 }
 
-// Open은 포터블 MariaDB(127.0.0.1)를 기동하고 도메인 스키마에 연결합니다.
+// Open은 외부 공용 MariaDB(KKOMI_DB_DSN) 또는 로컬 포터블 MariaDB(127.0.0.1)에 연결합니다.
 func Open() (*Store, error) {
 	masterKey, err := loadOrCreateMasterKey()
 	if err != nil {
 		return nil, err
+	}
+
+	if !isRunningTests() {
+		if extDSN := strings.TrimSpace(os.Getenv("KKOMI_DB_DSN")); extDSN != "" {
+			return openExternalMariaDB(extDSN, masterKey)
+		}
 	}
 
 	var mgr *PortableMariaDBManager

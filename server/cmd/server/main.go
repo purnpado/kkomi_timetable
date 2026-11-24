@@ -16,6 +16,7 @@ func main() {
 	port := flag.Int("port", 18090, "업무망 LAN HTTP/WebSocket 서버 포트")
 	initTemplate := flag.Bool("init-template", false, "기본 .hwpx 템플릿 파일만 생성하고 종료")
 	seedDemo := flag.Bool("seed-demo", false, "개발·예시 확인용 초기 데이터 생성")
+	demoPublic := flag.Bool("demo-public", false, "공개 웹 체험 서버 모드(가상 데이터 자동 로드 + 위험 작업 보호)")
 	headless := flag.Bool("headless", false, "GUI 창 없이 콘솔 데몬 모드로만 실행")
 	flag.Parse()
 
@@ -31,6 +32,16 @@ func main() {
 		if _, err := fmt.Sscanf(envPort, "%d", &p); err == nil && p > 0 {
 			*port = p
 		}
+	}
+	if os.Getenv("KKOMI_HEADLESS") == "1" || os.Getenv("KKOMI_HEADLESS") == "true" {
+		*headless = true
+	}
+	if os.Getenv("KKOMI_SEED_DEMO") == "1" || os.Getenv("KKOMI_SEED_DEMO") == "true" {
+		*seedDemo = true
+	}
+	if *demoPublic || os.Getenv("KKOMI_PUBLIC_DEMO") == "1" || os.Getenv("KKOMI_PUBLIC_DEMO") == "true" {
+		_ = os.Setenv("KKOMI_PUBLIC_DEMO", "1")
+		*seedDemo = true
 	}
 
 	rt := NewServerRuntime(ServerConfig{

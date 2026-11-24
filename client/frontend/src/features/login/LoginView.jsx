@@ -10,6 +10,7 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
   const [loginMode, setLoginMode] = useState("select"); // "select" | "manual"
   const [directory, setDirectory] = useState([]);
   const [dirStatus, setDirStatus] = useState("");
+  const [publicDemo, setPublicDemo] = useState(false);
 
   const [selectedSubject, setSelectedSubject] = useState(() => localStorage.getItem("kkomi_last_subject") || "ALL");
   const [selectedUsername, setSelectedUsername] = useState(() => localStorage.getItem("kkomi_last_user") || "admin");
@@ -25,19 +26,25 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
   const loadDirectory = async (srv = serverUrl) => {
     const base = normalizedServer(srv);
     try {
-      const list = await apiFetch(base, "/api/auth/directory", "");
+      const [list, health] = await Promise.all([
+        apiFetch(base, "/api/auth/directory", ""),
+        apiFetch(base, "/api/health", "").catch(() => null),
+      ]);
       setDirectory(list || []);
+      setPublicDemo(Boolean(health?.publicDemo));
       setDirStatus(`교사 ${list?.length || 0}명 연결됨`);
       if (list && list.length > 0 && !list.some((t) => t.username === selectedUsername)) {
         setSelectedUsername(list[0].username);
       }
     } catch {
       setDirectory([]);
+      setPublicDemo(false);
       setDirStatus("서버 연결 대기 중");
     }
   };
 
   useEffect(() => {
+    if (initialServerUrl) setServerUrl(initialServerUrl);
     loadDirectory(initialServerUrl || serverUrl);
   }, [initialServerUrl]);
 
@@ -112,6 +119,36 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
             </div>
           </div>
         </div>
+
+        {publicDemo && (
+          <div style={{ padding: "10px 12px", borderRadius: 10, background: "#f0f9ff", border: "1px solid #7dd3fc", marginBottom: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: "#0369a1" }}>
+                공개 웹 체험 서버 · 역할별 원클릭 로그인
+              </span>
+              <span className="badge badge-blue">공용 비밀번호: 1234</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
+              {[
+                { username: "kim", label: "김교무 (교무부장·최고관리자)" },
+                { username: "timetable", label: "이수업 (시간표 담당·일과계)" },
+                { username: "internal", label: "박평가 (교내 시험감독 담당)" },
+                { username: "t06", label: "강국어 (일반 교사·1-2 담임)" },
+              ].map((acc) => (
+                <button
+                  key={acc.username}
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={loading}
+                  style={{ justifyContent: "center", background: "#ffffff" }}
+                  onClick={() => performLogin({ username: acc.username, password: "1234" })}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <Tabs.Root value={loginMode} onValueChange={setLoginMode} style={{ marginBottom: 14 }}>
           <Tabs.List className="radix-tabs-list" aria-label="로그인 방식 선택" style={{ width: "100%" }}>

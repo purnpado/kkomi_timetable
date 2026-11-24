@@ -47,9 +47,9 @@ export async function resolveServerUrl() {
   } catch {
     // 브라우저로 서버에 직접 접속한 경우 동일 Origin 사용
   }
-  if (saved) return saved;
-  if (window.location.port === "5173") return "http://127.0.0.1:18090";
+  if (window.location.port === "5173") return saved || "http://127.0.0.1:18090";
   if (window.location.protocol.startsWith("http")) return window.location.origin;
+  if (saved) return saved;
   return "http://127.0.0.1:18090";
 }
 
