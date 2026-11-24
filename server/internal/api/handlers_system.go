@@ -40,12 +40,12 @@ func (a *ServerApp) handleRestoreBackup(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	if isPublicDemoMode() {
-		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 백업 복원이 제한되어 있습니다")
-		return
-	}
 	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
 	if !ok {
+		return
+	}
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 백업 복원을 실행할 수 있습니다")
 		return
 	}
 	var body struct {
@@ -94,8 +94,8 @@ func (a *ServerApp) handleSystemReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if isPublicDemoMode() && body.Mode != "DEMO_SEED_RESET" {
-		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 '체험 데이터 초기화(DEMO_SEED_RESET)'만 허용됩니다")
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) && body.Mode != "DEMO_SEED_RESET" {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 체험 데이터 초기화만 허용됩니다 (전체 초기화는 시스템 admin 전용)")
 		return
 	}
 	backupPath, err := a.Store.ResetSystem(body.Mode)
@@ -132,11 +132,12 @@ func (a *ServerApp) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if isPublicDemoMode() {
-			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 클라이언트 패치 업로드가 제한되어 있습니다")
+		actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+		if !ok {
 			return
 		}
-		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+		if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 클라이언트 패치를 업로드할 수 있습니다")
 			return
 		}
 		if err := r.ParseMultipartForm(128 << 20); err != nil {
@@ -178,11 +179,12 @@ func (a *ServerApp) handleServerSelfUpdate(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	if isPublicDemoMode() {
-		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 서버 바이너리 수동 교체가 제한되어 있습니다")
+	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+	if !ok {
 		return
 	}
-	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 서버 바이너리를 교체할 수 있습니다")
 		return
 	}
 	if err := r.ParseMultipartForm(128 << 20); err != nil {
@@ -211,11 +213,12 @@ func (a *ServerApp) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		cfg := ws.LoadUpdateSourceConfig(a.Store)
 		writeJSON(w, http.StatusOK, cfg.ToView())
 	case http.MethodPost:
-		if isPublicDemoMode() {
-			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 업데이트 채널 및 토큰 변경이 제한되어 있습니다")
+		actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+		if !ok {
 			return
 		}
-		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+		if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 업데이트 채널·토큰을 변경할 수 있습니다")
 			return
 		}
 		var req ws.UpdateSourceUpdateReq
@@ -261,11 +264,12 @@ func (a *ServerApp) handleReleaseUpdate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	if isPublicDemoMode() {
-		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 원격 바이너리 업데이트 실행이 제한되어 있습니다")
+	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+	if !ok {
 		return
 	}
-	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 원격 업데이트를 실행할 수 있습니다")
 		return
 	}
 	var body struct {

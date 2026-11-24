@@ -16,6 +16,8 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const roleTargets = useMemo(() => (systemAdmin ? [...facultyTeachers, systemAdmin] : facultyTeachers), [facultyTeachers, systemAdmin]);
   const [backups, setBackups] = useState([]);
   const [isPublicDemo, setIsPublicDemo] = useState(false);
+  const isSystemRoot = isSystemAdminAccount(user);
+  const demoRestricted = isPublicDemo && !isSystemRoot;
   const [confirmRestoreFile, setConfirmRestoreFile] = useState("");
   const [confirmResetMode, setConfirmResetMode] = useState("");
 
@@ -140,15 +142,20 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
             모든 초기화 작업은 실행 직전 <code>backups/</code> 폴더에 AES-256 암호화 백업본을 자동 생성한 뒤 안전하게 실행됩니다.
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            {isPublicDemo ? (
+            {demoRestricted ? (
               <>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => setConfirmResetMode("DEMO_SEED_RESET")}>
                   <RotateCcw size={13} /> 체험 데이터 초기화 (기본 시연 상태로 복원)
                 </button>
-                <span className="badge badge-amber">공개 체험 서버 보호 중 · 공장초기화/백업복원 제한</span>
+                <span className="badge badge-amber">학교 최고관리자 체험 모드 · 전체 초기화·백업복원·서버 업데이트는 시스템 admin 전용</span>
               </>
             ) : (
               <>
+                {isPublicDemo && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => setConfirmResetMode("DEMO_SEED_RESET")}>
+                    <RotateCcw size={13} /> 체험 데이터 초기화 (기준 스냅샷 복원)
+                  </button>
+                )}
                 <button type="button" className="btn btn-sm" onClick={() => setConfirmResetMode("ACADEMIC_TERM_RESET")}>
                   1. 신학기 초기화 (교사 명렬표 유지 · 시간표/시험/행사 비우기)
                 </button>
@@ -185,12 +192,19 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       </Tabs.Content>
 
       <Tabs.Content value="update">
-        <UpdateChannelPanel
-          serverUrl={serverUrl}
-          serverVersion={serverVersion}
-          user={user}
-          onNotify={onNotify}
-        />
+        {demoRestricted ? (
+          <div className="card" style={{ borderColor: "#fde68a", background: "#fffbeb", fontSize: 13, color: "#92400e" }}>
+            <b>시스템 절대관리자(admin) 전용 영역입니다.</b><br />
+            공개 체험 서버의 업데이트 채널·토큰 설정 및 서버 원격 업데이트는 <code>admin</code> 계정으로 로그인했을 때만 실행할 수 있습니다.
+          </div>
+        ) : (
+          <UpdateChannelPanel
+            serverUrl={serverUrl}
+            serverVersion={serverVersion}
+            user={user}
+            onNotify={onNotify}
+          />
+        )}
       </Tabs.Content>
 
       <ConfirmDialog
