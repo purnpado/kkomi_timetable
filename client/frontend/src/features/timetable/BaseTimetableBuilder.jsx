@@ -204,9 +204,14 @@ export default function BaseTimetableBuilder({
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/auto-generate", user.id, {
         method: "POST",
-        body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: 0, clearExisting: clearBeforeAuto }),
+        body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: 0, clearExisting: clearBeforeAuto, useCurriculum: true }),
       });
-      onNotify("설정 학급수 기준 자동 편성 완료", `총 ${res.createdCount}개의 교시 셀이 충돌 없이 자동 배치되었습니다.`);
+      const unplaced = Number(res?.unplacedCount || 0);
+      onNotify(
+        "시수표 기준 자동 편성 완료",
+        `총 ${res.createdCount}개 교시가 충돌 없이 자동 배치되었습니다.${unplaced > 0 ? ` (미배정 ${unplaced}건)` : ""}`,
+        unplaced > 0
+      );
       onRefresh();
     } catch (err) {
       onNotify("자동 편성 실패", err.message, true);
