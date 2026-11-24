@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CheckCircle2, Lock, Plus, Sparkles, Trash2, Unlock } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
@@ -157,14 +157,42 @@ export default function CreativeActivityBatchCard({
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {caSlots.map((sl) => (
-          <span key={sl.id} className="badge badge-blue" style={{ padding: "5px 10px", gap: 6 }}>
-            <b>{sl.title}</b> ({sl.grade === 0 ? "전학년" : `${sl.grade}학년`} · {DAYS[sl.dayOfWeek]} {sl.period}교시 · {assignModeLabel(sl.assignMode)})
-            <button type="button" style={{ border: "none", background: "none", cursor: "pointer" }} onClick={() => setCaSlots(caSlots.filter((x) => x.id !== sl.id))}>
-              <Trash2 size={11} color="#e03131" />
+          <div key={sl.id} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "6px 10px", borderRadius: 10, background: "#f8faff", border: "1px solid #dbe4ff", fontSize: 12 }}>
+            <b style={{ color: "#1e3a8a" }}>{sl.title}</b>
+            <span className="badge badge-gray">{sl.grade === 0 ? "전학년" : `${sl.grade}학년`} · {assignModeLabel(sl.assignMode)}</span>
+            <select
+              className="select"
+              style={{ width: 76, padding: "2px 6px", fontSize: 11.5 }}
+              title="외부강사·행사 일정에 맞춰 요일 변경"
+              value={sl.dayOfWeek}
+              onChange={(e) => setCaSlots(caSlots.map((x) => (x.id === sl.id ? { ...x, dayOfWeek: Number(e.target.value) } : x)))}
+            >
+              {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{DAYS[d]}요일</option>)}
+            </select>
+            <select
+              className="select"
+              style={{ width: 76, padding: "2px 6px", fontSize: 11.5 }}
+              title="외부강사·행사 일정에 맞춰 교시 변경"
+              value={sl.period}
+              onChange={(e) => setCaSlots(caSlots.map((x) => (x.id === sl.id ? { ...x, period: Number(e.target.value) } : x)))}
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((p) => <option key={p} value={p}>{p}교시</option>)}
+            </select>
+            <button
+              type="button"
+              className={`btn btn-sm ${sl.locked ? "" : "btn-primary"}`}
+              style={{ padding: "2px 8px", fontSize: 11 }}
+              title="잠금을 풀면 시간표에서 드래그로 자유롭게 이동할 수 있습니다"
+              onClick={() => setCaSlots(caSlots.map((x) => (x.id === sl.id ? { ...x, locked: !x.locked } : x)))}
+            >
+              {sl.locked ? <><Lock size={11} /> 고정됨</> : <><Unlock size={11} /> 이동가능</>}
             </button>
-          </span>
+            <button type="button" style={{ border: "none", background: "none", cursor: "pointer", marginLeft: "auto" }} onClick={() => setCaSlots(caSlots.filter((x) => x.id !== sl.id))}>
+              <Trash2 size={13} color="#e03131" />
+            </button>
+          </div>
         ))}
       </div>
     </div>

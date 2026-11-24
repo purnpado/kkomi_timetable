@@ -295,9 +295,9 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
               </tbody>
             </table>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 8 }}>
-              <span style={{ fontSize: 11, color: "#64748b", width: "100%" }}>함께 배정할 수업 (시수 적은 교사 우선 배정):</span>
-              {["스포츠클럽", "동아리", "창체(진로)", "학교 특색"].map((title) => (
-                <button key={title} type="button" className="btn btn-sm" style={{ fontSize: 11, padding: "2px 7px" }} onClick={() => setExtraDuties((prev) => [...prev, { id: `ex-${Date.now()}-${Math.random()}`, title, hours: 2 }])}>
+              <span style={{ fontSize: 11, color: "#64748b", width: "100%" }}>남는 시수 보충 배정 (시수 적은 교사 우선 · 시수표 자동 반영):</span>
+              {["창체(자율)", "스포츠클럽", "동아리", "창체(진로)", "자유학기(주제선택)", "자유학기(진로탐색)"].map((title) => (
+                <button key={title} type="button" className="btn btn-sm" style={{ fontSize: 11, padding: "2px 7px" }} onClick={() => setExtraDuties((prev) => [...prev, { id: `ex-${Date.now()}-${Math.random()}`, title, grade: 1, hours: 2 }])}>
                   + {title}
                 </button>
               ))}
@@ -307,7 +307,10 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
                 {extraDuties.map((d) => (
                   <span key={d.id} className="badge badge-gray" style={{ gap: 4 }}>
                     {d.title}
-                    <input type="number" min={1} max={10} style={{ width: 34, fontSize: 11 }} value={d.hours} onChange={(e) => setExtraDuties((p) => p.map((x) => (x.id === d.id ? { ...x, hours: Number(e.target.value) || 0 } : x)))} />h
+                    <select style={{ fontSize: 11 }} value={d.grade || 1} onChange={(e) => setExtraDuties((p) => p.map((x) => (x.id === d.id ? { ...x, grade: Number(e.target.value) } : x)))}>
+                      {[1, 2, 3].map((g) => <option key={g} value={g}>{g}학</option>)}
+                    </select>
+                    <input type="number" min={1} max={10} style={{ width: 34, fontSize: 11 }} value={d.hours} onChange={(e) => setExtraDuties((p) => p.map((x) => (x.id === d.id ? { ...x, hours: Number(e.target.value) || 0 } : x)))} />시간
                     <button type="button" style={{ border: "none", background: "none", cursor: "pointer", color: "#e03131", fontWeight: 700 }} onClick={() => setExtraDuties((p) => p.filter((x) => x.id !== d.id))}>×</button>
                   </span>
                 ))}

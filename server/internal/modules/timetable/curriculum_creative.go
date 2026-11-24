@@ -83,8 +83,14 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 		}
 	}
 	busyAtSlot := make(map[string]bool)
+	var staleCACellIDs []string
 	for _, c := range beforeCells {
 		if caCellIDs[c.ID] {
+			continue
+		}
+		if strings.HasPrefix(c.ElectiveGroup, "창체-") || c.SubjectCode == "창체" {
+			staleCACellIDs = append(staleCACellIDs, c.ID)
+			delete(cellMap, c.ID)
 			continue
 		}
 		for _, tid := range protocol.AllCellTeachers(c) {
@@ -233,6 +239,11 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 			meta.TotalHours = sum
 			if sErr := tx.SaveRecord("teaching_loads", meta.ID, meta); sErr != nil {
 				return sErr
+			}
+		}
+		for _, oldID := range staleCACellIDs {
+			if dErr := tx.DeleteRecord("timetable_cells", oldID); dErr != nil {
+				return dErr
 			}
 		}
 		for _, c := range applied {

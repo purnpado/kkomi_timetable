@@ -353,7 +353,7 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     const picked = sorted[0];
     if (picked) {
       teacherHours[picked.id] += hrs;
-      extraAssignments.push({ title: duty.title, hours: hrs, teacherId: picked.id, teacherName: picked.name });
+      extraAssignments.push({ title: duty.title, grade: Number(duty.grade || 1), hours: hrs, teacherId: picked.id, teacherName: picked.name });
     }
   });
 
@@ -472,6 +472,24 @@ export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback
       const row = grouped.get(gKey);
       row.classHours[sl.className] = (row.classHours[sl.className] || 0) + Number(part.hours);
     });
+  });
+  // 시수 여분이 있는 교사에게 배분된 창체·스포츠·자유학기 수업도 마스터 시수표에 함께 반영
+  (plan.extraAssignments || []).forEach((ex) => {
+    const hrs = Math.max(0, Number(ex.hours || 0));
+    if (!ex.teacherId || hrs <= 0) return;
+    const g = Number(ex.grade || 1);
+    const subj = String(ex.title || "창체").trim();
+    const gKey = `${ex.teacherId}__${g}__${subj}`;
+    if (!grouped.has(gKey)) {
+      grouped.set(gKey, { teacherId: ex.teacherId, grade: g, subject: subj, shortSubject: deriveShortSubject(subj), blockHours: 1, classHours: {} });
+    }
+    const row = grouped.get(gKey);
+    const gCfg = (gradeConfigs || []).find((x) => Number(x.grade) === g);
+    const clsCnt = Math.max(1, Number(gCfg?.classCount || 1));
+    for (let i = 0; i < hrs; i += 1) {
+      const cls = `${g}-${(i % clsCnt) + 1}`;
+      row.classHours[cls] = (row.classHours[cls] || 0) + 1;
+    }
   });
   return Array.from(grouped.values()).map((row) => ({
     ...row,
