@@ -31,6 +31,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   const [includeAllTeachers, setIncludeAllTeachers] = useState(false);
   const [invitedIds, setInvitedIds] = useState([]);
   const [simultaneousGroup, setSimultaneousGroup] = useState("");
+  const [blockHours, setBlockHours] = useState(1);
 
   const matchedCurrItem = useMemo(
     () => curriculumList.find((c) => c.subject === selectedSubject) || null,
@@ -44,6 +45,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   ]);
 
   const syncFromCurriculum = (subj, currItem = matchedCurrItem) => {
+    setBlockHours(Math.max(1, Number(currItem?.blockHours || 1)));
     setGradeConfigs((prev) =>
       prev.map((g) => ({
         ...g,
@@ -175,8 +177,9 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   };
 
   const submitPlan = async (autoApprove) => {
-    const loads = convertPlanToTeachingLoads({ plan: currentPlan, gradeConfigs, subjectFallback: selectedSubject }).map((ld) => ({
+    const loads = convertPlanToTeachingLoads({ plan: currentPlan, gradeConfigs, subjectFallback: selectedSubject, blockHours }).map((ld) => ({
       ...ld,
+      blockHours: Math.max(1, Number(blockHours) || 1),
       simultaneousGroup: simultaneousGroup.trim() || ld.simultaneousGroup || "",
     }));
     if (loads.length === 0) {
@@ -197,7 +200,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
       if (autoApprove && isAdmin) {
         await apiFetch(serverUrl, "/api/timetable/dept-submissions/review", user.id, {
           method: "POST",
-          body: JSON.stringify({ id: sub.id, status: "APPROVED", reviewNote: "전문가 모드 즉시 반영" }),
+          body: JSON.stringify({ id: sub.id, status: "APPROVED", reviewNote: "교과별 시수 자동 배분 즉시 반영" }),
         });
         onNotify("마스터 시수표 즉시 반영 완료", `[${selectedSubject}] ${sub.loadCount}건(${sub.totalHours}시간)이 마스터 시수표에 반영되었습니다.`);
       } else {
@@ -218,9 +221,14 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
       <div className="card no-print" style={{ padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Sparkles size={16} color="#3b5bdb" />
-          <b style={{ fontSize: 14 }}>교과별 시수 배정 전문가 모드</b>
+          <b style={{ fontSize: 14 }}>교과별 시수 자동 배분</b>
           <select className="select" style={{ width: 135, fontWeight: 700 }} value={selectedSubject} onChange={(e) => handleSubjectChange(e.target.value)}>
             {subjectCatalog.map((s) => <option key={s} value={s}>{s}과</option>)}
+          </select>
+          <select className="select" style={{ width: 140 }} title="연속수업(블록타임) 설정" value={blockHours} onChange={(e) => setBlockHours(Number(e.target.value) || 1)}>
+            <option value={1}>수업 형태: 단시수</option>
+            <option value={2}>블록타임: 2연강</option>
+            <option value={3}>블록타임: 3연강</option>
           </select>
           <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
             <input type="checkbox" checked={includeAllTeachers} onChange={(e) => setIncludeAllTeachers(e.target.checked)} />
@@ -231,7 +239,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           </span>
           {matchedCurrItem && (
             <button type="button" className="badge badge-green" style={{ border: 0, cursor: "pointer" }} onClick={() => syncFromCurriculum(selectedSubject, matchedCurrItem)}>
-              편제표 연동 ({[1, 2, 3].map((g) => `${g}학:${matchedCurrItem.gradeHours?.[g] || 0}h`).join(" · ")}) · 다시 불러오기
+              편제표 연동 ({[1, 2, 3].map((g) => `${g}학년 ${matchedCurrItem.gradeHours?.[g] || 0}시간`).join(" · ")}) · 다시 불러오기
             </button>
           )}
         </div>

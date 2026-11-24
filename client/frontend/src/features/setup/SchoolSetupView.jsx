@@ -109,7 +109,7 @@ export default function SchoolSetupView({
               {dirty && <span className="badge badge-amber">저장되지 않은 변경사항 있음</span>}
             </div>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              학교 기본정보부터 교육과정 편제표·교사 명렬까지 순서대로 입력하면 5단계 전문가 모드 시간표 편성으로 자동 연결됩니다.
+              학교 기본정보부터 교육과정 편제표·교사 명렬까지 순서대로 입력하면 5단계 교과별 시수 자동 배분·시간표 편성으로 자동 연결됩니다.
             </div>
           </div>
 

@@ -330,7 +330,7 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
 
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <button type="button" className="btn btn-primary" onClick={() => handleApplyAbsence(false)}>
-                <Send size={14} /> 선택 대책 일괄 대기열(STAGING) 등록
+                <Send size={14} /> 선택 대책 일괄 승인 대기함 등록
               </button>
               {isAdmin && (
                 <button type="button" className="btn btn-green" onClick={() => handleApplyAbsence(true)}>

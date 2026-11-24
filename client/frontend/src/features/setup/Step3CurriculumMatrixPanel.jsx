@@ -115,7 +115,7 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
               <BookOpenCheck size={16} color="#3b5bdb" /> 3-1. 2022 개정 교육과정 편제표 · 주당 시수 대조
             </h3>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-              여기서 등록한 학년별 반당 시수는 5단계(전문가 모드) 시수 배정표의 기본값으로 자동 연결됩니다.
+              여기서 등록한 학년별 반당 시수와 연속시수(블록타임)는 5단계(교과별 시수 자동 배분)의 기본값으로 자동 연결됩니다.
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

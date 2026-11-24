@@ -32,7 +32,7 @@ export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, syst
         body: JSON.stringify({ teacherId: teacher.id, roles: next }),
       });
       const targetLabel = teacher.username === "admin" ? "최고관리자" : `${teacher.name} 선생님`;
-      onNotify("권한 변경 완료", `${targetLabel}의 RBAC 업무분장이 업데이트되었습니다.`);
+      onNotify("권한 변경 완료", `${targetLabel}의 업무분장 권한이 업데이트되었습니다.`);
       onRefresh();
     } catch (err) {
       onNotify("권한 변경 실패", err.message, true);
@@ -58,7 +58,7 @@ export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, syst
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
-            <UserCog size={16} color="#3b5bdb" /> 전 교원 RBAC 권한 체크 매트릭스
+            <UserCog size={16} color="#3b5bdb" /> 전 교원 업무분장 권한 표
           </h3>
           <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>총 {roleTargets.length}계정</span>
         </div>

@@ -446,7 +446,7 @@ export function solveAllPlans(params) {
 }
 
 // 선택된 전문가 모드 배정안을 꼬미시간 TeachingLoad 배열로 무손실 변환합니다.
-export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback = "교과" }) {
+export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback = "교과", blockHours = 1 }) {
   if (!plan) return [];
   const grouped = new Map();
   (plan.slots || []).forEach((sl) => {
@@ -461,7 +461,7 @@ export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback
           grade: Number(sl.grade),
           subject: subj,
           shortSubject: deriveShortSubject(subj),
-          blockHours: 1,
+          blockHours: Math.max(1, Number(blockHours) || 1),
           classHours: {},
         });
       }

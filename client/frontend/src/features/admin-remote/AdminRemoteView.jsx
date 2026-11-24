@@ -38,7 +38,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const handleCreateBackup = async () => {
     try {
       const res = await apiFetch(serverUrl, "/api/system/backups", user.id, { method: "POST" });
-      onNotify("AES-256 암호화 백업 완료", `백업 파일 생성: ${res.backupFile}`);
+      onNotify("암호화 백업 완료", `백업 파일 생성: ${res.backupFile}`);
       loadBackups();
     } catch (err) {
       onNotify("백업 실패", err.message, true);
@@ -163,7 +163,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
             <h3 style={{ margin: 0, fontSize: 15 }}>
-              <Database size={15} style={{ verticalAlign: "middle" }} /> 원격 DB AES-256 암호화 백업
+              <Database size={15} style={{ verticalAlign: "middle" }} /> 원격 DB 암호화 백업
             </h3>
             <button type="button" className="btn btn-sm btn-green" onClick={handleCreateBackup}>지금 암호화 백업 생성</button>
           </div>

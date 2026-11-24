@@ -53,7 +53,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
               {isMultiChain && <GitBranch size={17} color="#3b5bdb" />}
               수업 변경·결보강 {isMultiChain ? `${chainSteps.length}단계 연쇄 교환 승인` : "전/후 비교 승인"} ({currentIndex + 1} / {queue.length})
             </Dialog.Title>
-            <span className="badge badge-amber">대기열(STAGING) · 담당자 최종 선택 전</span>
+            <span className="badge badge-amber">승인 대기 중 · 담당자 최종 확정 전</span>
           </div>
 
           <div style={{ fontSize: 13, color: "#475569", marginBottom: 12, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>

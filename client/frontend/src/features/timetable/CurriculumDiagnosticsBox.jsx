@@ -11,7 +11,7 @@ export default function CurriculumDiagnosticsBox({ report }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
           {report.unplacedCount > 0 ? <AlertTriangle size={15} color="#b86e00" /> : <CheckCircle2 size={15} color="#087f5b" />}
-          자동 편성 진단 리포트: 총 {report.createdCount}교시 배정 · FET 재귀 연쇄 복구 {report.ejectionRepairedCount || 0}건 · 미배정 {report.unplacedCount || 0}건
+          자동 편성 진단 리포트: 총 {report.createdCount}교시 배정 · 자동 연쇄 복구 {report.ejectionRepairedCount || 0}건 · 미배정 {report.unplacedCount || 0}건
         </div>
       </div>
       {diags.length > 0 && (

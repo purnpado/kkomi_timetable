@@ -191,7 +191,7 @@ export default function TimetableView({
         }),
       });
       onNotify(
-        instant ? "일과계 즉시 반영 완료" : isSelfOnly ? "대기열(STAGING) 등록 완료" : "수업교환 요청 등록 (상대 동의 대기)",
+        instant ? "일과계 즉시 반영 완료" : isSelfOnly ? "결보강 승인 대기함 등록 완료" : "수업교환 요청 등록 (상대 동의 대기)",
         instant
           ? "대기열을 생략하고 시간표에 즉시 반영되었습니다."
           : isSelfOnly

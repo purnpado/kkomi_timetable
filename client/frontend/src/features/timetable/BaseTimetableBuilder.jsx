@@ -377,7 +377,7 @@ export default function BaseTimetableBuilder({
                                       <span>{slot.isLocked ? "이동금지 잠금 해제" : "이동금지 잠금 설정"}</span>
                                     </ContextMenu.Item>
                                     <ContextMenu.Item className="radix-menu-item" onSelect={() => handleRegisterHardAvoid(slot)}>
-                                      <Sliders size={13} /> 담당교사 고정 공강(HARD) 등록
+                                      <Sliders size={13} /> 담당교사 고정 공강 등록
                                     </ContextMenu.Item>
                                     <ContextMenu.Separator className="radix-menu-separator" />
                                     <ContextMenu.Item className="radix-menu-item radix-menu-item-danger" onSelect={() => setConfirmDeleteSlot(slot)}>

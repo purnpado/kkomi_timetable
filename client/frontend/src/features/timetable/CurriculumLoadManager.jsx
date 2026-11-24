@@ -154,7 +154,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
       setAutoGenReport(res);
       onNotify(
         "시수표 기반 자동 편성 완료",
-        `총 ${res.createdCount}개 교시 배정 · FET 연쇄 복구 ${res.ejectionRepairedCount || 0}건 · 미배정 ${res.unplacedCount || 0}건`
+        `총 ${res.createdCount}개 교시 배정 · 자동 연쇄 복구 ${res.ejectionRepairedCount || 0}건 · 미배정 ${res.unplacedCount || 0}건`
       );
       onRefresh();
     } catch (err) {
@@ -183,11 +183,11 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
             </button>
           )}
           <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
-            <Sparkles size={13} /> 전문가 모드 (교과 시수 배정)
+            <Sparkles size={13} /> 교과별 시수 자동 배분
           </button>
           {isAdmin && (
             <button type="button" className={`btn btn-sm ${subMode === "SIMPLE" ? "btn-primary" : ""}`} onClick={() => setSubMode("SIMPLE")}>
-              간편 시수표 · 학교 기본사항 ({loads.length}건)
+              전체 시수표 직접 입력 ({loads.length}건)
             </button>
           )}
         </div>
