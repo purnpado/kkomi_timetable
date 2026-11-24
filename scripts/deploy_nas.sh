@@ -28,8 +28,10 @@ if [ ! -d "${STACK_DIR}/.git" ]; then
   git clone "${REPO_URL}" "${STACK_DIR}"
 else
   echo "▶ [1/4] 기존 스택 저장소 최신화 (git pull)..."
-  git -C "${STACK_DIR}" pull --ff-only || true
+  git -C "${STACK_DIR}" fetch origin main
+  git -C "${STACK_DIR}" reset --hard origin/main
 fi
+echo "   현재 적용 커밋: $(git -C "${STACK_DIR}" log -1 --oneline)"
 
 cd "${STACK_DIR}"
 mkdir -p "${STACK_DIR}/data" "${STACK_DIR}/live"
@@ -71,7 +73,7 @@ SQL
 echo "▶ [4/4] 꼬미시간 컨테이너 빌드 및 기동 (127.0.0.1:18086 -> 18086)..."
 docker compose build
 rm -f "${STACK_DIR}/live/kkomi-timetable-server"
-docker compose up -d
+docker compose up -d --force-recreate
 
 for net in $(docker inspect npg-proxy --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null || true); do
   if [ "$net" != "host" ] && [ "$net" != "none" ]; then
