@@ -14,7 +14,7 @@ import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
 
 // ExpertLoadSimulator는 apricot-paddle 전문가 모드의 좌측 3단 설정과 우측 5종 배정안·반 배정 카드 드래그/고정을 제공합니다.
-export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, onLoadsApplied, onNotify }) {
+export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, handedDept = null, onLoadsApplied, onNotify }) {
   const curriculumList = useMemo(
     () => (config?.curriculumSubjects || []).filter((s) => [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)),
     [config?.curriculumSubjects]
@@ -105,6 +105,11 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   }, [matchedTeachers, teacherRules]);
 
   const [extraDuties, setExtraDuties] = useState([]);
+  useEffect(() => {
+    if (!handedDept?.subject) return;
+    handleSubjectChange(handedDept.subject);
+    setExtraDuties((handedDept.extras || []).map((ex, i) => ({ id: `handed-${handedDept.nonce}-${i}`, title: ex.title, grade: Number(ex.grade || 1), hours: Number(ex.hours || 0) })));
+  }, [handedDept?.nonce]);
   const [principles, setPrinciples] = useState({
     gradeMaxTeachers: { 1: 3, 2: 3, 3: 3 },
     allowSplit31: true,
@@ -477,20 +482,10 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           </div>
 
           <ExpertLoadSummary
-            serverUrl={serverUrl}
-            user={user}
-            plan={currentPlan}
-            gradeConfigs={gradeConfigs}
-            teacherPaletteMap={teacherPaletteMap}
-            subjectLabel={selectedSubject}
-            submissionNote={submissionNote}
-            setSubmissionNote={setSubmissionNote}
-            isAdmin={isAdmin}
-            submitting={submitting}
-            onLoadsApplied={onLoadsApplied}
-            onNotify={onNotify}
-            onSubmitToAdmin={() => submitPlan(false)}
-            onApplyDirectly={() => submitPlan(true)}
+            serverUrl={serverUrl} user={user} plan={currentPlan} gradeConfigs={gradeConfigs} teacherPaletteMap={teacherPaletteMap}
+            subjectLabel={selectedSubject} submissionNote={submissionNote} setSubmissionNote={setSubmissionNote}
+            isAdmin={isAdmin} submitting={submitting} onLoadsApplied={onLoadsApplied} onNotify={onNotify}
+            onSubmitToAdmin={() => submitPlan(false)} onApplyDirectly={() => submitPlan(true)}
           />
         </div>
       </div>

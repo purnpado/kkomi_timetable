@@ -7,16 +7,10 @@ import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
 import ExpertLoadSimulator from "./ExpertLoadSimulator";
+import SchoolWideExtraBalancePanel from "./SchoolWideExtraBalancePanel";
 
 const LOAD_SUBJECTS_2022 = getAllSubjects("ALL");
-
-const DAY_LABELS = [
-  { key: 1, label: "월" },
-  { key: 2, label: "화" },
-  { key: 3, label: "수" },
-  { key: 4, label: "목" },
-  { key: 5, label: "금" },
-];
+const DAY_LABELS = [{ key: 1, label: "월" }, { key: 2, label: "화" }, { key: 3, label: "수" }, { key: 4, label: "목" }, { key: 5, label: "금" }];
 
 // CurriculumLoadManager는 컴시간(주간시간표) 구조에 맞춰
 // [학급수·요일별 기준시수·교과교실 설정], [교사별 시수표 매트릭스], [엑셀 일괄 입출력], [시수 기반 자동 편성]을 통합 제공합니다.
@@ -31,6 +25,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
   const [newRoomMax, setNewRoomMax] = useState(1);
   const [clearBeforeGen, setClearBeforeGen] = useState(true);
   const [autoGenReport, setAutoGenReport] = useState(null);
+  const [handedDept, setHandedDept] = useState(null); // { subject, extras, nonce }
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const regularTeachers = useMemo(() => {
@@ -173,14 +168,10 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {isAdmin && onOpenSetup && (
-            <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>
-              학교 초기 설정(편제·학급)
-            </button>
+            <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>학교 초기 설정(편제·학급)</button>
           )}
           {isAdmin && onOpenWorkflow && (
-            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>
-              전학년 자율·창체 동시 배정
-            </button>
+            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>전학년 자율·창체 동시 배정</button>
           )}
           <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
             <Sparkles size={13} /> 교과별 시수 자동 배분
@@ -194,7 +185,19 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
       </div>
 
       {subMode === "EXPERT" || !isAdmin ? (
-        <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
+        <>
+          {isAdmin && (
+            <SchoolWideExtraBalancePanel
+              config={config}
+              teachers={regularTeachers}
+              onHandOffDept={(subject, extras) => {
+                setHandedDept({ subject, extras, nonce: Date.now() });
+                onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 교과 외 시수 ${extras.reduce((s, x) => s + x.hours, 0)}시간이 자동 채워졌습니다.`);
+              }}
+            />
+          )}
+          <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
+        </>
       ) : (
         <>
           <div className="grid-2">
