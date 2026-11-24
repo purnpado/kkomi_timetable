@@ -3,6 +3,7 @@ package timetable
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -107,6 +108,7 @@ func CalculateScenarioMetricsWithConfig(
 		}
 	}
 
+	activeTeachers := 0
 	for _, t := range teachers {
 		if t.IsParentHonorary || protocol.IsSystemAdminAccount(t) {
 			continue
@@ -120,7 +122,7 @@ func CalculateScenarioMetricsWithConfig(
 				totalT += len(days[d])
 			}
 			streak := 0
-			for p := 1; p <= 7; p++ {
+			for p := 1; p <= 8; p++ {
 				if days[d][p] {
 					streak++
 				} else {
@@ -138,12 +140,29 @@ func CalculateScenarioMetricsWithConfig(
 				m.Consecutive4Plus++
 			}
 		}
-		if totalT > 0 && activeDays < 5 {
-			m.FreeDayTeachers++
+		if totalT > 0 {
+			activeTeachers++
+			if activeDays < 5 {
+				m.FreeDayTeachers++
+			}
 		}
 	}
 
-	score := 100 - m.ConflictCount*20 - m.HardAvoidViolated*15 - m.Consecutive4Plus*10 - m.SoftAvoidViolated*3 - m.Consecutive3Count
+	// 학교 규모(수업 담당 교사 수)에 비례해 3연강·기피교시 감점을 정규화하여
+	// 중·대규모 학교에서 무충돌·무위반 시간표 점수가 과도하게 폭락하지 않도록 보정합니다.
+	denom := activeTeachers
+	if denom < 10 {
+		denom = 10
+	}
+	pen3 := int(math.Round(float64(m.Consecutive3Count) / float64(denom) * 8.0))
+	if pen3 > 25 {
+		pen3 = 25
+	}
+	penSoft := m.SoftAvoidViolated * 3
+	if penSoft > 25 {
+		penSoft = 25
+	}
+	score := 100 - m.ConflictCount*20 - m.HardAvoidViolated*15 - m.Consecutive4Plus*10 - penSoft - pen3
 	if score < 0 {
 		score = 0
 	}
