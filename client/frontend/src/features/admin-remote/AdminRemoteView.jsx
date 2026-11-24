@@ -15,6 +15,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const systemAdmin = useMemo(() => (teachers || []).find(isSystemAdminAccount), [teachers]);
   const roleTargets = useMemo(() => (systemAdmin ? [...facultyTeachers, systemAdmin] : facultyTeachers), [facultyTeachers, systemAdmin]);
   const [backups, setBackups] = useState([]);
+  const [isPublicDemo, setIsPublicDemo] = useState(false);
   const [confirmRestoreFile, setConfirmRestoreFile] = useState("");
   const [confirmResetMode, setConfirmResetMode] = useState("");
 
@@ -27,7 +28,12 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
     }
   };
 
-  useEffect(() => { loadBackups(); }, [user?.id]);
+  useEffect(() => {
+    loadBackups();
+    apiFetch(serverUrl, "/api/health", user.id)
+      .then((h) => setIsPublicDemo(Boolean(h?.publicDemo)))
+      .catch(() => setIsPublicDemo(false));
+  }, [user?.id, serverUrl]);
 
   const handleCreateBackup = async () => {
     try {
@@ -62,7 +68,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       setConfirmResetMode("");
       loadBackups();
       onNotify("시스템 초기화 완료", `초기화 전 자동 백업이 저장되었습니다 (${res.backupFile || "완료"}).`, true);
-      if (mode === "FULL_FACTORY_RESET" && onResetComplete) {
+      if ((mode === "FULL_FACTORY_RESET" || mode === "DEMO_SEED_RESET") && onResetComplete) {
         onResetComplete();
       } else {
         onRefresh();
@@ -72,11 +78,18 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
     }
   };
 
-  const resetTitle = confirmResetMode === "FULL_FACTORY_RESET" ? "전체 초기 설정 복원 확인" : "신학기 데이터 초기화 확인";
+  const resetTitle =
+    confirmResetMode === "FULL_FACTORY_RESET"
+      ? "전체 초기 설정 복원 확인"
+      : confirmResetMode === "DEMO_SEED_RESET"
+        ? "체험 데이터 초기화 확인"
+        : "신학기 데이터 초기화 확인";
   const resetDescription =
     confirmResetMode === "FULL_FACTORY_RESET"
       ? "최고관리자(admin) 계정만 남기고 모든 교사, 시간표, 시험감독, 행사 데이터를 삭제합니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성되며 기존 로그인 세션은 종료됩니다."
-      : "교사 명렬표 및 학교 기본설정은 유지하고, 시간표·시수·시험감독·행사 데이터만 비웁니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성됩니다.";
+      : confirmResetMode === "DEMO_SEED_RESET"
+        ? "공개 체험 서버의 시간표·시험감독·행사·시수 데이터를 기본 시연 데이터 상태로 되돌립니다.\n실행 직전 암호화 백업이 자동 생성되며, 초기화 후 다시 로그인해 주세요."
+        : "교사 명렬표 및 학교 기본설정은 유지하고, 시간표·시수·시험감독·행사 데이터만 비웁니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성됩니다.";
 
   return (
     <Tabs.Root value={adminTab} onValueChange={setAdminTab} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -126,13 +139,24 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
           <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 12 }}>
             모든 초기화 작업은 실행 직전 <code>backups/</code> 폴더에 AES-256 암호화 백업본을 자동 생성한 뒤 안전하게 실행됩니다.
           </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-sm" onClick={() => setConfirmResetMode("ACADEMIC_TERM_RESET")}>
-              1. 신학기 초기화 (교사 명렬표 유지 · 시간표/시험/행사 비우기)
-            </button>
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmResetMode("FULL_FACTORY_RESET")}>
-              2. 전체 초기 설정 복원 (최고관리자 계정만 남기고 모두 삭제)
-            </button>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            {isPublicDemo ? (
+              <>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setConfirmResetMode("DEMO_SEED_RESET")}>
+                  <RotateCcw size={13} /> 체험 데이터 초기화 (기본 시연 상태로 복원)
+                </button>
+                <span className="badge badge-amber">공개 체험 서버 보호 중 · 공장초기화/백업복원 제한</span>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => setConfirmResetMode("ACADEMIC_TERM_RESET")}>
+                  1. 신학기 초기화 (교사 명렬표 유지 · 시간표/시험/행사 비우기)
+                </button>
+                <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmResetMode("FULL_FACTORY_RESET")}>
+                  2. 전체 초기 설정 복원 (최고관리자 계정만 남기고 모두 삭제)
+                </button>
+              </>
+            )}
           </div>
         </div>
 

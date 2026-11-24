@@ -132,6 +132,10 @@ func (a *ServerApp) handleClientPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
+		if isPublicDemoMode() {
+			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 클라이언트 패치 업로드가 제한되어 있습니다")
+			return
+		}
 		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
 			return
 		}
@@ -174,6 +178,10 @@ func (a *ServerApp) handleServerSelfUpdate(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
+	if isPublicDemoMode() {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 서버 바이너리 수동 교체가 제한되어 있습니다")
+		return
+	}
 	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
 		return
 	}
@@ -203,6 +211,10 @@ func (a *ServerApp) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		cfg := ws.LoadUpdateSourceConfig(a.Store)
 		writeJSON(w, http.StatusOK, cfg.ToView())
 	case http.MethodPost:
+		if isPublicDemoMode() {
+			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 업데이트 채널 및 토큰 변경이 제한되어 있습니다")
+			return
+		}
 		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
 			return
 		}
@@ -247,6 +259,10 @@ func (a *ServerApp) handleReleaseCheck(w http.ResponseWriter, r *http.Request) {
 func (a *ServerApp) handleReleaseUpdate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	if isPublicDemoMode() {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 원격 바이너리 업데이트 실행이 제한되어 있습니다")
 		return
 	}
 	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
