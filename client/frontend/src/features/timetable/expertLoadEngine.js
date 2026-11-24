@@ -325,6 +325,10 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
         if (allowSplit31 && need === 1) give = 1;
         else if (allowSplit22 && need >= 2) give = 2;
         else if (allowSplit31) give = 1;
+      } else if (sl.hours === 3 && allowSplit31) {
+        give = 1;
+      } else if (sl.hours === 2 && allowSplit22) {
+        give = 1;
       }
       if (give <= 0 || give >= sl.hours) continue;
       assignments[sl.key] = [

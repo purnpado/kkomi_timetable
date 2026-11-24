@@ -11,6 +11,7 @@ import {
 } from "./expertLoadEngine";
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
+import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
 
 // ExpertLoadSimulator는 apricot-paddle 전문가 모드의 좌측 3단 설정과 우측 5종 배정안·반 배정 카드 드래그/고정을 제공합니다.
 export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, onLoadsApplied, onNotify }) {
@@ -214,6 +215,21 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     }
   };
 
+  const handleApplyDualSplit = ({ splitGrade, teacherA, teacherB, hoursA, hoursB }) => {
+    const nextLocked = { ...lockedClasses };
+    let count = 0;
+    gradeConfigs.forEach((g) => {
+      if (g.classCount <= 0 || g.hoursPerClass <= 0 || (splitGrade !== 0 && Number(g.grade) !== Number(splitGrade))) return;
+      for (let c = 1; c <= g.classCount; c += 1) {
+        nextLocked[`${g.grade}-${c}`] = [{ teacherId: teacherA, hours: Number(hoursA) }, { teacherId: teacherB, hours: Number(hoursB) }];
+        count += 1;
+      }
+    });
+    setLockedClasses(nextLocked);
+    setManualEdits(null);
+    onNotify("2인 분담 일괄 적용 완료", `${count}개 학급에 ${teacherNameMap[teacherA]?.name || teacherA}(${hoursA}시간) + ${teacherNameMap[teacherB]?.name || teacherB}(${hoursB}시간) 분담이 고정되었습니다.`);
+  };
+
   const totalSubjectHrs = gradeConfigs.reduce((s, g) => s + Number(g.classCount || 0) * Number(g.hoursPerClass || 0), 0);
 
   return (
@@ -344,21 +360,13 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
             </div>
           </div>
 
-          <div className="card" style={{ padding: 12, fontSize: 12 }}>
-            <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 8 }}>03 배정 원칙</div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <label><input type="checkbox" checked={principles.allowSplit31} onChange={(e) => setPrinciples({ ...principles, allowSplit31: e.target.checked })} /> 3+1 분반 허용</label>
-              <label><input type="checkbox" checked={principles.allowSplit22} onChange={(e) => setPrinciples({ ...principles, allowSplit22: e.target.checked })} /> 2+2 분반 허용</label>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                최대 학년수:
-                <select className="select" style={{ width: 88, padding: "2px 5px", fontSize: 11.5 }} value={principles.maxGradesPerTeacher} onChange={(e) => setPrinciples({ ...principles, maxGradesPerTeacher: Number(e.target.value) })}>
-                  <option value={1}>1개 학년</option>
-                  <option value={2}>2개 학년</option>
-                  <option value={3}>3개 학년</option>
-                </select>
-              </label>
-            </div>
-          </div>
+          <ExpertLoadPrinciplesCard
+            principles={principles}
+            setPrinciples={setPrinciples}
+            teachersConfig={teachersConfig}
+            gradeConfigs={gradeConfigs}
+            onApplyDualSplit={handleApplyDualSplit}
+          />
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -439,19 +447,12 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={() => handleSwapCards(key)}
                           onClick={() => cardDetailMode && toggleLockClass(key)}
-                          title={`${key}반: ${parts.map((p) => `${teacherNameMap[p.teacherId]?.name || p.teacherId} ${p.hours}h`).join(" + ")}`}
+                          title={`${key}반: ${parts.map((p) => `${teacherNameMap[p.teacherId]?.name || p.teacherId} ${p.hours}시간`).join(" + ")}`}
                           style={{
-                            position: "relative",
-                            minWidth: cardDetailMode ? 88 : 50,
-                            padding: "6px 8px",
-                            borderRadius: 8,
-                            background: mainPal.bg,
-                            border: isPinned ? "2px solid #0f172a" : `1px solid ${mainPal.border}`,
-                            borderRight: subPal ? `6px solid ${subPal.strip}` : undefined,
-                            color: mainPal.text,
-                            cursor: "grab",
-                            opacity: dimmed ? 0.3 : 1,
-                            fontVariantNumeric: "tabular-nums",
+                            position: "relative", minWidth: cardDetailMode ? 88 : 50, padding: "6px 8px", borderRadius: 8,
+                            background: mainPal.bg, border: isPinned ? "2px solid #0f172a" : `1px solid ${mainPal.border}`,
+                            borderRight: subPal ? `6px solid ${subPal.strip}` : undefined, color: mainPal.text,
+                            cursor: "grab", opacity: dimmed ? 0.3 : 1, fontVariantNumeric: "tabular-nums",
                           }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 800 }}>
