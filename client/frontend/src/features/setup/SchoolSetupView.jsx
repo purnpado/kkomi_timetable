@@ -135,7 +135,7 @@ export default function SchoolSetupView({
                 className={`setup-step-btn ${active ? "active" : ""} ${st.status === "done" ? "done" : ""}`}
                 onClick={() => {
                   if (st.stepNo === 5) {
-                    onNavigate?.("timetable", { subTab: "curriculum" });
+                    onNavigate?.("timetable-planning", { subTab: "curriculum" });
                   } else {
                     setStep(st.stepNo);
                   }
@@ -203,7 +203,7 @@ export default function SchoolSetupView({
               className="btn btn-sm btn-green"
               onClick={async () => {
                 if (dirty) await handleSaveConfig(null);
-                onNavigate?.("timetable", { subTab: "curriculum" });
+                onNavigate?.("timetable-planning", { subTab: "curriculum" });
               }}
             >
               5단계: 교과 시수 배정·시간표 편성으로 이동 <ArrowRight size={13} />

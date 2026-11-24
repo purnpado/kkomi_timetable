@@ -1,12 +1,16 @@
 import React, { useState } from "react";
-import { Check, Copy, Handshake, PlusCircle } from "lucide-react";
+import { Check, CheckSquare, Copy, Handshake, PlusCircle, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
 
-// TimetableRequestAndNEISPanel은 일회성/정규 구분 수동 신청, 상대교사 사전 합의 동의, 나이스(NEIS) 입력 도우미를 제공합니다.
+// TimetableRequestAndNEISPanel은 수동 결보강 신청(기본값: 상대 동의 대기),
+// 참여 교사별 다자 동의/거절 확인 및 나이스(NEIS) 입력 도우미를 제공합니다.
 export default function TimetableRequestAndNEISPanel({
+  mode = "all",
   serverUrl,
   user,
   isAdmin,
+  isLocked = false,
   cells,
   requests,
   approvedList,
@@ -23,208 +27,277 @@ export default function TimetableRequestAndNEISPanel({
   changeScope,
   setChangeScope,
   selectedWeekStart,
+  onOpenApproval,
+  onRespondAgreement,
   onRefresh,
   onNotify,
 }) {
-  const [partnerAgreed, setPartnerAgreed] = useState(true);
+  const [partnerAgreed, setPartnerAgreed] = useState(false);
   const [agreementNote, setAgreementNote] = useState("");
   const [instantApply, setInstantApply] = useState(false);
   const [targetDate, setTargetDate] = useState(() => selectedWeekStart || new Date().toISOString().slice(0, 10));
 
-  const effectiveTargetDate = changeScope === "DATE_ONLY" ? targetDate || selectedWeekStart || new Date().toISOString().slice(0, 10) : "";
+  const effectiveScope = isLocked ? "DATE_ONLY" : changeScope;
+  const effectiveTargetDate = effectiveScope === "DATE_ONLY" ? targetDate || selectedWeekStart || new Date().toISOString().slice(0, 10) : "";
 
   const handleManualSubmit = async (e) => {
     e.preventDefault();
     const src = (cells || []).find((c) => c.id === sourceId) || cells?.[0];
     if (!src || !partnerId) return;
+    const instant = Boolean(isAdmin && instantApply);
     try {
       await apiFetch(serverUrl, "/api/timetable/requests", user.id, {
         method: "POST",
         body: JSON.stringify({
           requestType: reqType,
-          scope: changeScope,
+          scope: effectiveScope,
           sourceDate: effectiveTargetDate,
           targetDate: effectiveTargetDate,
           requesterId: user.id,
           requesterName: user.name,
           partnerId,
           partnerName: teachersMap[partnerId]?.name || partnerId,
-          partnerAgreed,
+          partnerAgreed: instant ? true : partnerAgreed,
           agreementNote: agreementNote.trim(),
-          autoApprove: Boolean(isAdmin && instantApply),
+          autoApprove: instant,
           sourceCell: src,
           targetCell: { ...src, teacherId: partnerId },
           reason,
         }),
       });
       onNotify(
-        isAdmin && instantApply ? "시간표 즉시 반영 완료" : "수업 변경 신청 완료",
-        isAdmin && instantApply ? "일과계 즉시 반영으로 처리되었습니다." : "담당교사의 승인 대기열로 전달되었습니다."
+        instant ? "시간표 즉시 반영 완료" : "수업 변경 신청 완료",
+        instant
+          ? "일과계 즉시 반영으로 처리되었습니다."
+          : partnerAgreed
+            ? "담당교사의 승인 대기열로 전달되었습니다."
+            : "상대 교사 동의 대기 상태로 등록되었습니다. 상대 교사 화면에 원클릭 동의 배너가 표시됩니다."
       );
       setAgreementNote("");
+      setPartnerAgreed(false);
       onRefresh();
     } catch (err) {
       onNotify("신청 실패", err.message, true);
     }
   };
 
-  const handleAgreeToggle = async (reqItem, agreedVal) => {
+  const handleAgreeAction = async (reqItem, agreedVal, decline = false) => {
+    if (onRespondAgreement) {
+      await onRespondAgreement(reqItem, agreedVal, decline);
+      return;
+    }
     try {
       await apiFetch(serverUrl, "/api/timetable/requests/agree", user.id, {
         method: "POST",
         body: JSON.stringify({
           requestId: reqItem.id,
           agreed: agreedVal,
-          note: `${user.name} ${agreedVal ? "사전 합의 동의" : "동의 보류"}`,
+          decline,
+          note: decline ? `${user.name} 요청 거절` : `${user.name} ${agreedVal ? "사전 합의 동의" : "동의 보류"}`,
         }),
       });
-      onNotify("사전 합의 상태 변경", agreedVal ? "상대 교사 합의 동의가 기록되었습니다." : "합의 동의가 취소되었습니다.");
+      onNotify(
+        decline ? "수업교환 요청 거절" : "사전 합의 상태 변경",
+        decline ? "요청이 거절(반려) 처리되었습니다." : agreedVal ? "상대 교사 합의 동의가 기록되었습니다." : "합의 동의가 취소되었습니다."
+      );
       onRefresh();
     } catch (err) {
       onNotify("합의 처리 실패", err.message, true);
     }
   };
 
-  const stagingToConfirm = (requests || []).filter(
-    (r) => r.status === "STAGING" && (isAdmin || r.partnerId === user.id || r.requesterId === user.id)
+  const stagingToConfirm = (requests || []).filter((r) => {
+    if (r.status !== "STAGING") return false;
+    if (isAdmin || r.requesterId === user.id || r.partnerId === user.id) return true;
+    return (r.chainSteps || []).some((st) => st.teacherId === user.id);
+  });
+
+  const showRequestForm = mode === "all" || mode === "requests";
+  const showNeis = mode === "all" || mode === "neis";
+
+  const neisCard = (
+    <div className="card">
+      <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>나이스(NEIS) 입력 도우미 (확정 순 정렬)</h3>
+      {approvedList.length === 0 ? (
+        <div style={{ fontSize: 13, color: "#64748b" }}>확정된 수업 변경 내역이 없습니다.</div>
+      ) : (
+        <div style={{ maxHeight: 260, overflowY: "auto" }}>
+          <table className="table">
+            <thead>
+              <tr><th>구분/일자</th><th>교시</th><th>과목코드</th><th>변경 내역</th></tr>
+            </thead>
+            <tbody>
+              {approvedList.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`} style={{ marginRight: 4 }}>
+                      {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "일회성" : "정규"}
+                    </span>
+                    {r.targetDate || "정규"} · {r.sourceCell?.className}
+                  </td>
+                  <td>{r.sourceCell?.period}교시</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(r.sourceCell?.subjectCode || "");
+                        onNotify("나이스 코드 복사", `과목코드 '${r.sourceCell?.subjectCode}'가 복사되었습니다.`);
+                      }}
+                    >
+                      <Copy size={11} /> {r.sourceCell?.subjectCode || "코드"}
+                    </button>
+                  </td>
+                  <td>{r.requesterName} → {r.partnerName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
+
+  if (mode === "neis") return neisCard;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="grid-2">
-        <div className="card">
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>수업 교환 / 결보강 신청 (사전 합의 · 일회성/정규 구분)</h3>
-          <form onSubmit={handleManualSubmit} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#1d4ed8" }}>
-                <input type="radio" checked={changeScope === "DATE_ONLY"} onChange={() => setChangeScope("DATE_ONLY")} />
-                일회성 (해당 주·일자만)
-              </label>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#b91c1c" }}>
-                <input type="radio" checked={changeScope === ""} onChange={() => setChangeScope("")} />
-                정규 시간표 영구 수정
-              </label>
-              {changeScope === "DATE_ONLY" && (
-                <input className="input" type="date" style={{ width: 145 }} value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+      <div className={showNeis ? "grid-2" : ""}>
+        {showRequestForm && (
+          <div className="card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+              <h3 style={{ margin: 0, fontSize: 15 }}>수업 교환 / 결보강 수동 신청 (기본: 상대 동의 대기)</h3>
+              {isAdmin && onOpenApproval && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={onOpenApproval}>
+                  <CheckSquare size={13} /> 대기열 비교 승인 ({stagingToConfirm.length}건)
+                </button>
               )}
             </div>
-
-            <div className="grid-2">
-              <select className="select" value={reqType} onChange={(e) => setReqType(e.target.value)}>
-                <option value="SWAP">수업 맞교환</option>
-                <option value="SUBSTITUTE">결보강 신청</option>
-              </select>
-              <select className="select" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
-                {(cells || []).map((c) => (
-                  <option key={c.id} value={c.id}>{c.className} {c.dayOfWeek}요일 {c.period}교시 ({c.subject})</option>
-                ))}
-              </select>
-            </div>
-            <div className="grid-2">
-              <select className="select" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
-                {partnerTeachers.length === 0 ? (
-                  <option value="">선택 가능한 교사 없음</option>
-                ) : (
-                  partnerTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>)
-                )}
-              </select>
-              <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="신청 사유" />
-            </div>
-
-            <div className="grid-2">
-              <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <input type="checkbox" checked={partnerAgreed} onChange={(e) => setPartnerAgreed(e.target.checked)} />
-                상대 교사 사전 합의 완료 보고
-              </label>
-              <input className="input" value={agreementNote} onChange={(e) => setAgreementNote(e.target.value)} placeholder="합의 메모 (예: 쉬는 시간 구두 합의)" />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={!cells?.length}>
-                <PlusCircle size={15} /> {isAdmin && instantApply ? "즉시 반영 등록" : "대기열 등록 요청"}
-              </button>
-              {isAdmin && (
-                <label style={{ fontSize: 12, fontWeight: 700, color: "#087f5b", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <input type="checkbox" checked={instantApply} onChange={(e) => setInstantApply(e.target.checked)} />
-                  일과계 즉시 반영 (승인 대기 생략)
+            <form onSubmit={handleManualSubmit} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#1d4ed8" }}>
+                  <input type="radio" checked={effectiveScope === "DATE_ONLY"} onChange={() => setChangeScope("DATE_ONLY")} />
+                  일회성 (해당 주·일자만)
                 </label>
-              )}
-            </div>
-          </form>
-        </div>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: isLocked ? "#94a3b8" : "#b91c1c" }}>
+                  <input type="radio" disabled={isLocked} checked={effectiveScope === ""} onChange={() => setChangeScope("")} />
+                  정규 시간표 영구 수정 {isLocked ? "(잠금됨)" : ""}
+                </label>
+                {effectiveScope === "DATE_ONLY" && (
+                  <input className="input" type="date" style={{ width: 145 }} value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+                )}
+              </div>
 
-        <div className="card">
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>나이스(NEIS) 입력 도우미 (확정 순 정렬)</h3>
-          {approvedList.length === 0 ? (
-            <div style={{ fontSize: 13, color: "#64748b" }}>확정된 수업 변경 내역이 없습니다.</div>
-          ) : (
-            <div style={{ maxHeight: 240, overflowY: "auto" }}>
-              <table className="table">
-                <thead>
-                  <tr><th>구분/일자</th><th>교시</th><th>과목코드</th><th>변경 내역</th></tr>
-                </thead>
-                <tbody>
-                  {approvedList.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`} style={{ marginRight: 4 }}>
-                          {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "일회성" : "정규"}
-                        </span>
-                        {r.targetDate} · {r.sourceCell?.className}
-                      </td>
-                      <td>{r.sourceCell?.period}교시</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(r.sourceCell?.subjectCode || "");
-                            onNotify("나이스 코드 복사", `과목코드 '${r.sourceCell?.subjectCode}'가 복사되었습니다.`);
-                          }}
-                        >
-                          <Copy size={11} /> {r.sourceCell?.subjectCode || "코드"}
-                        </button>
-                      </td>
-                      <td>{r.requesterName} → {r.partnerName}</td>
-                    </tr>
+              <div className="grid-2">
+                <select className="select" value={reqType} onChange={(e) => setReqType(e.target.value)}>
+                  <option value="SWAP">수업 맞교환</option>
+                  <option value="SUBSTITUTE">결보강 신청</option>
+                </select>
+                <select className="select" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+                  {(cells || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.className} {c.dayOfWeek}요일 {c.period}교시 ({c.subject})</option>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                </select>
+              </div>
+              <div className="grid-2">
+                <select className="select" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+                  {partnerTeachers.length === 0 ? (
+                    <option value="">선택 가능한 교사 없음</option>
+                  ) : (
+                    partnerTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>)
+                  )}
+                </select>
+                <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="신청 사유" />
+              </div>
+
+              <div className="grid-2">
+                <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <input type="checkbox" checked={partnerAgreed} onChange={(e) => setPartnerAgreed(e.target.checked)} />
+                  구두 사전 합의 완료 (미체크 시 상대 교사에게 동의 요청 발송)
+                </label>
+                <input className="input" value={agreementNote} onChange={(e) => setAgreementNote(e.target.value)} placeholder="합의 메모 (선택, 예: 쉬는 시간 구두 합의)" />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <button type="submit" className="btn btn-primary" disabled={!cells?.length}>
+                  <PlusCircle size={15} /> {isAdmin && instantApply ? "즉시 반영 등록" : "대기열 등록 요청"}
+                </button>
+                {isAdmin && (
+                  <label style={{ fontSize: 12, fontWeight: 700, color: "#087f5b", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <input type="checkbox" checked={instantApply} onChange={(e) => setInstantApply(e.target.checked)} />
+                    일과계 즉시 반영 (승인 대기 생략)
+                  </label>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
+        {showNeis && neisCard}
       </div>
 
-      {stagingToConfirm.length > 0 && (
-        <div className="card">
-          <h3 style={{ margin: "0 0 8px", fontSize: 14.5, display: "flex", alignItems: "center", gap: 6 }}>
-            <Handshake size={15} color="#3b5bdb" /> 대기 중인 수업 변경 · 상대교사 사전 합의 확인 ({stagingToConfirm.length}건)
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+          <h3 style={{ margin: 0, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6 }}>
+            <Handshake size={15} color="#3b5bdb" /> 대기 중인 수업 변경 · 참여 교사 동의 현황 ({stagingToConfirm.length}건)
           </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {stagingToConfirm.map((r) => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "6px 10px", background: "#f8fafc", borderRadius: 8 }}>
-                <div style={{ fontSize: 12.5 }}>
-                  <span className={`badge ${r.scope === "DATE_ONLY" ? "badge-blue" : "badge-amber"}`} style={{ marginRight: 6 }}>
-                    {r.scope === "DATE_ONLY" ? `일회성(${r.targetDate})` : "정규"}
-                  </span>
-                  <b>{r.requesterName}</b> ↔ <b>{r.partnerName}</b> ({r.sourceCell?.className} {r.sourceCell?.period}교시 {r.sourceCell?.subject})
-                  <span style={{ color: "#64748b", marginLeft: 6 }}>{r.agreementNote || r.reason}</span>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span className={`badge ${r.partnerAgreed ? "badge-green" : "badge-red"}`}>
-                    {r.partnerAgreed ? "상대 합의 완료" : "상대 동의 필요"}
-                  </span>
-                  {(isAdmin || r.partnerId === user.id) && (
-                    <button type="button" className="btn btn-sm" onClick={() => handleAgreeToggle(r, !r.partnerAgreed)}>
-                      <Check size={12} /> {r.partnerAgreed ? "합의 취소" : "동의 보고"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
-      )}
+        {stagingToConfirm.length === 0 ? (
+          <div style={{ fontSize: 13, color: "#64748b" }}>현재 승인 대기 중인 수업교환·결보강 요청이 없습니다.</div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {stagingToConfirm.map((r) => {
+              const participants = getRequestParticipants(r, teachersMap);
+              const myParticipant = participants.find((p) => p.id === user.id);
+              const canAct = Boolean(isAdmin || myParticipant);
+              return (
+                <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`}>
+                        {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "주차"})` : "정규"}
+                      </span>
+                      {(r.chainSteps || []).length >= 2 && (
+                        <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
+                      )}
+                      <b>{r.requesterName}</b> ↔ <b>{r.partnerName}</b> ({r.sourceCell?.className} {r.sourceCell?.period}교시 {r.sourceCell?.subject})
+                      <span style={{ color: "#64748b" }}>{r.agreementNote || r.reason}</span>
+                    </div>
+                    {participants.length > 0 && (
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                        {participants.map((p) => (
+                          <span key={p.id} className={`badge ${p.agreed ? "badge-green" : "badge-red"}`}>
+                            {p.name}: {p.agreed ? "동의 완료" : "동의 대기"}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span className={`badge ${r.partnerAgreed ? "badge-green" : "badge-red"}`}>
+                      {r.partnerAgreed ? "전원 합의 완료" : "동의 대기 중"}
+                    </span>
+                    {canAct && myParticipant && !myParticipant.agreed && (
+                      <>
+                        <button type="button" className="btn btn-sm btn-green" onClick={() => handleAgreeAction(r, true, false)}>
+                          <Check size={12} /> 동의
+                        </button>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleAgreeAction(r, false, true)}>
+                          <X size={12} /> 거절
+                        </button>
+                      </>
+                    )}
+                    {canAct && (!myParticipant || myParticipant.agreed) && (
+                      <button type="button" className="btn btn-sm" onClick={() => handleAgreeAction(r, !r.partnerAgreed, false)}>
+                        <Check size={12} /> {r.partnerAgreed ? "합의 취소" : "전원 동의 확인"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

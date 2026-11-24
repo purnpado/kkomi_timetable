@@ -212,9 +212,10 @@ type TimetableChangeRequest struct {
 	RequesterName string          `json:"requesterName"`
 	PartnerID     string          `json:"partnerId"` // 맞교환/보강 교사 ID
 	PartnerName   string          `json:"partnerName"`
-	PartnerAgreed   bool            `json:"partnerAgreed"`             // 상대 교사 동의 여부
-	AgreementNote   string          `json:"agreementNote,omitempty"`   // 사전 합의/동의 메모
-	PartnerAgreedAt string          `json:"partnerAgreedAt,omitempty"` // 상대 교사 동의 시각
+	PartnerAgreed     bool            `json:"partnerAgreed"`               // 참여(상대) 교사 전원 동의 완료 여부
+	PartnerAgreements map[string]bool `json:"partnerAgreements,omitempty"`   // 참여 교사별 개별 동의 상태 (teacherId -> agreed)
+	AgreementNote     string          `json:"agreementNote,omitempty"`     // 사전 합의/동의 메모
+	PartnerAgreedAt   string          `json:"partnerAgreedAt,omitempty"`   // 상대 교사 전원 동의 완료 시각
 	AutoApprove     bool            `json:"autoApprove,omitempty"`     // 일과계·교무부장 즉시 반영 요청 플래그
 	SourceCell      TimetableCell   `json:"sourceCell"`                // 변경 전 셀
 	TargetCell    TimetableCell   `json:"targetCell"`           // 변경 후/대상 셀

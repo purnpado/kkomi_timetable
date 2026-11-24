@@ -1,7 +1,7 @@
 import React from "react";
 import {
   BarChart3, CalendarDays, Globe, KeyRound, LayoutDashboard,
-  LogOut, Rocket, ServerCog, ShieldCheck, TableProperties,
+  LogOut, Rocket, ServerCog, ShieldCheck, SlidersHorizontal, TableProperties,
 } from "lucide-react";
 import { formatUserDisplayName, hasRole, ROLE_LABELS } from "../../events/eventStore";
 import { computeSetupProgress } from "../../constants/curriculumPresets2022";
@@ -9,9 +9,10 @@ import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 const NAV_GROUPS = [
   {
     key: "setup",
-    label: "초기 설정 · 기준",
+    label: "초기 설정 · 편성",
     items: [
       { id: "school-setup", label: "학교 초기 설정", icon: Rocket, setupAdminOnly: true },
+      { id: "timetable-planning", label: "시간표 편성", teacherLabel: "교과협의회 · 편성", icon: SlidersHorizontal },
     ],
   },
   {
@@ -19,7 +20,7 @@ const NAV_GROUPS = [
     label: "일상 교무 운영",
     items: [
       { id: "dashboard", label: "오늘의 대시보드", icon: LayoutDashboard },
-      { id: "timetable", label: "시간표 편성·결보강", icon: TableProperties },
+      { id: "timetable", label: "결보강 · 시간표 운영", icon: TableProperties },
       { id: "internal-exam", label: "교내 시험감독", icon: ShieldCheck },
       { id: "external-exam", label: "외부 시험감독", icon: Globe },
       { id: "calendar", label: "주중·월중 행사", icon: CalendarDays },
@@ -93,7 +94,7 @@ export default function SidebarNav({
                   onClick={() => onSelectTab(item.id)}
                 >
                   <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                    <Icon size={16} /> {item.label}
+                    <Icon size={16} /> {!canSetup && item.teacherLabel ? item.teacherLabel : item.label}
                   </span>
                   {item.id === "school-setup" && (
                     <span
@@ -103,6 +104,7 @@ export default function SidebarNav({
                       {setupProg.isAllDone ? "완료" : `${setupProg.completedCount}/${setupProg.totalCount}`}
                     </span>
                   )}
+                  {item.id === "timetable-planning" && !canSetup && <span className="badge badge-gray">제출</span>}
                   {item.id === "timetable" && pendingQueueCount > 0 && <span className="badge badge-amber">{pendingQueueCount}</span>}
                   {item.id === "calendar" && pendingEventCount > 0 && <span className="badge badge-amber">{pendingEventCount}</span>}
                 </button>

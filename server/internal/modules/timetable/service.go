@@ -95,17 +95,17 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 	if req.CreatedAt == "" {
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
-	if req.PartnerAgreed && req.PartnerAgreedAt == "" {
-		req.PartnerAgreedAt = req.CreatedAt
-	}
+	normalizeRequestAgreements(&req)
 	if err := s.store.SaveRecord("timetable_requests", req.ID, req); err != nil {
 		return req, err
 	}
 	if s.bus != nil {
+		participants := CollectParticipantTeacherIDs(req)
 		s.bus.Publish(protocol.DomainEvent{
 			Type:      protocol.EventTimetableRequested,
 			Title:     fmt.Sprintf("[%s] 수업 변경 승인 대기 등록", req.RequesterName),
 			Message:   fmt.Sprintf("%s %s반 %d교시 (%s)", req.TargetDate, req.SourceCell.ClassName, req.SourceCell.Period, req.Reason),
+			TargetIDs: compactIDs(append([]string{req.RequesterID}, participants...)...),
 			ActorID:   req.RequesterID,
 			ActorName: req.RequesterName,
 			Payload:   req,
@@ -116,35 +116,7 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 
 // AgreeRequest는 수업 교환·보강 대상(상대) 교사가 사전 합의 동의 여부와 메모를 기록합니다.
 func (s *Service) AgreeRequest(requestID, actorID, actorName string, agreed bool, note string, isAdmin bool) (*protocol.TimetableChangeRequest, error) {
-	var updated *protocol.TimetableChangeRequest
-	err := s.store.WithTx(func(tx *database.TxStore) error {
-		loaded, lErr := database.LoadRecordTx[protocol.TimetableChangeRequest](tx, "timetable_requests", requestID)
-		if lErr != nil || loaded == nil {
-			return fmt.Errorf("요청(%s)을 찾을 수 없습니다", requestID)
-		}
-		if loaded.Status != protocol.StatusStaging {
-			return fmt.Errorf("승인 대기 상태인 요청만 동의 상태를 변경할 수 있습니다")
-		}
-		if !isAdmin && loaded.PartnerID != "" && actorID != loaded.PartnerID {
-			return fmt.Errorf("지정된 상대 교사(%s) 또는 관리자만 합의 동의 처리를 할 수 있습니다", loaded.PartnerName)
-		}
-		loaded.PartnerAgreed = agreed
-		loaded.AgreementNote = strings.TrimSpace(note)
-		if agreed {
-			loaded.PartnerAgreedAt = time.Now().Format("2006-01-02 15:04:05")
-			if loaded.AgreementNote == "" && actorName != "" {
-				loaded.AgreementNote = fmt.Sprintf("%s 사전 합의 완료", actorName)
-			}
-		} else {
-			loaded.PartnerAgreedAt = ""
-		}
-		if sErr := tx.SaveRecord("timetable_requests", loaded.ID, *loaded); sErr != nil {
-			return sErr
-		}
-		updated = loaded
-		return nil
-	})
-	return updated, err
+	return s.RespondAgreement(requestID, actorID, actorName, agreed, false, note, isAdmin)
 }
 
 // CommitRequest는 시간표 담당교사가 대기열 항목을 [최종 선택(서버 반영)]할 때 원자적 트랜잭션으로 마스터 시간표를 갱신합니다.
@@ -220,11 +192,12 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 
 	if !approve {
 		if s.bus != nil {
+			targets := append([]string{target.RequesterID}, CollectParticipantTeacherIDs(*target)...)
 			s.bus.Publish(protocol.DomainEvent{
 				Type:      protocol.EventTimetableRejected,
 				Title:     "수업 변경 신청 반려",
 				Message:   fmt.Sprintf("%s반 %d교시 요청이 반려되었습니다. (사유: %s)", target.SourceCell.ClassName, target.SourceCell.Period, rejectReason),
-				TargetIDs: compactIDs(target.RequesterID, target.PartnerID),
+				TargetIDs: compactIDs(targets...),
 				ActorName: reviewerName,
 				Payload:   *target,
 			})
@@ -233,11 +206,12 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 	}
 
 	if s.bus != nil {
+		targets := append([]string{target.RequesterID}, CollectParticipantTeacherIDs(*target)...)
 		s.bus.Publish(protocol.DomainEvent{
 			Type:      protocol.EventTimetableApproved,
 			Title:     fmt.Sprintf("[%s반 %d교시] 시간표 변경 확정 반영", target.SourceCell.ClassName, target.SourceCell.Period),
 			Message:   fmt.Sprintf("%s(%s) → %s(%s) 변경이 반영되었습니다.", target.SourceCell.Subject, target.RequesterName, target.TargetCell.Subject, target.PartnerName),
-			TargetIDs: compactIDs(target.RequesterID, target.PartnerID),
+			TargetIDs: compactIDs(targets...),
 			ActorName: reviewerName,
 			Payload:   *target,
 		})

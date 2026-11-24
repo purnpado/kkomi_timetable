@@ -1,13 +1,22 @@
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowRight, CheckCircle2, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
+import { getRequestParticipants } from "./PartnerAgreementBanner";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const REJECT_CHIPS = ["동시간대 시간표 충돌", "학년 행사 중복", "담임교사 협의 필요", "연강 제한 초과"];
 
-// ApprovalModal은 시간표 담당교사가 대기열(STAGING) 요청의 변경 전/후 미니 그리드를 비교하고
-// [최종 선택(서버 반영)] 또는 연속 승인(승인 후 다음 건 열기)을 수행하는 Radix Dialog 모달입니다.
-export default function ApprovalModal({ open, onOpenChange, queue, currentIndex, onCommit }) {
+function formatSlot(day, period, dateStr) {
+  const dLabel = DAYS[day] ? `${DAYS[day]}요일` : "";
+  const pLabel = period ? `${period}교시` : "";
+  const base = [dLabel, pLabel].filter(Boolean).join(" ");
+  return dateStr ? `${dateStr} ${base}` : base || "-";
+}
+
+// ApprovalModal은 시간표 담당교사가 대기열(STAGING) 요청의 변경 전/후 또는
+// 3인 이상(삼각·사각) 전체 연쇄 경로(1~4단계)와 참여 교사별 개별 동의 배지를 확인하고
+// [최종 선택(서버 반영)] 또는 연속 승인을 수행하는 Radix Dialog 모달입니다.
+export default function ApprovalModal({ open, onOpenChange, queue, currentIndex, teachersMap = {}, onCommit }) {
   const [rejectReason, setRejectReason] = useState("");
   if (!queue || queue.length === 0) return null;
   const item = queue[Math.min(currentIndex, queue.length - 1)];
@@ -15,27 +24,52 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
 
   const src = item.sourceCell || {};
   const tgt = item.targetCell || {};
+  const chainSteps = Array.isArray(item.chainSteps) ? item.chainSteps : [];
+  const isMultiChain = chainSteps.length >= 2;
+  const participants = getRequestParticipants(item, teachersMap);
+  const agreedCount = participants.filter((p) => p.agreed).length;
+
+  const getTeacherAgreeBadge = (teacherId) => {
+    if (!teacherId) return null;
+    if (teacherId === item.requesterId) {
+      return <span className="badge badge-blue">요청자</span>;
+    }
+    const found = participants.find((p) => p.id === teacherId);
+    const agreed = found ? found.agreed : Boolean(item.partnerAgreed);
+    return (
+      <span className={`badge ${agreed ? "badge-green" : "badge-red"}`}>
+        {agreed ? "동의 완료" : "동의 대기"}
+      </span>
+    );
+  };
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <Dialog.Title style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-              수업 변경·결보강 전/후 비교 승인 ({currentIndex + 1} / {queue.length})
+        <Dialog.Content className="dialog-content" style={isMultiChain ? { maxWidth: 820, width: "95vw" } : undefined}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            <Dialog.Title style={{ margin: 0, fontSize: 17, fontWeight: 800, display: "flex", alignItems: "center", gap: 6 }}>
+              {isMultiChain && <GitBranch size={17} color="#3b5bdb" />}
+              수업 변경·결보강 {isMultiChain ? `${chainSteps.length}단계 연쇄 교환 승인` : "전/후 비교 승인"} ({currentIndex + 1} / {queue.length})
             </Dialog.Title>
             <span className="badge badge-amber">대기열(STAGING) · 담당자 최종 선택 전</span>
           </div>
 
-          <div style={{ fontSize: 13, color: "#475569", marginBottom: 14, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+          <div style={{ fontSize: 13, color: "#475569", marginBottom: 12, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
             {item.scope === "DATE_ONLY" || item.requestType === "CROSS_WEEK_SWAP" ? (
               <span className="badge badge-blue">일회성 · 해당 일자·주차 한정</span>
             ) : (
               <span className="badge badge-amber">정규 시간표 영구 수정</span>
             )}
-            <span className={`badge ${item.partnerAgreed ? "badge-green" : "badge-red"}`}>
-              {item.partnerAgreed ? "상대 교사 사전 합의 완료" : "상대 교사 합의 확인 필요"}
+            <span className={`badge ${item.partnerAgreed ? "badge-green" : "badge-red"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+              {participants.length > 0
+                ? item.partnerAgreed
+                  ? `참여 교사 전원 동의 (${agreedCount}/${participants.length}명)`
+                  : `참여 교사 동의 대기 (${agreedCount}/${participants.length}명 완료)`
+                : item.partnerAgreed
+                  ? "본인 이동 · 합의 완료"
+                  : "상대 교사 합의 확인 필요"}
             </span>
             <span>
               {item.sourceDate ? `원본일 ${item.sourceDate} ↔ ` : ""}적용일 <b>{item.targetDate || "정규 공통"}</b> · 요청자 <b>{item.requesterName}</b> · 유형{" "}
@@ -44,41 +78,120 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             </span>
           </div>
 
-          <div className="grid-2" style={{ marginBottom: 16 }}>
-            <div className="card" style={{ background: "#f8fafc" }}>
-              <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>변경 전 (원 시간표)</div>
-              <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
-                <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
-                <div style={{ fontSize: 14, marginTop: 4 }}>{src.subject} ({item.requesterName})</div>
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
-              </div>
+          {participants.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 6,
+                padding: "8px 12px",
+                borderRadius: 10,
+                background: item.partnerAgreed ? "#ebfbee" : "#fff5f5",
+                border: `1px solid ${item.partnerAgreed ? "#8ce99a" : "#ffa8a8"}`,
+                marginBottom: 14,
+                fontSize: 12,
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#1e293b", marginRight: 4 }}>
+                <Users size={13} /> 참여 교사별 동의 현황
+              </span>
+              <span className="badge badge-blue">{item.requesterName} (요청자)</span>
+              {participants.map((p) => (
+                <span key={p.id} className={`badge ${p.agreed ? "badge-green" : "badge-red"}`}>
+                  {p.name}: {p.agreed ? "동의 완료" : "동의 대기"}
+                </span>
+              ))}
             </div>
+          )}
 
-            <div className="card" style={{ background: "#edf2ff", borderColor: "#91a7ff" }}>
-              <div style={{ fontWeight: 700, fontSize: 12.5, color: "#364fc7", marginBottom: 8 }}>
-                <ArrowRight size={13} style={{ verticalAlign: "middle" }} /> 변경 후 (서버 반영 예정)
+          {isMultiChain ? (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: "#1e3a8a", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                <GitBranch size={14} /> 전체 연쇄 교환 경로 ({chainSteps.map((s) => `${s.step}단계`).join(" → ")} 일괄 반영)
               </div>
-              <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #748ffc" }}>
-                <div style={{ fontWeight: 700 }}>
-                  {tgt.className || src.className}반 {DAYS[tgt.dayOfWeek || src.dayOfWeek] || ""} {tgt.period || src.period}교시
-                </div>
-                <div style={{ fontSize: 14, marginTop: 4 }}>
-                  {tgt.subject || src.subject} ({item.partnerName || "보강 미지정"})
-                </div>
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
-              </div>
-            </div>
-          </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {chainSteps.map((st, idx) => (
+                  <React.Fragment key={`${st.step}-${st.cellId || idx}`}>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1.15fr)",
+                        gap: 10,
+                        alignItems: "center",
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        background: idx === 0 ? "#edf2ff" : "#f8fafc",
+                        border: `1px solid ${idx === 0 ? "#91a7ff" : "#cbd5e1"}`,
+                      }}
+                    >
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>{st.step || idx + 1}단계</span>
+                          <b style={{ fontSize: 13.5, color: "#0f172a" }}>
+                            {teachersMap[st.teacherId]?.name || st.teacherName || st.teacherId}
+                          </b>
+                          {getTeacherAgreeBadge(st.teacherId)}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: "#334155" }}>
+                          <b>{st.className}반</b> · {st.subject}
+                          <span style={{ color: "#64748b", marginLeft: 6 }}>교실: {st.room || "-"}</span>
+                        </div>
+                      </div>
 
-          {item.chainSteps && item.chainSteps.length > 0 && (
-            <div style={{ marginBottom: 14, padding: 10, borderRadius: 10, background: "#fff9db", border: "1px solid #fcc419" }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: "#b86e00", marginBottom: 6 }}>
-                연쇄 이동 상세 과정 ({item.chainSteps.length}단계 일괄 반영 예정)
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
-                {item.chainSteps.map((st) => (
-                  <div key={st.step}>{st.description}</div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "flex-end",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          fontSize: 12.5,
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        <span style={{ padding: "4px 8px", borderRadius: 6, background: "#ffffff", border: "1px solid #cbd5e1", color: "#475569" }}>
+                          {formatSlot(st.fromDay, st.fromPeriod, st.fromDate)}
+                        </span>
+                        <ArrowRight size={14} color="#3b5bdb" />
+                        <span style={{ padding: "4px 8px", borderRadius: 6, background: "#ffffff", border: "1px solid #748ffc", color: "#1e3a8a", fontWeight: 700 }}>
+                          {formatSlot(st.toDay, st.toPeriod, st.toDate)}
+                        </span>
+                      </div>
+                    </div>
+                    {idx < chainSteps.length - 1 && (
+                      <div style={{ textAlign: "center", fontSize: 11, fontWeight: 700, color: "#64748b", lineHeight: 1 }}>
+                        ↓ 다음 연쇄 이동 ({st.step || idx + 1}단계 → {chainSteps[idx + 1].step || idx + 2}단계)
+                      </div>
+                    )}
+                  </React.Fragment>
                 ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid-2" style={{ marginBottom: 16 }}>
+              <div className="card" style={{ background: "#f8fafc" }}>
+                <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>변경 전 (원 시간표)</div>
+                <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
+                  <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
+                  <div style={{ fontSize: 14, marginTop: 4 }}>{src.subject} ({item.requesterName})</div>
+                  <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
+                </div>
+              </div>
+
+              <div className="card" style={{ background: "#edf2ff", borderColor: "#91a7ff" }}>
+                <div style={{ fontWeight: 700, fontSize: 12.5, color: "#364fc7", marginBottom: 8 }}>
+                  <ArrowRight size={13} style={{ verticalAlign: "middle" }} /> 변경 후 (서버 반영 예정)
+                </div>
+                <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #748ffc" }}>
+                  <div style={{ fontWeight: 700 }}>
+                    {tgt.className || src.className}반 {DAYS[tgt.dayOfWeek || src.dayOfWeek] || ""} {tgt.period || src.period}교시
+                  </div>
+                  <div style={{ fontSize: 14, marginTop: 4 }}>
+                    {tgt.subject || src.subject} ({item.partnerName || "보강 미지정"})
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
+                </div>
               </div>
             </div>
           )}

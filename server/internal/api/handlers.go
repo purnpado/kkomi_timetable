@@ -396,13 +396,14 @@ func (a *ServerApp) handleAgreeTimetableRequest(w http.ResponseWriter, r *http.R
 	var body struct {
 		RequestID string `json:"requestId"`
 		Agreed    bool   `json:"agreed"`
+		Decline   bool   `json:"decline"`
 		Note      string `json:"note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	updated, err := a.Timetable.AgreeRequest(body.RequestID, actor.ID, actor.Name, body.Agreed, body.Note, auth.HasRole(actor, protocol.RoleTimetableAdmin))
+	updated, err := a.Timetable.RespondAgreement(body.RequestID, actor.ID, actor.Name, body.Agreed, body.Decline, body.Note, auth.HasRole(actor, protocol.RoleTimetableAdmin))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

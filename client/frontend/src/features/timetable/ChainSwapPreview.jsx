@@ -7,14 +7,18 @@ const PERIODS = [1, 2, 3, 4, 5, 6, 7];
 
 // ChainSwapPreview는 [삼각·사각 연쇄·블록 이동 미리보기/신청]과
 // [교과교실(특별실)별 동시 수용 현황 및 빈 강의실 열람]을 제공합니다.
-export default function ChainSwapPreview({ serverUrl, user, cells, teachersMap, weekStart = "", changeScope = "DATE_ONLY", activeChain, onClearChain, onRefresh, onNotify }) {
+export default function ChainSwapPreview({ serverUrl, user, cells, teachersMap, weekStart = "", changeScope = "DATE_ONLY", defaultInstantApply = false, activeChain, onClearChain, onRefresh, onNotify }) {
   const [simSourceId, setSimSourceId] = useState(cells?.[0]?.id || "");
   const [simDay, setSimDay] = useState(2);
   const [simPeriod, setSimPeriod] = useState(2);
   const [moveWholeBlock, setMoveWholeBlock] = useState(true);
-  const [instantApply, setInstantApply] = useState(false);
+  const [instantApply, setInstantApply] = useState(Boolean(defaultInstantApply));
   const [simEval, setSimEval] = useState(null);
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
+
+  React.useEffect(() => {
+    setInstantApply(Boolean(defaultInstantApply));
+  }, [defaultInstantApply]);
 
   const roomOptions = useMemo(() => {
     const set = new Set(["과학실1", "컴퓨터실", "음악실", "미술실", "체육관", "수학전용1실"]);
@@ -71,7 +75,7 @@ export default function ChainSwapPreview({ serverUrl, user, cells, teachersMap, 
           requesterName: first.teacherName || user.name,
           partnerId: last.teacherId || first.teacherId,
           partnerName: `${currentSteps.length}단계(${last.teacherName})`,
-          partnerAgreed: true,
+          partnerAgreed: Boolean(isAdmin && instantApply),
           autoApprove: Boolean(isAdmin && instantApply),
           sourceCell: firstCell,
           targetCell: (cells || []).find((c) => c.id === last.cellId) || {

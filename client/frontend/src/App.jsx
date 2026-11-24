@@ -10,6 +10,7 @@ import { AppTooltipProvider } from "./components/ui/AppTooltip";
 import SidebarNav from "./components/ui/SidebarNav";
 import TopBar from "./components/ui/TopBar";
 import UpdateNotificationBanner from "./components/ui/UpdateNotificationBanner";
+import PartnerAgreementBanner from "./components/ui/PartnerAgreementBanner";
 import ToastHub from "./components/ui/ToastHub";
 import ApprovalModal from "./components/ui/ApprovalModal";
 import CommandPalette from "./components/ui/CommandPalette";
@@ -18,6 +19,7 @@ import PasswordChangeModal from "./components/ui/PasswordChangeModal";
 import LoginView from "./features/login/LoginView";
 import DashboardView from "./features/dashboard/DashboardView";
 import SchoolSetupView from "./features/setup/SchoolSetupView";
+import TimetablePlanningView from "./features/timetable/TimetablePlanningView";
 import TimetableView from "./features/timetable/TimetableView";
 import InternalExamView from "./features/internal-exam/InternalExamView";
 import ExternalExamView from "./features/external-exam/ExternalExamView";
@@ -30,6 +32,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [setupStep, setSetupStep] = useState(1);
+  const [planningSubTab, setPlanningSubTab] = useState("");
   const [timetableSubTab, setTimetableSubTab] = useState("");
   const [dockMode, setDockMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -225,14 +228,39 @@ export default function App() {
     }
   };
 
+  const handleRespondAgreement = async (reqItem, agreed, decline = false) => {
+    try {
+      await apiFetch(serverUrl, "/api/timetable/requests/agree", user.id, {
+        method: "POST",
+        body: JSON.stringify({
+          requestId: reqItem.id,
+          agreed,
+          decline,
+          note: decline ? `${user.name} 거절` : `${user.name} ${agreed ? "원클릭 동의" : "동의 보류"}`,
+        }),
+      });
+      pushToast(
+        decline ? "수업교환 요청 거절 완료" : agreed ? "수업교환 동의 완료" : "동의 상태 변경",
+        decline
+          ? `${reqItem.requesterName} 선생님의 수업교환 요청을 거절했습니다.`
+          : agreed
+            ? `${reqItem.requesterName} 선생님의 요청에 동의했습니다.`
+            : "동의가 보류 상태로 변경되었습니다."
+      );
+      await refreshAll();
+    } catch (err) {
+      pushToast("동의/거절 처리 실패", err.message, true);
+    }
+  };
+
   const handleNavigate = (tab, options = {}) => {
     if (options.setupStep >= 1 && options.setupStep <= 4) {
       setSetupStep(options.setupStep);
     }
-    if (options.subTab) {
-      setTimetableSubTab(options.subTab);
+    if (tab === "timetable-planning") {
+      setPlanningSubTab(options.subTab || "");
     } else if (tab === "timetable") {
-      setTimetableSubTab("");
+      setTimetableSubTab(options.subTab || "");
     }
     setActiveTab(tab);
   };
@@ -267,6 +295,8 @@ export default function App() {
     const pendingQueue = requests.filter((r) => r.status === "STAGING");
     const pendingEventCount = events.filter((e) => e.status === "STAGING").length;
     const isAnyAdmin = hasRole(user, "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EXTERNAL_EXAM_ADMIN", "EVENT_ADMIN");
+    const teachersMap = {};
+    (teachers || []).forEach((t) => { teachersMap[t.id] = t; });
 
     return (
       <div className="app-shell">
@@ -301,6 +331,14 @@ export default function App() {
             wsUpdateEvent={updateBanner}
             onDismissWsEvent={() => setUpdateBanner(null)}
             onNotify={pushToast}
+          />
+
+          <PartnerAgreementBanner
+            requests={requests}
+            user={user}
+            teachersMap={teachersMap}
+            onRespond={handleRespondAgreement}
+            variant="banner"
           />
 
           {isAnyAdmin && (pendingQueue.length > 0 || pendingEventCount > 0) && (
@@ -338,15 +376,31 @@ export default function App() {
                 onNotify={pushToast}
               />
             )}
+            {activeTab === "timetable-planning" && (
+              <TimetablePlanningView
+                serverUrl={serverUrl}
+                user={user}
+                cells={cells}
+                teachers={teachers}
+                bellSchedule={summary?.bellSchedule || []}
+                schoolConfig={summary?.schoolConfig}
+                requestedSubTab={planningSubTab}
+                onNavigate={handleNavigate}
+                onRefresh={() => refreshAll()}
+                onNotify={pushToast}
+              />
+            )}
             {activeTab === "dashboard" && (
               <DashboardView
                 user={user}
                 summary={summary}
                 teachers={teachers}
+                requests={requests}
                 teachersCount={teachers.filter(isFacultyTeacher).length}
                 cellsCount={cells.length}
                 onNavigate={handleNavigate}
                 onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
+                onRespondAgreement={handleRespondAgreement}
               />
             )}
             {activeTab === "timetable" && (
@@ -359,9 +413,9 @@ export default function App() {
                 bellSchedule={summary?.bellSchedule || []}
                 schoolConfig={summary?.schoolConfig}
                 requestedSubTab={timetableSubTab}
-                onNavigate={handleNavigate}
                 onRefresh={() => refreshAll()}
                 onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
+                onRespondAgreement={handleRespondAgreement}
                 onNotify={pushToast}
               />
             )}
@@ -412,6 +466,7 @@ export default function App() {
           onOpenChange={setApprovalOpen}
           queue={pendingQueue}
           currentIndex={approvalIndex}
+          teachersMap={teachersMap}
           onCommit={handleCommitApproval}
         />
         <CommandPalette

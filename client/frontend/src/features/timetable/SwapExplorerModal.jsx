@@ -94,6 +94,10 @@ export default function SwapExplorerModal({
     const srcDate = opt.sourceDate || srcCell.lessonDate || weekStart || "";
     const tgtDate = opt.targetDate || srcDate;
 
+    const otherTeachers = new Set(
+      [opt.partnerId, ...(opt.steps || []).map((st) => st.teacherId)].filter((id) => id && id !== user.id)
+    );
+    const instant = Boolean(isAdmin && instantApply);
     try {
       await apiFetch(serverUrl, "/api/timetable/requests", user.id, {
         method: "POST",
@@ -106,9 +110,9 @@ export default function SwapExplorerModal({
           requesterName: teachersMap[srcCell.teacherId]?.name || user.name,
           partnerId: opt.partnerId || lastStep.teacherId || srcCell.teacherId,
           partnerName: opt.partnerName || lastStep.teacherName || "본인/연쇄이동",
-          partnerAgreed: Boolean(agreementNote.trim()) || !opt.partnerId || opt.partnerId === srcCell.teacherId,
+          partnerAgreed: instant || otherTeachers.size === 0,
           agreementNote: agreementNote.trim(),
-          autoApprove: Boolean(isAdmin && instantApply),
+          autoApprove: instant,
           sourceCell: srcCell,
           targetCell: {
             ...srcCell,

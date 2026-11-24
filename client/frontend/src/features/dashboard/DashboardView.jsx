@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, CheckSquare, Clock, Lock, Rocket, ShieldAlert, 
 import { formatUserDisplayName, hasRole } from "../../events/eventStore";
 import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
+import PartnerAgreementBanner from "../../components/ui/PartnerAgreementBanner";
 
 function currentHHMM() {
   const now = new Date();
@@ -39,7 +40,7 @@ function StatGauge({ label, value, max, color }) {
 }
 
 // DashboardView는 눈에 확 들어오는 히어로 배너와 4대 KPI 요약 카드를 갖춘 오늘의 교무 통합 대시보드입니다.
-export default function DashboardView({ user, summary, teachers = [], teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval }) {
+export default function DashboardView({ user, summary, teachers = [], requests = [], teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval, onRespondAgreement }) {
   const [nowHHMM, setNowHHMM] = useState(currentHHMM);
   useEffect(() => {
     const id = setInterval(() => setNowHHMM(currentHHMM()), 30000);
@@ -98,9 +99,21 @@ export default function DashboardView({ user, summary, teachers = [], teachersCo
     [summary?.schoolConfig, summary?.bellSchedule, teachers, summary?.teachingLoadsCount, cellsCount]
   );
   const showSetupGuide = !setupProgress.isAllDone && hasRole(user, "MASTER", "TIMETABLE_ADMIN");
+  const teachersMap = useMemo(() => {
+    const m = {};
+    (teachers || []).forEach((t) => { m[t.id] = t; });
+    return m;
+  }, [teachers]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <PartnerAgreementBanner
+        requests={requests}
+        user={user}
+        teachersMap={teachersMap}
+        onRespond={onRespondAgreement}
+        variant="card"
+      />
       <div className="hero-banner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
         <div>
           <div style={{ fontSize: 12, color: "#bae6fd", fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
@@ -210,7 +223,7 @@ export default function DashboardView({ user, summary, teachers = [], teachersCo
                   className={`setup-step-btn ${st.status === "done" ? "done" : ""}`}
                   onClick={() =>
                     st.stepNo === 5
-                      ? onNavigate("timetable", { subTab: "curriculum" })
+                      ? onNavigate("timetable-planning", { subTab: "curriculum" })
                       : onNavigate("school-setup", { setupStep: st.stepNo })
                   }
                 >
