@@ -138,7 +138,7 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
               <ShieldCheck size={17} color="#3b5bdb" /> 시간표 편성 3단계 상태 관리 & 최종 확정(Lock)
             </h3>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              최종 확정 잠금 상태에서는 실수로 인한 정규 시간표 영구 수정을 차단하며, 일회성(특정 주차·일자) 결보강·교환만 허용됩니다.
+              최종 확정 잠금 상태에서는 실수로 인한 정규 시간표 영구 수정을 차단하며, 일회성(특정 주·일자) 결보강·교환만 허용됩니다.
             </div>
           </div>
           {workflow.phase === "LOCKED" && (

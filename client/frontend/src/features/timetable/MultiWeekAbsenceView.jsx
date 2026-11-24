@@ -138,7 +138,7 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
           targetCell: opt.targetCell,
           partnerId: opt.targetCell.teacherId,
           partnerName: partner?.name || opt.targetCell.teacherId,
-          reason: `[긴급미출근·주차교환:${absenceReason}] ${opt.reason}`,
+          reason: `[긴급미출근·다른 주 교환:${absenceReason}] ${opt.reason}`,
         });
       } else if (ch.mode === "SUBSTITUTE" && slot.substituteOptions?.[ch.subIdx]) {
         const sub = slot.substituteOptions[ch.subIdx];
@@ -171,7 +171,7 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
       });
       onNotify(
         res.autoApproved ? "미출근 대책 즉시 반영 완료" : "미출근 대책 대기열 등록 완료",
-        `총 ${res.appliedCount}교시의 대책이 ${res.autoApproved ? "해당 주차 시간표에 즉시 적용" : "승인 대기열에 일괄 등록"}되었습니다.`
+        `총 ${res.appliedCount}교시의 대책이 ${res.autoApproved ? "해당 주간 시간표에 즉시 적용" : "승인 대기함에 일괄 등록"}되었습니다.`
       );
       setPlans([]);
       onRefresh();
@@ -197,10 +197,10 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
       });
       setCwCandidates(res || []);
       if (!res || res.length === 0) {
-        onNotify("후보 없음", "선택한 대상 주차에 양방향 충돌 없이 맞교환 가능한 수업이 없습니다.");
+        onNotify("후보 없음", "선택한 대상 주간에 양방향 충돌 없이 맞교환 가능한 수업이 없습니다.");
       }
     } catch (err) {
-      onNotify("주차 간 교환 탐색 실패", err.message, true);
+      onNotify("다른 주 교환 탐색 실패", err.message, true);
     } finally {
       setLoadingCW(false);
     }
@@ -226,10 +226,10 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
           sourceCell: selectedSourceCell,
           targetCell: cand.targetCell,
           chainSteps: cand.chainSteps,
-          reason: `[주차간교환(+${cwOffsetWeeks}주)] ${cand.reason}`,
+          reason: `[다른 주 교환(+${cwOffsetWeeks}주)] ${cand.reason}`,
         }),
       });
-      onNotify("주차 간 교환 대기열 등록", "담당 교사가 최종 반영하면 해당 두 주차 시간표에만 정확히 교차 반영됩니다.");
+      onNotify("다른 주 교환 승인 대기 등록", "담당 교사가 최종 반영하면 해당 두 주 시간표에만 정확히 교차 반영됩니다.");
       onRefresh();
     } catch (err) {
       onNotify("신청 실패", err.message, true);
@@ -345,7 +345,7 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15 }}>
-            <CalendarRange size={15} style={{ verticalAlign: "middle", color: "#3b5bdb" }} /> 이번 주 ↔ 다음 주 · 다다음 주 주차 간 수업 맞교환
+            <CalendarRange size={15} style={{ verticalAlign: "middle", color: "#3b5bdb" }} /> 이번 주 ↔ 다음 주 · 다다음 주 교차 수업 맞교환
           </h3>
           <span className="badge badge-blue">기본 정규 시간표 유지 · 해당 2주만 교차 적용</span>
         </div>
@@ -382,7 +382,7 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
                   <div key={st.step} style={{ fontSize: 12, color: "#334155" }}>{st.description}</div>
                 ))}
                 <button type="button" className="btn btn-sm btn-green" style={{ alignSelf: "flex-start", marginTop: 4 }} onClick={() => handleSubmitCrossWeek(cand)}>
-                  이 주차 간 맞교환 신청
+                  이 다른 주 맞교환 신청
                 </button>
               </div>
             ))}

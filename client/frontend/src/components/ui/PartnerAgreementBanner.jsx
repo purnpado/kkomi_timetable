@@ -125,7 +125,7 @@ export default function PartnerAgreementBanner({
                 <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 13 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                     <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`}>
-                      {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "주차"})` : "정규"}
+                      {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "해당 주"})` : "정규"}
                     </span>
                     {(r.chainSteps || []).length >= 2 && (
                       <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
@@ -195,7 +195,7 @@ export default function PartnerAgreementBanner({
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", color: "#78350f" }}>
             <Handshake size={14} color="#d97706" />
             <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`}>
-              {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "주차"})` : "정규"}
+              {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "해당 주"})` : "정규"}
             </span>
             {(r.chainSteps || []).length >= 2 && (
               <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>

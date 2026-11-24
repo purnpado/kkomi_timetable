@@ -404,7 +404,7 @@ export default function TimetableView({
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <select className="select" style={{ width: 185 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
-                  <option value="DATE_ONLY">변경 모드: 일회성(주차 한정)</option>
+                  <option value="DATE_ONLY">변경 모드: 일회성(해당 주만)</option>
                   <option value="" disabled={isLocked}>
                     {isLocked ? "변경 모드: 정규 수정 (잠금됨)" : "변경 모드: 정규 영구 수정"}
                   </option>
@@ -414,7 +414,7 @@ export default function TimetableView({
                   선택·연강 통째이동
                 </label>
                 <span className="badge badge-blue">
-                  {selectedWeekStart ? `조회 주간: ${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "정규 기본 시간표 (전체 주차 공통)"}
+                  {selectedWeekStart ? `조회 주간: ${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "정규 기본 시간표 (매주 공통)"}
                 </span>
               </div>
             </div>

@@ -12,7 +12,7 @@ const REQUEST_TYPE_LABELS = {
   QUAD: "사각 연쇄 교환",
   CHAIN_SWAP: "연쇄 교환",
   SUBSTITUTE: "보강(대타)",
-  CROSS_WEEK_SWAP: "주차 간 교환",
+  CROSS_WEEK_SWAP: "다른 주 교환",
   BLOCK_MOVE: "블록 통째 이동",
   BLOCK_SWAP: "블록 통째 맞교환",
 };
@@ -73,7 +73,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
 
           <div style={{ fontSize: 13, color: "#475569", marginBottom: 12, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
             {item.scope === "DATE_ONLY" || item.requestType === "CROSS_WEEK_SWAP" ? (
-              <span className="badge badge-blue">일회성 · 해당 일자·주차 한정</span>
+              <span className="badge badge-blue">일회성 · 해당 일자·주간 한정</span>
             ) : (
               <span className="badge badge-amber">정규 시간표 영구 수정</span>
             )}

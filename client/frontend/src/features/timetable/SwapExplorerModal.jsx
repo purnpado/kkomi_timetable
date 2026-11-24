@@ -161,7 +161,7 @@ export default function SwapExplorerModal({
               ))}
             </select>
             <select className="select" style={{ width: 175 }} value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="DATE_ONLY">일회성 (선택 주차만)</option>
+              <option value="DATE_ONLY">일회성 (선택한 주만)</option>
               <option value="">정규 시간표 (매주 영구)</option>
             </select>
             <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>

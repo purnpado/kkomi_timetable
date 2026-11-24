@@ -151,7 +151,7 @@ export default function TimetablePlanningView({
             items={[
               {
                 badge: workflowState.lockedBy ? `잠금자: ${workflowState.lockedBy}` : "확정 잠금",
-                message: "학기 중 실수로 인한 정규 시간표 영구 변동을 차단하고 있습니다. 일상 수업 교환·결보강은 [결보강 · 시간표 운영]에서 일회성(주차 한정)으로 처리하세요.",
+                message: "학기 중 실수로 인한 정규 시간표 영구 변동을 차단하고 있습니다. 일상 수업 교환·결보강은 [결보강 · 시간표 운영]에서 일회성(해당 주만)으로 처리하세요.",
               },
             ]}
           />
