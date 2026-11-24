@@ -2,9 +2,11 @@ package database
 
 import (
 	"fmt"
+	"os"
 
 	"golang.org/x/crypto/bcrypt"
 
+	"kkomi-timetable/pkg/pathutil"
 	"kkomi-timetable/pkg/protocol"
 )
 
@@ -120,7 +122,16 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		return backupPath, nil
 
 	case ResetModeDemoSeed:
-		// 시연/테스트용 예시 데이터 복원
+		// 체험 서버 기준 스냅샷(backups/demo_golden.kbackup)이 있으면 24학급 풀 데이터셋 상태로 100% 복원
+		if backupDir, bErr := pathutil.BackupDir(); bErr == nil {
+			goldenPath := pathutil.SafeJoin(backupDir, "demo_golden.kbackup")
+			if info, statErr := os.Stat(goldenPath); statErr == nil && !info.IsDir() {
+				if _, _, rErr := s.RestoreEncryptedBackup("demo_golden.kbackup"); rErr == nil {
+					return backupPath, nil
+				}
+			}
+		}
+		// 기준 스냅샷이 없을 때만 기본 예시 시드 복원
 		all := append([]string{"teachers", "bell_schedule", "school_configs"}, academicCollections...)
 		if err := s.WithTx(func(tx *TxStore) error {
 			return tx.ClearCollections(all...)
