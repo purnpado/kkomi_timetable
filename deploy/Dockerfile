@@ -7,12 +7,14 @@ COPY client/frontend/ ./
 RUN npm run build
 
 # 2단계: Go 헤드리스 Linux 웹서버 빌드 (웹 클라이언트 webdist 내장)
-FROM golang:1.24-alpine AS go-builder
+FROM golang:alpine AS go-builder
 WORKDIR /src
+ENV GOTOOLCHAIN=auto
 COPY go.mod go.sum ./
 RUN go mod download
 COPY pkg ./pkg
 COPY server ./server
+RUN rm -rf ./server/cmd/server/webdist && mkdir -p ./server/cmd/server/webdist
 COPY --from=web-builder /web/dist ./server/cmd/server/webdist
 ARG VERSION=0.2.1-rc.4
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64
