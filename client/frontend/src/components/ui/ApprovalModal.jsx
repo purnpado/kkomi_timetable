@@ -5,6 +5,21 @@ import { getRequestParticipants } from "./PartnerAgreementBanner";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const REJECT_CHIPS = ["동시간대 시간표 충돌", "학년 행사 중복", "담임교사 협의 필요", "연강 제한 초과"];
+const REQUEST_TYPE_LABELS = {
+  MOVE: "교시 이동",
+  SWAP: "맞교환",
+  TRIANGLE: "삼각 연쇄 교환",
+  QUAD: "사각 연쇄 교환",
+  CHAIN_SWAP: "연쇄 교환",
+  SUBSTITUTE: "보강(대타)",
+  CROSS_WEEK_SWAP: "주차 간 교환",
+  BLOCK_MOVE: "블록 통째 이동",
+  BLOCK_SWAP: "블록 통째 맞교환",
+};
+
+function formatRequestTypeLabel(type) {
+  return REQUEST_TYPE_LABELS[String(type || "").toUpperCase()] || type || "수업 변경";
+}
 
 function formatSlot(day, period, dateStr) {
   const dLabel = DAYS[day] ? `${DAYS[day]}요일` : "";
@@ -73,7 +88,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             </span>
             <span>
               {item.sourceDate ? `원본일 ${item.sourceDate} ↔ ` : ""}적용일 <b>{item.targetDate || "정규 공통"}</b> · 요청자 <b>{item.requesterName}</b> · 유형{" "}
-              <b>{item.requestType}</b> · 사유: {item.reason}
+              <b>{formatRequestTypeLabel(item.requestType)}</b> · 사유: {item.reason}
               {item.agreementNote ? ` (합의 메모: ${item.agreementNote})` : ""}
             </span>
           </div>
