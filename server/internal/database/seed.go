@@ -1,6 +1,7 @@
 package database
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -418,7 +419,7 @@ func upgradeLegacyAdminIfNeeded(s *Store) error {
 	adminIdx, hasKim := -1, false
 	for i := range teachers {
 		uname := strings.TrimSpace(teachers[i].Username)
-		if strings.EqualFold(uname, "admin") {
+		if strings.EqualFold(uname, "admin") || strings.EqualFold(uname, "purnpadosori") {
 			adminIdx = i
 		} else if teachers[i].ID == "t17" || strings.EqualFold(uname, "kim") || teachers[i].Name == "김교무" {
 			hasKim = true
@@ -455,7 +456,13 @@ func upgradeLegacyAdminIfNeeded(s *Store) error {
 			}
 		}
 	}
-	if adm.Name != "최고관리자" || adm.Subject != "시스템" || !adm.InternalExamExempt {
+	demoEnv := strings.ToLower(strings.TrimSpace(os.Getenv("KKOMI_PUBLIC_DEMO")))
+	wantUsername := "admin"
+	if demoEnv == "1" || demoEnv == "true" {
+		wantUsername = "purnpadosori"
+	}
+	if adm.Name != "최고관리자" || adm.Subject != "시스템" || !adm.InternalExamExempt || !strings.EqualFold(adm.Username, wantUsername) {
+		adm.Username = wantUsername
 		adm.Name, adm.Position, adm.IsDepartmentHead = "최고관리자", "최고관리자", false
 		adm.Subject, adm.HomeroomClass, adm.Phone = "시스템", "", ""
 		adm.InternalExamExempt, adm.InternalExamExemptReason = true, "시스템 최고관리자 계정"

@@ -85,9 +85,10 @@ func complementWeekdays(days []int) []int {
 	return out
 }
 
-// IsSystemAdminAccount는 실제 교원이 아닌 서버 초기 구동·비상 관리용 기본 '최고관리자(admin)' 시스템 계정인지 판별합니다.
+// IsSystemAdminAccount는 실제 교원이 아닌 서버 초기 구동·비상 관리용 기본 시스템 절대관리자 계정인지 판별합니다.
 func IsSystemAdminAccount(t Teacher) bool {
-	return strings.EqualFold(strings.TrimSpace(t.Username), "admin") &&
+	u := strings.ToLower(strings.TrimSpace(t.Username))
+	return (u == "admin" || u == "purnpadosori") &&
 		(t.Name == "최고관리자" || t.Name == "시스템 관리자" || t.Subject == "시스템" || t.Subject == "행정/총괄")
 }
 

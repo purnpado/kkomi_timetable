@@ -127,6 +127,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 			goldenPath := pathutil.SafeJoin(backupDir, "demo_golden.kbackup")
 			if info, statErr := os.Stat(goldenPath); statErr == nil && !info.IsDir() {
 				if _, _, rErr := s.RestoreEncryptedBackup("demo_golden.kbackup"); rErr == nil {
+					_ = upgradeLegacyAdminIfNeeded(s)
 					return backupPath, nil
 				}
 			}

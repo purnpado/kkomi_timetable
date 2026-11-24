@@ -40,7 +40,8 @@ func (a *ServerApp) handleAuthDirectory(w http.ResponseWriter, r *http.Request) 
 	if isPublicDemoMode() {
 		n := 0
 		for _, entry := range dir {
-			if strings.EqualFold(strings.TrimSpace(entry.Username), "admin") || strings.TrimSpace(entry.Subject) == "시스템" {
+			u := strings.ToLower(strings.TrimSpace(entry.Username))
+			if u == "admin" || u == "purnpadosori" || strings.TrimSpace(entry.Subject) == "시스템" {
 				continue
 			}
 			dir[n] = entry

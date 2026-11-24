@@ -181,7 +181,7 @@ export function getTeacherTypeMeta(type) {
 export function isSystemAdminAccount(t) {
   if (!t) return false;
   const uname = String(t.username || "").trim().toLowerCase();
-  return uname === "admin" && (t.name === "최고관리자" || t.name === "시스템 관리자" || t.subject === "시스템" || t.subject === "행정/총괄");
+  return (uname === "admin" || uname === "purnpadosori") && (t.name === "최고관리자" || t.name === "시스템 관리자" || t.subject === "시스템" || t.subject === "행정/총괄");
 }
 
 export function isFacultyTeacher(t) {

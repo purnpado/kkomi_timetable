@@ -194,8 +194,8 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       <Tabs.Content value="update">
         {demoRestricted ? (
           <div className="card" style={{ borderColor: "#fde68a", background: "#fffbeb", fontSize: 13, color: "#92400e" }}>
-            <b>시스템 절대관리자(admin) 전용 영역입니다.</b><br />
-            공개 체험 서버의 업데이트 채널·토큰 설정 및 서버 원격 업데이트는 <code>admin</code> 계정으로 로그인했을 때만 실행할 수 있습니다.
+            <b>시스템 절대관리자 전용 영역입니다.</b><br />
+            공개 체험 서버의 업데이트 채널·토큰 설정 및 서버 원격 업데이트는 시스템 절대관리자 계정으로 로그인했을 때만 실행할 수 있습니다.
           </div>
         ) : (
           <UpdateChannelPanel
