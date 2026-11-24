@@ -37,6 +37,17 @@ func (a *ServerApp) handleAuthDirectory(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if isPublicDemoMode() {
+		n := 0
+		for _, entry := range dir {
+			if strings.EqualFold(strings.TrimSpace(entry.Username), "admin") || strings.TrimSpace(entry.Subject) == "시스템" {
+				continue
+			}
+			dir[n] = entry
+			n++
+		}
+		dir = dir[:n]
+	}
 	writeJSON(w, http.StatusOK, dir)
 }
 
