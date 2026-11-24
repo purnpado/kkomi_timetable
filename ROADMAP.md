@@ -1,143 +1,100 @@
 # 🗺️ 꼬미시간 (KkomiTimetable) 개발 현황 및 로드맵
 
-> 기준 버전: **`v0.2.0`** (최종 동기화: `2026-11-22` · 차기 6단계 통합 고도화 1~6단계 전원 구현·검증·릴리즈 패키지 반영)  
-> 이 문서는 **구현 완료 기능**, **현재 진행 중(현장 안정화) 작업**, 그리고 **앞으로 구현해야 할 기능 로드맵**을 한눈에 파악하기 위해 작성되었습니다.
+> 기준 버전: **`v0.2.1-rc.3`** (최종 동기화: `2026-11-24` · Gitea Windows 프리뷰 릴리즈 게시 완료)  
+> 이 문서는 **✅ 구현 완료**, **🔄 구현 중(현장 검증)**, **📋 구현 예정(확정 백로그)** 3개 상태를 명확히 구분하여 관리합니다.
 
 ---
 
-## 1. ✅ 구현 완료 (`v0.2.0` 현재 동작 기능)
+## 1. ✅ 구현 완료 (`v0.1.01 ~ v0.2.1-rc.3`)
 
-### 1.1. 코어 인프라 · 무설치 포터블 실행 · 보안 · 자동 업데이트
+### 1.1. 코어 인프라 · 무설치 포터블 실행 · 보안 · 전환형 자동 업데이트
 - **무설치 포터블 MariaDB 11.4 단일 DB + AES-256 TDE (`server/internal/database/`):**
-  - macOS(`bin/darwin/runtime/mariadb/`) 및 Windows(`bin/windows/runtime/mariadb/`)에 MariaDB 바이너리(`mariadbd`, `mysqld.exe`, `mariadb-install-db.exe` 포함)를 번들하여 `127.0.0.1:13306` 로컬 루프백 전용으로 자동 초기화·기동·종료 제어
-  - InnoDB 행 단위 잠금(Row-level Locking), `UTF8MB4` 한글 완벽 지원, 파일 키 관리 플러그인(`file_key_management`) AES-256 암호화 적용
-  - 릴리즈 압축 파일 동봉 실행 시 `runtime/mariadb` 자동 압축 복원(`tryExtractPortableRuntimeFromZip`) 및 macOS 유실 런타임 자동 복구(`tryRunDarwinRuntimePrepareScript`)
-  - 이전 실행의 비정상 종료 잔여 PID 및 `aria_log_control` 잠금 충돌(`error: 35`) 자동 정리(`cleanupStalePidProcess`)
-- **경로 독립성 및 한글 폴더·공백 안전성 (`pkg/pathutil/paths.go`):**
-  - `cwd` 대신 `os.Executable()` 기준 절대 경로(`ExecutableDir`, `BaseDir`) 및 UTF-8 NFC 정규화(`SafeJoin`) 적용
-- **암호화 백업 · 3종 시스템 초기화 (`server/internal/database/reset.go`, `crypto.go`):**
-  - 초기화 또는 업데이트 직전 `backups/` 폴더에 AES-256 암호화 백업 자동 생성
-  - `ACADEMIC_TERM_RESET`(학기 초기화: 교사·일과표 유지), `FULL_FACTORY_RESET`(전체 완전 초기화: `admin`/`1234`만 유지), `DEMO_SEED_RESET`(시연용 샘플 복원) 3종 지원
-- **GitHub Releases 연동 무중단 자가 업데이트 (`server/internal/ws/github_release.go`, `updater.go`, `client/internal/netclient/client.go`):**
-  - `purnpado/kkomi_timetable` 최신 릴리즈 조회, 버전 비교(`ParseVersionTuple`, `IsNewerVersion`), 영문 에셋명 및 한글 라벨 동시 인식
-  - 교체 직전 실행 파일 OS 매직 헤더(`Mach-O` / Windows `MZ`) 검증으로 OS 불일치 바이너리 덮어쓰기 원천 차단 및 macOS `.app` 번들 `codesign` 자동 재서명
-- **운영체제별 실행 편의성 (`server/cmd/server/main.go`):**
-  - macOS `꼬미시간서버.app` 더블클릭 시 Dock 점프 방지(`LSUIElement`) 및 `Terminal.app` 자동 실행(`relaunchInDarwinTerminal`)
-  - Windows CMD 콘솔 창 유지 + 오류 발생 시 원인·해결 안내, `server-error.log` 기록 및 `[Enter]` 키 대기 일시정지(`failAndPause`)
-- **개발 품질 게이트 (`server/internal/modules/`):**
-  - 모든 소스 파일 500줄 이하 제한(`TestSourceFileLineLimit500`) 및 18개 단위·API·WebSocket E2E 테스트 구축
+  - macOS(`bin/darwin/runtime/mariadb/`) 및 Windows(`bin/windows/runtime/mariadb/`) 번들 포터블 MariaDB(`127.0.0.1:13306` 루프백 전용, InnoDB 행 잠금, `UTF8MB4`, AES-256 TDE).
+  - ZIP 동봉 런타임 자동 추출, 좀비 PID·`aria_log_control` 충돌 자동 정리, `ibdata1` 0바이트 초기화 중단 자동 복구(`InspectMariaDBDataDir`), 실행 직전 AES-256 암호화 백업 및 3종 시스템 초기화(`ACADEMIC_TERM_RESET` / `FULL_FACTORY_RESET` / `DEMO_SEED_RESET`).
+- **경로 독립성 및 한글·공백 안전성 (`pkg/pathutil/paths.go`):** `os.Executable()` 기준 절대 경로 및 UTF-8 NFC 결합.
+- **꼬미시간서버 Wails v3 GUI 컨트롤 센터 & 트레이 (`server/cmd/server/gui_app.go`, `runtime.go`, `gui_assets/`):**
+  - 520×640px 컨트롤 센터 창, 닫기 시 시스템 트레이 최소화, 초기화 진행률·LAN 주소 원클릭 복사·접속 교사 수·즉시 암호화 백업·로그 뷰어·`--headless`/`--seed-demo`/`--init-template`/`--port` CLI 호환.
+- **Gitea(프리뷰 기본) ↔ GitHub(정식 전환) 자동 업데이트 시스템 (`server/internal/ws/release_channel.go`, `github_release.go`, `UpdateChannelPanel.jsx`, `UpdateNotificationBanner.jsx`):**
+  - 빌드 시 `-ldflags`로 `ServerVersion`/`ClientVersion` 자동 주입 및 `-rc.N` 프리릴리즈 포함 SemVer 비교(`IsNewerVersion`).
+  - 기본 채널을 **Gitea (`gitea.gguk.link/purnpadosori/kkomi_timetable`)**로 두고 관리자 화면에서 원클릭으로 **GitHub (`purnpado/kkomi_timetable`)** 정식 채널 전환 지원(DB 암호화 저장, 응답 시 토큰 마스킹).
+  - 기동 5초 후·30분 주기 백그라운드 감지, 로그인 시 자동 확인 상단 알림 배너, 서버 컨트롤 센터 창 `[지금 업데이트]` 버튼, `SHA256SUMS.txt` 무결성 대조 및 OS 매직 헤더 검증(`Mach-O`/`MZ`).
+- **개발 품질 게이트:** 전 소스 파일 500줄 이하 강제(`TestSourceFileLineLimit500`), 단위·API·WebSocket E2E 전체 자동 테스트.
 
-### 1.2. 인증 · 6종 업무분장(`RBAC`) · 계정 분리
-- **시스템 기본 `최고관리자`(`admin`) 계정 분리 및 보호 (`pkg/protocol/models.go`, `seed.go`, `auth/service.go`):**
-  - 초기·초기화 계정의 이름·직위를 **`최고관리자`**로 통일하고, 시간표·교내/외부 시험감독 자동 배정 및 연간 시수 통계에서 자동 제외(`IsSystemAdminAccount`)
-  - 기본 `admin` 계정의 삭제 및 `최고관리자(MASTER)` 권한 해제 방지, 레거시 DB 자동 마이그레이션(`upgradeLegacyAdminIfNeeded`) 지원
-- **담당교사 `최고관리자` 권한 겸임·위임 및 RBAC:**
-  - 실제 교사(예: `kim` 김교무 교무부장)에게도 `최고관리자`, `시간표 담당`, `교내감독 담당`, `외부감독 담당`, `행사 담당`, `일반 교사` 다중 권한 부여 및 학년도 인계 가능
-- **동명이인 구분 로그인 & 최초 비밀번호 강제 변경 (`LoginView.jsx`, `PasswordChangeModal.jsx`):**
-  - `담당과목 선택 → 교사 선택 → 비밀번호` 및 직접 입력 로그인 지원, 초기 비밀번호(`1234`) 로그인 시 즉시 변경 유도
+### 1.2. 인증 · 6종 업무분장(`RBAC`) · 계정 분리 · 교사 관리
+- **6종 RBAC 권한 및 `admin` 시스템 계정 격리:** `최고관리자`, `시간표 담당`, `교내감독 담당`, `외부감독 담당`, `행사 담당`, `일반 교사` 다중 겸임·인계 지원. `admin` 시스템 계정은 수업·시험감독·통계에서 자동 제외 및 보호.
+- **비교과 교사·양방향 순회교사·다교과 겸임 (`models.go`, `teacher_helpers.go`, `TeacherManagerCard.jsx`, `TeacherDirectoryTable.jsx`):**
+  - 특수·보건·상담·사서·영양·기타 비교과 유형 및 `수업 유무`/`결보강 대타 제외` 속성.
+  - **순회 나감(원적교)** / **순회 오심(겸임교)** 양방향 순회 요일·시수·학교 관리.
+  - 소규모학교 **다교과 겸임·스포츠클럽·자유학기 담당 가능 과목(`SubSubjects`)** 및 교사 명렬표 엑셀(`겸임과목` 열) 연동.
+- **동명이인 구분 로그인 & 최초 비밀번호 강제 변경 (`LoginView.jsx`, `PasswordChangeModal.jsx`).**
 
-### 1.3. 정규·일일 시간표 · 시수표 · 교과교실제 (`server/internal/modules/timetable/`, `TimetableView.jsx`)
-- **학교 기본설정 · 일과시간 · 교과별 시수표 매트릭스 (`curriculum.go`):**
-  - 1~3학년 학급수·가상학급수·요일별 기준 시수, 교사별 시수 배당 일치성 검사(`일치/부족/초과`), 동시수업·연속블록·교과교실(특별실) 중복 차단 기반 자동 편성
-- **엑셀(`.xlsx`) 일괄 입출력 (`xlsx_io.go`):**
-  - 교사 명렬표 및 컴시간 호환 교사별 시수표 엑셀 다운로드·일괄 업로드
-- **다주간(이번 주 · 다음 주 · 다다음 주) 시간표 & 주중 미출근 일괄 대책 (`multiweek.go`):**
-  - 정규 시간표를 보존한 채 특정 주차·일자에만 `CROSS_WEEK_SWAP`(주차 간 맞교환) 및 `DATE_ONLY` 일일 보강 오버레이 적용
-  - 주중 돌발 병가·출장·경조사 시 다주간 교환 후보 + 당일 공강 교사 대타 자동 추천 및 일괄 신청/확정
-- **다단계 연쇄교환 시각화 & `STAGING` → `COMMIT` 승인:**
-  - HTML5 Canvas 기반 드래그 이동, 🟢 즉시교환 · 🟡 삼각(3단계)/사각(4단계) 연쇄교환 1~4단계 과정 시각화 · 🔴 충돌사유 표시, PNG 클립보드 복사, 교과교실제 특별실별 시간표 열람
-  - 일반 교사 신청은 `STAGING` 대기열에 적재되고 시간표 담당자가 전/후 비교 승인 모달에서 최종 확정, 나이스(NEIS) 입력 순서 정렬 출력 지원
+### 1.3. 트랙 1(학교 초기 설정) · 시간표 편성 · 교과협의회 배포/수합 · 결보강
+- **학교 초기 설정 4단계 허브 & 사이드바 3그룹 (`SchoolSetupView.jsx`, `SidebarNav.jsx`, `DashboardView.jsx`):**
+  - `학교명·학교급·일과시간` → `학급수·요일시수·특별실` → `2022 개정 교육과정 편제표(중/고 표준 + 자유학기 4대 활동)` → `과목별 교사·순회·권한` → `5단계 전문가 모드 시수 배정`.
+- **실사용 피드백 6종(Phase 1) 해결 완료:**
+  - 초기설정 학급수(1학급 등) 및 7~8교시(`DailyPeriodLimits`·`BellScheduleEditor`) 기초시간표·Canvas 실시간 연동(`X (수업 없음)` 표시).
+  - 중학교 자유학기제 4대 활동(`주제선택·진로탐색·예술·체육·동아리`) 원클릭 추가.
+  - 전학년 동일 요일·교시 `자율/창체` 일괄 배정(`curriculum_creative.go`, `CreativeActivityBatchCard.jsx` — 담임/시수적은교사/직접지정 + `teaching_loads` 합산).
+  - 소규모학교 다교과 겸임·스포츠클럽 타교과 초빙 배정 및 동시수업 묶음(`ExpertTeacherInviteBar.jsx`).
+  - **Pointer Events 기반 60fps 무지연 드래그 Canvas (`TimetableCanvas.jsx`)** — 좌표 동기 갱신 + 교체 평가 비동기 캐시 분리.
+- **교과협의회 과목별 시수표 배포·인쇄·다중시트 수합 (`xlsx_dept_template.go`, `xlsx_dept_print.go`, `xlsx_io.go`, `DeptLoadExcelToolbar.jsx`):**
+  - 시수 미입력(백지) 상태에서도 등록 교사(`담당과목`+`겸임과목`)·학급수·편제 기준시수로 `00_작성안내` + 과목별 시트(`.xlsx`, `=SUM` 검증·기준시수·서명란) 및 A4 가로 서명 인쇄 HTML 생성.
+  - 다중 시트 일괄 업로드, `동일 과목 기존 배정 교체` 옵션, 일반 교사 로그인 업로드 시 `교과 시수표 제출(DeptLoadSubmission)` 자동 등록 및 일과계 원클릭 승인 병합.
+- **다주간 결보강 · 연쇄교환 · 제약 · 시나리오 · 원장 (`multiweek.go`, `solver_explore.go`, `constraints.go`, `scenarios.go`, `history.go`, `ledger.go`):**
+  - 일회성(`DATE_ONLY`) vs 정규 분리, 전수 탐색 모달(`SwapExplorerModal.jsx`), 1~4단계 연쇄교환, 주중 미출근 일괄 대책, FET 연쇄 복구, 공강·기피 제약 히트맵, A/B/C 시나리오, 20단계 Undo/Redo, 학기 필수 시수 원장, 나이스 도우미.
 
-### 1.4. 교내 시험감독 · 외부 시험감독 (`internal_exam/`, `external_exam/`)
-- **교내 지필고사 감독 배정 & 보안 봉인:**
-  - 과목별 상이한 시험시간(시/종 시각 및 분 단위) 설정, 담임 자기 반 배제, 담당 과목 교사 고사장 제외 및 복도감독 우선 배치(`CORRIDOR_FIRST` / 평가본부 대기 선택)
-  - 과목·교시별 1인 정감독 단독 및 정·부감독 동시 운영, 학부모 명예감독 On/Off, 고교선택과목·교과교실·선택적 별도고사실(독감·감염병) 편성
-  - 특수반 등 지정 제외 교사를 분리하고 전교원 연간 총 감독 횟수 및 정감독 횟수 편차 0~1회 이내 평탄화(`assigner.go`, `fairness.go`)
-  - 사전 봉인 중 패킷 레벨 고사장 마스킹(`🔒 당일 08:20 공개`), 지정 시각 스케줄러 및 수동 일괄 공개, 당일 결원 시 긴급 대타 추천
-- **외부 시험감독 지원 & 다단계 차출 조합기:**
-  - 계좌번호·수당 등 금융정보 완전 배제, 원클릭 자발적 지원/취소
-  - 학교 내규별 차출 기준 프리셋(`방식 A 혼합형`, `방식 B 순번/쿨타임형`, `방식 C 최근 전입자 우선형`, 커스텀 조합) 및 면제 대상 후순위/제외 처리
-  - 평일 파견 확정 시 시간표 담당자 결보강 대기열(`STAGING`) 자동 이관
-
-### 1.5. 학사일정 연동 · 문서 출력 · 데스크톱 UI/UX
-- **주중·월중 행사 취합 및 4종 연동 (`event_calendar`):** `[단순안내]`, `[학년/전교 수업블록]`, `[특정교사 출장/결보강]`, `[시종시간 변경]` 연동
-- **다중 문서 출력 (`server/internal/exporter/`):** 한글(`.hwpx`), 엑셀(`.xlsx`), 고대비 B4/A3 인쇄용 현황판 지원
-- **현장 밀착형 Wails v3 데스크톱 UX (`client/`):** 수업 중 방해 금지 알림 큐, `Ctrl+K` 통합 검색 커맨드 팔레트, 우측 260px 사이드 도킹 위젯, 시스템 트레이 상주
+### 1.4. 교내·외부 시험감독 · 주중/월중 행사 · 통합 정산 · 스마트 시각화
+- **교내 지필고사 (`internal_exam/`):** 담임 자기반·담당과목 고사장 배제(복도 우선/평가본부), 정·부감독/명예감독/특수학급고사실 전담/분리고사실 1~3실/자습실 감독, 다중일(3~5일) 통합 편성·연강 방지·차등 감면·동일 고사실 중복 방지, 사전 봉인(`08:20` 공개)·수동 맞교환·개인별 시간표.
+- **외부 시험감독 (`external_exam/`):** 금융정보 배제, 다단계 차출 조합기·가중치 점수제·별도 순번 트랙·전입 유예·제외 규칙·동점자 기준·학교 내규 프리셋·평일 파견 시 결보강 대기열 자동 이관.
+- **주중·월중 행사 (`event_calendar/`):** 월간 달력·주간업무표·취합 대기함 3종 뷰, 다일 연속 행사, 공휴일/휴업일 학기 시수 자동 차감, 단축수업 3종 시종 프리셋, 장소·교시 충돌 경고, 반복 일정.
+- **통합 정산 · 다중 출력 · Radix UI 시각화 (`stats/`, `exporter/`, `SmartVisualKit.jsx`):** 기간별 교원 실적 정산, `.hwpx`/`.xlsx`/고대비 인쇄 HTML, Radix UI 11종 통합 및 이모지 제거·SVG/상태 도트 통일.
 
 ---
 
-## 2. 🔄 진행 중 (`v0.1.x` 현장 검증 및 안정화)
+## 2. 🔄 구현 중 · 현장 테스트 진행 중 (`v0.2.1-rc.3`)
 
-- [ ] **macOS · Windows 교무실 실제 환경 교차 실사용 테스트 검증:**
-  - Windows 공용 서버(`꼬미시간서버.exe`) + 교사 PC(`꼬미시간.exe`) 다중 동시 접속, 방화벽/백신 환경에서의 포터블 MariaDB(`mysqld.exe`) 최초 초기화 및 장시간 구동 검증
-  - macOS Finder 실행 및 클라이언트의 서버 접속/권한 전환/데이터 영속성 실사용 검증
-- [ ] **학교 현장 실데이터 엑셀 양식 반입 예외 처리 보강:**
-  - 학교마다 다른 교사 명렬표·컴시간 시수표(`.xlsx`) 헤더 변형·병합 셀·공백 처리 케이스 추가 보완
-- [ ] **GitHub Releases 기반 자동 업데이트 실운영 검증:**
-  - Windows 클라이언트(`꼬미시간.exe`) 및 서버(`꼬미시간서버.exe`)가 `v0.2.0` 이후 차기 버전(`v0.2.1+`) 출시 시 무중단 교체·재기동되는 전체 흐름 실지 점검
+- [ ] **Windows 현장 실사용 검증 (`v0.2.1-rc.3` Gitea 프리뷰):**
+  - Windows 공용 서버(`꼬미시간서버.exe`) + 교사 PC(`꼬미시간.exe`) 다중 접속, 방화벽/백신 환경 포터블 MariaDB 초기화 및 장시간 구동 점검.
+  - 교과협의회 과목별 시수 배당 양식(`.xlsx`/인쇄) 배포 → 다중 시트 재업로드 → 자동 시간표 편성 → 60fps 드래그 교체 실지 검증.
+- [ ] **Gitea 기반 자동 감지 · 원클릭 업데이트 실지 검증:**
+  - Windows 테스트 PC에서 `[시스템 관리 > 업데이트·배포]`에 Gitea 읽기 토큰 1회 등록 후 차기 프리뷰(`v0.2.1-rc.4`) 출시 시 자동 감지 배너 → 원클릭 서버+클라이언트 무중단 교체 검증.
+- [ ] **학교 현장 실데이터 엑셀 양식 예외 보강:**
+  - 실제 학교별 교사 명렬표·컴시간 시수표(`.xlsx`) 변형 양식 반입 케이스 지속 보완.
 
 ---
 
-## 3. 📋 앞으로 구현해야 할 항목 (향후 개발 로드맵)
+## 3. 📋 구현 예정 (확정 백로그 — 우선순위별)
 
-### 3.1. 단기 목표 (`v0.2.x` — 시간표·시험감독 실무 편의성 심화)
-- [x] **시간표 편성 다중 시나리오(A/B/C안) 스냅샷 저장 · 비교 및 실행 취소(Undo/Redo):** *(3단계 구현 완료)*
-  - `scenarios.go` · `ScenarioComparePanel.jsx`: 현재 시간표 A/B/C/D안 스냅샷 저장, 충돌·금지위반·기피교시·3/4연강·전일공강·종합점수 비교 및 원클릭 채택
-  - `history.go` · `TimetableView.jsx`: 단일 InnoDB 트랜잭션 내 변경 전/후 스냅샷 기록(최대 20단계), 툴바 버튼 및 `Ctrl+Z` / `Ctrl+Y` 실행취소·다시실행
-- [x] **교사별 회피 교시 · 희망 공강 · 부장회의 고정 공강 제약 조건 설정기:** *(3단계 구현 완료)*
-  - `constraints.go` · `ConstraintManager.jsx`: `HARD_AVOID`(절대 금지)·`MEETING_FREE`(부장회의/교과협의회 일괄 공강)·`SOFT_AVOID`(기피 교시) 설정 및 기초/시수표 자동 편성·Canvas 신호등·미출근 대타 추천·엑셀 임포트 전반 반영
-- [x] **다중일 지필고사(3~5일 연속 시험기간) 통합 편성 및 연속 교시(연강) 감독 방지:** *(4단계 구현 완료)*
-  - `multiday.go` · `assigner.go` · `MultiDayExamEditor.jsx`: 3~5일 평일 시험기간 통합 편성, 일자별 부재 필터링, 동일 일자 연강 감독 방지(`AvoidConsecutive`), 1일 최대 감독 교시 제한, 일자별 부분 공개(`UnsealExamDate`) 구현
-- [x] **결보강 · 외부감독 · 행사 실적 월별/학기별 누적 통계 및 결재용 출력물 강화:** *(4단계 구현 완료)*
-  - `stats/service.go` · `settlement_exporter.go` · `ReportsSettlementView.jsx`: 월별/1·2학기/학년도/지정기간 교원별 실적 집계 및 4시트 정산표(`.xlsx`)·통합 정산 보고서(`.hwpx`)·결보강 확인서(`.hwpx`)·시험감독 배정표(`.hwpx`/`.xlsx`) 출력 구현
-- [x] **실학교 기준 초기 화면·관리 UI 정돈 및 Radix UI 전면 적용 · 디자인 마감:** *(5단계 구현 완료)*
-  - `EnsureCleanInit`(`reset.go`) · `--seed-demo`(`main.go`): 최초 실행 시 `admin` 계정·기본 일과·학교설정만 깨끗하게 초기화하며, 대시보드 초기 설정 가이드(`DashboardView.jsx`) 및 `LoginView.jsx`/`AdminRemoteView.jsx` 시연 문구·버튼 정리
-  - **Radix UI 7종 적용:** `@radix-ui/react-tabs`(로그인·시간표·교내시험), `@radix-ui/react-context-menu`(`BaseTimetableBuilder` 우클릭 잠금/고정공강/삭제), `@radix-ui/react-alert-dialog`(`ConfirmDialog`), `@radix-ui/react-tooltip`(`AppTooltip` + `TooltipProvider`), `@radix-ui/react-dropdown-menu`(`ActionMenu`) + `radix.css` 모션/접근성(`prefers-reduced-motion`) 마감
-- [x] **포터블 MariaDB `ibdata1` 0바이트 초기화 중단 자동 복구:** *(`mariadb_bootstrap.go` · `mariadb_portable.go`)*
-  - `InspectMariaDBDataDir`로 미완료 초기화(`kkomi_timetable/` 부재 + `ibdata1` 0바이트) 감지 시 자동 재초기화, 실운영 DB 존재 시 자동 삭제 차단 및 기동 타임아웃 45초 확대
+### 3.1. [최우선] 메뉴 분리 & 교사 동의·일과계 교체·3인 이상 연쇄교환 완결 *(2026-11-24 논의 확정)*
+- [ ] **`시간표 편성`(그룹 1) ↔ `결보강 · 시간표 운영`(그룹 2) 메뉴 분리:**
+  - 학기 초 집중 작업(`시수 배정·시수표`, `공강·기피 제약`, `전학년 창체·협업`, `기초 시간표 작성`, `A/B/C 시나리오`)은 **그룹 1 `시간표 편성`**으로 분리.
+  - 학기 중 매일 업무(`주간·다주간 시간표`, `주중 미출근 일괄 대책`, `결보강 신청·승인함`, `학기 시수 원장 · 나이스`)는 **그룹 2 `결보강 · 시간표 운영`**으로 슬림화.
+  - 일반 교사 권한별 메뉴 단순화(평소 결보강 운영 중심 노출, 편성 메뉴는 교과협의회 제출·피드백만 접근) 및 정규 시간표 확정 잠금 안전장치 적용.
+- [ ] **교사 동의 · 일과계 직접 교체 UI 완결:**
+  - 일반 교사의 수업교환 신청(Canvas 드래그 및 수동 신청 폼) 시 `partnerAgreed` 기본값을 **`false`(상대 동의 대기)**로 전환.
+  - 상대 교사 로그인 시 상단 알림 배너/대시보드에 **`[OOO 선생님의 수업교환 요청 · 동의 / 거절]`** 원클릭 버튼 상시 노출.
+  - 일과계(시간표 담당자) Canvas 상단에 **`[일과계 즉시 반영 모드]`** 스위치 추가(켜고 드래그 시 대기열 생략 즉시 반영).
+- [ ] **3인 이상(삼각·사각) 연쇄 교환 승인 모달 & 다자 동의 고도화:**
+  - `ApprovalModal.jsx`에서 `chainSteps`가 2단계 이상일 때 최초·최종 2칸 카드 대신 **1단계 → 2단계 → 3단계 → (4단계) 전체 연쇄 경로 카드·흐름표**(교사·학급·과목·교실·변경 전→후)를 메인으로 시각화.
+  - `TimetableChangeRequest`에 참여 교사 전원 개별 동의 맵(`partnerAgreements: map[teacherId]bool`)을 추가해 중간 경유 교사까지 전원 동의 여부를 추적하고 승인 모달에 교사별 동의 배지 표시.
 
-### 3.1-B. 차기 확정 마스터 플랜 (`v0.2.x ~ v0.3.x` 6단계 통합 고도화 계획 — 2026-11-22 논의 확정)
-> 새 대화창에서 이어서 구현할 **실무 정밀 보강 · 스마트 시각화 · 서버 GUI 전환** 우선순위 계획입니다.
+### 3.2. [Phase 2] 압핀·컴시간 장점 흡수 (고급 편성 편의성)
+- [ ] **전교사·전학급 다차원 한눈에 보기(장판지 그리드 뷰) 및 키보드 방향키 이동·교체.**
+- [ ] **고급 제약 조건 확장:** 콤보(묶음)·연강 상세 제약, 전일/반일/교시별 기피 가중치 고도화.
+- [ ] **5종 일괄 인쇄(전체·학급별·교사별·특별실별·일일변동) 및 나이스 일괄 내보내기 강화.**
 
-1. **[1단계] 핵심 버그 수정 & 기반 정비:** *(구현 완료)*
-   - [x] `admin` 시스템 계정 프론트엔드 6곳 완전 격리 (`CurriculumLoadManager.jsx`, `TimetableView.jsx`, `MultiWeekAbsenceView.jsx`, `CalendarView.jsx`, `CommandPalette.jsx`, `TeacherManagerCard.jsx` + `AdminRemoteView.jsx` 시스템 전용 영역 분리)
-   - [x] 비교과 교사(특수·보건·전문상담·사서·영양·기타) 유형 분리 및 수업 유무 / 결보강 대타 제외 속성 추가 (`pkg/protocol/models.go`, `auth/service.go`, `absence.go`, `base_builder.go`, `xlsx_teachers.go`)
-   - [x] 특수교사 `특수학급고사실` 전담 배정 로직 구현 (`internal_exam/special_class.go`, `assigner.go`, `availability.go` — 특수학급고사실 개설 시 특수교사 최우선 배정, 부재 시 일반교사 폴백 및 대타 추천 1순위)
-2. **[2단계] 시간표 엔진 & 실무 프로세스 고도화:** *(구현 완료)*
-   - [x] **일회성(주차 한정) vs 정규 시간표 변경** 기본 분리 (`multiweek.go`, `TimetableView.jsx`, `TimetableRequestAndNEISPanel.jsx`, `ApprovalModal.jsx`)
-   - [x] **수업 교체 모든 경우의 수 전수 탐색 + 품질 정렬 모달** (`solver_explore.go`, `SwapExplorerModal.jsx`: `MOVE` · `SWAP` · `TRIANGLE` · `QUAD` · `CROSS_WEEK` +1~4주 · `BLOCK_MOVE` 전수 탐색 및 기피교시/복잡도 품질 점수 정렬)
-   - [x] FET 방식 재귀적 교환(Ejection Chain) + 불가능 시수 역추적 진단기 보강 (`curriculum_fet.go`, `curriculum.go`, `CurriculumDiagnosticsBox.jsx`)
-   - [x] 창체(자율·진로·봉사·동아리) 동시/고정 편성, 교과부장 시수 제출/취합 및 가편성 피드백 → 최종 확정(Lock) 워크플로우 (`curriculum_workflow.go`, `TimetableWorkflowPanel.jsx`)
-   - [x] 교과교실제 On/Off 및 특별실별 동시 수용 학급수(`MaxConcurrent`, 예: 체육관 2학급), 고교학점제 선택블록 통째 이동 · 2연강 보호 · 3인+ 코티칭 (`solver_block.go`, `models_stage2.go`, `BaseCellEditorCard.jsx`, `CurriculumLoadManager.jsx`)
-   - [x] **학기당 과목별 필수 시수 확보 원장 & 미보충 수업 부채 추적**, 교사 간 사전합의/동의 보고(`AgreeRequest`) + 일과계 즉시 교체(`AutoApprove`) 옵션 (`ledger.go`, `SemesterLedgerPanel.jsx`, `service.go`, `handlers.go`, `handlers_stage2.go`)
-3. **[3단계] 교내 · 외부 시험감독 고도화:** *(구현 완료)*
-   - [x] **교내:** 동일 고사실 중복 배정 금지(`PreventSameRoomRepeat`), 사회적 약자(임산부·원로교사 등)·보직 차등 감면(`ExamMaxCount`·`ExamReductionWeight`·`ExamNoConsecutive`), 해당 학년/출제 교사만 배제 옵션(`SubjectExcludeMode`: `ALL_SUBJECT`/`GRADE_ONLY`/`AUTHORS_ONLY`), 감염병 분리고사실 1·2·3실 복수 개설(`room_catalog.go`), 고교학점제 다과목 동시 이동시험(`effectiveRoomSubjects`) 및 공강 학생 자습실 감독(`STUDY_HALL`), 자동 배정 후 수동 맞교환(`SwapSlots`·`InternalExamSwapAndPersonalPanel.jsx`), 개인별 감독 시간표(`PersonalSchedule`)
-   - [x] **외부:** 기본 3종(`검정고시`·`수능감독`·`임용고사`) + 담당자 자유 추가, 종목별 가중치 점수제(`WEIGHTED_SCORE`) 및 별도 순번 트랙(`SEPARATE_TRACK`), 전입순 양방향(`LATE_TRANSFER`/`EARLY_TRANSFER`) + 전입 1년차 유예(`TransferGraceYear`), 시험 종류별 제외 규칙(`GRADE3_HOMEROOM`·`EXAM_CHILD`·`PREGNANT`·`SENIOR`·`CONTRACT_TEACHER`·`DEPT_HEAD`), 동점자 공정 처리(`NAME_ASC`·`AGE_YOUNG`·`AGE_OLD`·`SALARY_LOW`·`SALARY_HIGH`·`LOTTERY`), 지원자 초과 시 선발 기준(`VolunteerOverflowMode`), 학교 기본 내규 프리셋 저장(`ExternalExamSchoolConfig`·`ExternalExamConfigModal.jsx`), 공고 수정/삭제 UI(`ExternalExamView.jsx`·`ExternalExamRulePanel.jsx`)
-4. **[4단계] 주중 · 월중 행사 고도화 (`event_calendar`, `CalendarView.jsx`):** *(구현 완료)*
-   - [x] `월간 달력` · `주간업무표(월~금 교무회의/공문용)` · `취합 대기함` 3종 뷰 전환 (`CalendarView.jsx` · `CalendarViewsGrid.jsx` · `calendarUtils.js`)
-   - [x] 다일 연속 행사(`EndDate` · `event_helpers.go`) 및 공휴일·재량휴업일·개교기념일(`EventLinkHoliday`) 지원(학기 필수 시수 원장 `ledger.go` 자동 차감 및 교사 결강 부채 미생성 · `multiweek.go`/`solver.go` 휴업일 블록 연동)
-   - [x] 단축수업(`40분`/`45분`/오전행사) 시종시간 변경(`BellOverride` · `DefaultBellPresets`) 원클릭 프리셋 UI 연결 (`CalendarEventForm.jsx` · `/api/calendar/bell-presets`)
-   - [x] 전교/복수 학년/특정 반 및 복수 인솔교사 선택, 행사 장소(강당·시청각실 등)·동일 학년 교시 충돌 경고(`DetectConflicts` · `/api/calendar/conflicts`), 행사 수정(`UpdateEvent`)·삭제·부서별 필터·매주/매월 반복 일정(`expandRecurrencePairs`)
-5. **[5단계] 전 페이지 UI/UX 스마트 시각화 (`방식 ①: Radix UI 확장 + 데이터 시각화`):** *(구현 완료)*
-   - [x] `@radix-ui/react-switch`, `collapsible`, `popover`, `progress` 추가 적용 및 공용 스마트 시각화 키트 구축(`SmartVisualKit.jsx`: `StatusDot`·`HelpTip`·`FoldCard`·`SwitchToggle`·`ProgressBar`·`AlertBox`, `radix.css`) · 전 화면 이모지 → Lucide SVG/상태 도트 통일(`TopBar.jsx`·`ToastHub.jsx`·`SideDockWidget.jsx`·`LoginView.jsx`·`App.jsx`)
-   - [x] 긴 설명문/상시 노출 폼 다이어트(`FoldCard` 접이식 폼), `ResizeObserver` 기반 반응형 `TimetableCanvas`, 대시보드 현재 교시 타임라인 바(`DashboardView.jsx`)
-   - [x] 클릭형 5×7 공강 히트맵(`ConstraintHeatmap.jsx`·`ConstraintManager.jsx`), 학급 시수 게이지(`CurriculumLoadManager.jsx`), 정/부/복도 스택드 막대 차트(`ExamFairnessPanel.jsx`), D-Day 모집 카드(`ExternalExamView.jsx`), 월별 SVG 막대 차트·인라인 데이터 바(`ReportsCharts.jsx`·`ReportsSettlementView.jsx`), 시스템 관리 4탭·권한 체크 매트릭스(`RoleMatrixPanel.jsx`·`AdminRemoteView.jsx`)
-6. **[6단계] `꼬미시간서버` Wails v3 GUI 컨트롤 센터 & 트레이 전환 (`방식 A`):** *(구현 완료 — 1~6단계 차기 마스터 플랜 전원 완료)*
-   - [x] CMD 콘솔 창 대신 Wails v3 전용 미니 상태 대시보드(520×640px) + 닫기(`X`) 클릭 시 시스템 트레이 최소화(실수 종료 차단 · `gui_app.go` · `gui_assets/`)
-   - [x] 최초 포터블 MariaDB 초기화 진행률/경과 시간 화면, 원클릭 LAN 접속 주소 복사, 실시간 접속 교사 수, 즉시 암호화 백업/폴더 열기/접이식 실시간 로그 뷰어 제공(`runtime.go`, `--headless`, `--seed-demo`, `--init-template` CLI 플래그 호환 유지 · `main.go`)
+### 3.3. [트랙 2] 교내 시험감독 전면 개편 *(2026-11-23 기획)*
+- [ ] **중학교 자유학기제·무시험 학년 자습감독 처리:** 시험 미응시 학년은 정규 수업 유지 또는 자습감독으로 자동 전환.
+- [ ] **학년·과목별 상이한 시험과목 수 및 시험시간(30/45/50분) 시각 겹침 정밀 판정:** 교시 번호가 달라도 시·분 구간이 겹치는 감독 배정 원천 차단.
+- [ ] **시간표 담임·교과 담당 자동 연동 배제 & 특수 고사실 규칙:** 정감독·부감독·복도감독·분리고사실·특수학급 전용 배정 규칙 정교화.
+- [ ] **시험감독 피로도 지수 균등화:** 시험시간(분)·역할(정/부/복도/자습)·연속 감독 피로도를 가중치로 환산해 전교원 형평성 극대화.
 
-### 3.2. 중기 목표 (`v0.3.x` — 고교학점제 · 나이스 연계 · 교무실 환경 확장)
-- [ ] **고교학점제 학생 개인별 · 이동수업 반별 안내 시간표 생성 및 배포:**
-  - 선택과목(A/B/C 블록) 이동 교실 및 반별 분반 안내표 출력 기능
-- [ ] **나이스(NEIS) 학사일정 · 기초시간표 CSV/XLSX 양방향 호환 및 검증기 확대:**
-  - 나이스 업로드용 양식 정합성(시수 합계, 과목코드, 교사 중복) 자동 점검 강화
-- [ ] **교무실 대형 모니터/TV 전광판(키오스크) 전용 읽기 전용 대시보드 모드:**
-  - 오늘의 시종시간, 일일 보강/수업 변경 내역, 당일 행사·시험 안내를 교무실 TV 화면에 크게 실시간 띄우는 전용 뷰
+### 3.4. [트랙 3] 엑셀·한글(`.hwpx`)·PDF 통합 문서 입출력 확장
+- [ ] 전 업무 모듈(초기설정·시간표·시험감독·행사·정산)의 문서 업로드 및 `.xlsx` / `.hwpx` / `.pdf` 내려받기·인쇄 통합 일관화.
 
-### 3.3. 장기 목표 (`v1.0` — 멀티 OS 배포 자동화 · 학년도 전환 완성)
-- [ ] **GitHub Releases macOS 전용 에셋(`.app.zip`/`.dmg`) 동시 배포 및 macOS 자동 업데이트 지원:**
-  - 현재 Windows 바이너리 중심의 GitHub 릴리즈 에셋에 macOS용 압축 번들을 함께 배포하고 `ApplyClientSelfUpdate`가 macOS에서도 자동 패치 가능하도록 확장
-- [ ] **Windows 공용 서버 부팅 시 자동 실행(작업 스케줄러/시작프로그램) 원클릭 등록 도우미:**
-  - 교무실 공용 PC 재부팅 후에도 담당자가 따로 켜지 않아도 `꼬미시간서버.exe`가 자동 기동되도록 지원
-- [ ] **학년도 마감 아카이브 및 신학년도 이관 마법사:**
-  - 전년도 데이터는 읽기 전용 암호화 보관함으로 분리하고, 교원 인사이동(전출·전입·신규) 명렬표를 반영해 새 학년도를 5분 만에 세팅하는 단계별 마법사
+### 3.5. 중·장기 목표 (`v0.3.x ~ v1.0`)
+- [ ] **고교학점제 학생 개인별 · 이동수업 반별 안내 시간표 생성 및 배포.**
+- [ ] **교무실 대형 모니터/TV 전광판(키오스크) 전용 읽기 전용 대시보드 모드.**
+- [ ] **안정화 후 GitHub Releases 정식 채널 전환 및 macOS(`.app.zip`/`.dmg`) 자동 업데이트 확장.**
+- [ ] **Windows 공용 서버 부팅 시 자동 실행(작업 스케줄러/시작프로그램) 원클릭 등록 도우미.**
+- [ ] **학년도 마감 아카이브 및 신학년도 이관 마법사.**

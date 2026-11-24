@@ -14,14 +14,14 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.0_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.0.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.1-rc.3_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.1-rc.3.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
 
 > **운영 원칙 (선 테스트 후 빌드 · Gitea 프리뷰 우선 → 안정화 후 GitHub 정식 릴리즈):**
 > 1. **추측 구현 금지 ([AGENTS.md](AGENTS.md)):** 모든 변경은 로컬에서 `go vet ./...`, `go test -v ./...`(단위 + API/WebSocket E2E) 및 프론트엔드 빌드로 실제 검증을 통과한 뒤에만 `bin/` 및 릴리즈 빌드를 실행합니다.
-> 2. **이원화 릴리즈 운영 (`Gitea 프리뷰` → `GitHub 정식`):** 수정·검증 배포본은 **Gitea(`purnpadosori/kkomi_timetable`)** 프리뷰(`prerelease`, `scripts/release_gitea_preview.sh`)로 우선 배포하여 점검하고, 안정화 확인 후 **GitHub Releases(`purnpado/kkomi_timetable`)** 정식 버전을 갱신합니다(`v0.2.0` 기준 자동 업데이트 지원).
+> 2. **이원화 릴리즈 · 전환형 자동 업데이트 (`Gitea 프리뷰 기본` ↔ `GitHub 정식`):** 수정·검증 배포본은 **Gitea(`purnpadosori/kkomi_timetable`)** 프리뷰(`prerelease`, `scripts/release_gitea_preview.sh`)로 우선 배포하며, 프로그램 내 자동 업데이트도 Gitea 프리뷰를 기본 감지(`SHA256SUMS.txt` 검증 포함)합니다. 충분히 안정화되면 관리자 화면에서 클릭 한 번으로 **GitHub Releases(`purnpado/kkomi_timetable`)** 정식 채널로 전환할 수 있습니다.
 
 ---
 
@@ -49,7 +49,7 @@
    * 서버 최초 기동·초기화용 기본 `admin`(`최고관리자`) 계정은 수업 및 내·외부 시험감독 자동 배정에서 제외되며 삭제·권한해제로부터 보호됩니다. 실제 담당교사에게도 `최고관리자` 권한을 부여·겸임·인계할 수 있습니다.
 2. **시수표·교과교실제 기반 정규·일일 시간표 & 대기열(STAGING) → 최종 선택(Commit) (`timetable`):**
    * **학교 기본사항·요일별 기준시수·교사별 시수표 매트릭스(`curriculum.go`):** 1~3학년 학급수(가상반 포함), 요일별 기준 시수, 교사별·학급별 주당 배당 시수 일치성 검사(`일치/부족/초과`), 동시수업·연속수업·교과교실(특별실) 동시간대 중복 차단 기반 자동 시간표 편성.
-   * **엑셀(`.xlsx`) 일괄 입출력(`xlsx_io.go`):** 교사 명렬표 및 컴시간 표준 형식 교사별 시수표 엑셀 다운로드·일괄 업로드 지원.
+   * **엑셀(`.xlsx`) · 인쇄 일괄 입출력(`xlsx_io.go`, `xlsx_dept_template.go`, `xlsx_dept_print.go`):** 교사 명렬표(`겸임과목` 포함) 및 컴시간 표준 형식 교사별 시수표 입출력, 학기 초 백지 상태에서도 과목별 시트(`00_작성안내`, `국어과`, `수학과`...) + 검증 수식(`=SUM`) + 기준시수 + 서명란이 채워진 교과협의회 배포용 엑셀·A4 가로 인쇄양식 출력, 다중 시트 업로드, `동일 과목 기존 배정 교체` 및 일반 교사 엑셀 제출 연동 지원.
    * **다주간(이번 주 · 다음 주 · 다다음 주) 시간표 & 주중 미출근 일괄 대책 (`multiweek.go`):** 정규 기본 시간표를 건드리지 않고 특정 일자/주차에만 적용되는 `CROSS_WEEK_SWAP`(주차 간 맞교환) 및 `DATE_ONLY` 일일 보강 오버레이를 지원하며, 주중 갑작스러운 병가·경조사·출장 시 다음주·다다음주 교환 후보와 당일 공강 교사 대타(동일교과·담임·누적횟수 순)를 자동 추천해 일괄 신청/확정할 수 있습니다.
    * **다단계 연쇄 교환 · 공강/기피 제약 · A/B/C 시나리오 & 20단계 Undo/Redo:** 60fps HTML5 Canvas(HiDPI, 주차별 날짜 헤더, 변동 배지, 드래그 고스트, 🟢 이동/맞교환 · 🟡 삼각(3단계)/사각(4단계) 순환 연쇄교환 1~4단계 상세 과정 시각화 · 🔴 충돌사유 신호등, PNG 클립보드 복사)와 교사별 고정 공강/기피 교시 제약(`constraints.go` · 부장회의·교과협의회 일괄 등록 포함), A/B/C안 품질 비교·채택(`scenarios.go`), 20단계 실행취소·다시실행(`history.go` · `Ctrl+Z`/`Ctrl+Y`) 및 교과교실/특별실별 주간 시간표 조회를 지원합니다.
    * 일반 교사 신청은 `STAGING`에 머물고, 시간표 담당교사가 Radix Dialog 전/후 비교 모달에서 **`[최종 선택(서버 반영)]`**을 눌러야만 마스터 DB에 반영됩니다. 나이스(NEIS) 입력 순서 정렬 및 과목코드 원클릭 복사 지원.
@@ -124,9 +124,9 @@ go test -v ./...
   * Windows: `bin/windows/꼬미시간서버.exe`, `bin/windows/꼬미시간.exe`
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
-* **Windows 정식 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.0_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.0.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.0` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
+* **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.1-rc.3_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.1-rc.3.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.1-rc.3` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -159,7 +159,11 @@ go test -v ./...
   * [x] **차기 6단계 통합 고도화 5단계 완료:** Radix UI 4종(`Switch`, `Collapsible`, `Popover`, `Progress`) 확장 기반 `SmartVisualKit.jsx` 공용 시각화 키트 구축 및 전 화면 이모지 제거·상태 도트/Lucide SVG 통일, `ResizeObserver` 기반 반응형 `TimetableCanvas`, 대시보드 현재 교시 타임라인 바(`DashboardView.jsx`), 클릭형 5×7 공강 히트맵(`ConstraintHeatmap.jsx`), 학급 시수 게이지(`CurriculumLoadManager.jsx`), 정/부/복도 스택드 막대 차트(`ExamFairnessPanel.jsx`), D-Day 모집 카드(`ExternalExamView.jsx`), 월별 SVG 막대 차트·인라인 바(`ReportsCharts.jsx` · `ReportsSettlementView.jsx`), 시스템 관리 4탭·RBAC 권한 체크 매트릭스(`RoleMatrixPanel.jsx` · `AdminRemoteView.jsx`) 완료
   * [x] **차기 6단계 통합 고도화 6단계 완료:** `꼬미시간서버` Wails v3 GUI 컨트롤 센터(520×640px) 및 시스템 트레이 전환(`gui_app.go` · `runtime.go` · `gui_assets/`), MariaDB 초기화 진행률/경과 시간 표시, LAN 주소 원클릭 복사, 실시간 접속 교사 수, 즉시 암호화 백업·서버 폴더 열기·접이식 로그 뷰어, 창 닫기 시 트레이 최소화 및 `--headless`/`--seed-demo`/`--init-template`/`--port` CLI 호환(`main.go` · `build_all.sh`) 완료
   * [x] **트랙 1 + 실사용 피드백 6종(Phase 1) + 교과협의회 배포·Gitea/GitHub 자동 업데이트 완료:** 학교 초기 설정 4단계 허브, **60fps Pointer Events 무지연 드래그 Canvas(`TimetableCanvas.jsx`)**, 초기설정 학급수(1학급 등)·7~8교시(`DailyPeriodLimits`·`BellScheduleEditor`) 100% 실시간 연동, 자유학기제 4대 활동 편제 추가, 전학년 자율·창체 3종 배정모드(`curriculum_creative.go`), 소규모학교 다교과 겸임(`SubSubjects`)·스포츠클럽 타교과 초빙 배정, **과목별 시트 배포용 엑셀·서명 포함 인쇄양식(`xlsx_dept_template.go`)·다중시트 수합/교과별 교체 업로드(`xlsx_io.go`)·일반교사 엑셀 제출 연동**, **Gitea(프리뷰 기본) ↔ GitHub(정식 전환) 자동 업데이트 감지·SHA-256 검증·컨트롤 센터·상단 알림 배너(`release_channel.go`, `UpdateChannelPanel.jsx`, `UpdateNotificationBanner.jsx`)** 완료
-* **📋 앞으로 구현해야 할 항목 (상세 로드맵: [ROADMAP.md](ROADMAP.md)):**
-  * [ ] 트랙 2 (교내 시험감독 전면 개편: 자유학기제·무시험·시각 겹침·피로도) 및 트랙 3 (엑셀·한글 `.hwpx`·PDF 통합 입출력)
-  * [ ] Windows/macOS 실제 교무실 네트워크 현장 교차 구동 및 정식 릴리즈 배포 준비
-  * [ ] `v0.3.x` ~ `v1.0` 중·장기: 고교학점제 학생 이동수업 시간표, 나이스 양방향 검증 확대, 교무실 TV 전광판 모드, macOS GitHub 릴리즈 자동 업데이트 및 신학년도 이관 마법사
+* **🔄 구현 중 · 현장 테스트 진행 중 (`v0.2.1-rc.3`):**
+  * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) `v0.2.1-rc.3` 프리뷰 실사용 검증 및 Gitea 읽기 토큰 등록 후 차기 프리뷰(`v0.2.1-rc.4+`) 원클릭 자동 업데이트 실지 검증
+* **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
+  * [ ] **[최우선] 메뉴 분리 & 수업교환·다자 동의 완결:** `시간표 편성`(그룹 1) ↔ `결보강 · 시간표 운영`(그룹 2) 분리, 교사 교체 신청 기본값 `상대 동의 대기` 및 상단 원클릭 `[동의/거절]` 배너, 일과계 Canvas `[즉시 반영 모드]` 스위치, **3인 이상(삼각·사각) 연쇄 교환 승인 모달 전체 경로(1~4단계) 메인 시각화 및 참여 교사 전원 개별 동의(`partnerAgreements`)**
+  * [ ] **[Phase 2] 압핀·컴시간 장점 흡수:** 전교사·전학급 장판지 그리드 뷰, 키보드 이동, 고급 제약(콤보·연강·전일/반일 기피), 5종 일괄 인쇄·나이스 일괄 내보내기
+  * [ ] **[트랙 2] 교내 시험감독 전면 개편:** 자유학기제 미응시 학년 자습감독, 학년·과목별 상이한 시험과목 수·시험시간(30/45/50분) 시각 겹침 판정, 시간표 담임·교과 자동 배제, 정·부·복도·분리고사실·특수학급 규칙, 피로도 균등화
+  * [ ] **[트랙 3] 통합 문서 입출력 확장:** 전 모듈 엑셀(`.xlsx`)·한글(`.hwpx`)·PDF 업로드 및 일괄 출력 강화
+  * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 이동수업 시간표, 교무실 TV 전광판 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 신학년도 이관 마법사

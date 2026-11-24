@@ -5,11 +5,11 @@
 ## 1. 핵심 개발 원칙 (추측 구현 절대 금지)
 * **선(先) 로컬 테스트 후(後) 빌드:** 기능을 추측으로 작성하고 끝내지 않습니다. 코드 변경 후에는 반드시 로컬에서 `go vet ./...`, `go test -v ./...`(실제 포터블 MariaDB 기반 단위 + API/WebSocket E2E 테스트), 프론트엔드 `npm run build`를 실제로 실행해 통과한 뒤에만 `./scripts/build_all.sh`로 `bin/` 빌드를 생성합니다.
 * **단일 DB 엔진(포터블 MariaDB):** SQLite 폴백을 사용하지 않으며, macOS(`bin/darwin/runtime/mariadb`)와 Windows(`bin/windows/runtime/mariadb`) 모두 무설치 포터블 MariaDB(`127.0.0.1:13306`, AES-256 암호화)로만 구동합니다.
-* **릴리즈 이원화 원칙 (Gitea 프리뷰 우선 → GitHub 안정판):** 현재 기준 버전은 **`v0.2.0`**입니다. 평소 개발·검증·현장 수정본은 **Gitea(`origin`) 프리뷰(`prerelease`, 예: `v0.2.x-rc.N`)로 먼저 배포**해 테스트하고, **GitHub(`github`) 정식 릴리즈 및 태그 푸시는 충분히 안정화된 뒤 사용자가 명시적으로 지시했을 때만 수행**합니다. (클라이언트 자동 업데이트 기본 대상이 GitHub Releases이므로 현장 오작동 방지)
+* **릴리즈 이원화 원칙 (Gitea 프리뷰 우선 → GitHub 안정판):** 현재 최신 프리뷰 버전은 **`v0.2.1-rc.3`**입니다. 평소 개발·검증·현장 수정본은 **Gitea(`origin`) 프리뷰(`prerelease`, 예: `v0.2.1-rc.N`)로 먼저 배포**해 테스트하고, **GitHub(`github`) 정식 릴리즈 및 태그 푸시는 충분히 안정화된 뒤 사용자가 명시적으로 지시했을 때만 수행**합니다. (자동 업데이트 채널은 현재 **Gitea 프리뷰 기본**이며, 관리자 화면에서 언제든 **GitHub 정식 채널**로 원클릭 전환 가능)
 
 ## 2. 5대 절대 개발 수칙
 1. **100% 한국어 소통 및 기록:** 대화, 코드 주석, 문서, Git 커밋 메시지는 반드시 한국어로 작성합니다.
 2. **경로 독립성 (`os.Executable()`):** `cwd`에 의존하지 않고 [paths.go](pkg/pathutil/paths.go)의 `os.Executable()` 기반 절대 경로와 UTF-8 NFC 결합을 사용해 한글 폴더명·공백 경로·바로가기 실행 시에도 안전하게 작동합니다.
 3. **크로스 컴파일 (macOS 개발 · Windows 릴리즈):** 로컬 검증 후 `bin/darwin/`(macOS `.app`)과 `bin/windows/`(Windows `꼬미시간서버.exe`, `꼬미시간.exe`)를 함께 빌드하며, 릴리즈는 Windows 타겟만 배포합니다.
-4. **Git 및 보안 최우선:** `.env`, `*.db`, `*.sqlite`, `*.key`, `data/`, `backups/`, `runtime/mariadb/data/` 등 민감 파일은 `.gitignore`로 원천 차단합니다.
+4. **Git 및 보안 최우선:** `.env`, `gitea_token.txt`, `update_config.json`, `*.db`, `*.sqlite`, `*.key`, `data/`, `backups/`, `runtime/mariadb/data/` 등 민감 파일은 `.gitignore`로 원천 차단합니다.
 5. **파일당 500줄 이하 & 문서 최신화:** 모든 소스 파일(`.go`, `.jsx`, `.js`, `.css`)은 500줄 이하를 유지하며(`TestSourceFileLineLimit500` 자동 검증), 작업마다 `README.md`와 이 문서를 최신 상태로 유지합니다.
