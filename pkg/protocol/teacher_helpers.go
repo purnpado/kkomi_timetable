@@ -36,6 +36,29 @@ func NormalizeItinerantType(raw string) string {
 	}
 }
 
+func normalizeSubSubjects(subs []string, mainSubject string) []string {
+	if len(subs) == 0 {
+		return nil
+	}
+	main := strings.TrimSpace(mainSubject)
+	seen := make(map[string]bool, len(subs))
+	out := make([]string, 0, len(subs))
+	for _, raw := range subs {
+		for _, part := range strings.Split(raw, ",") {
+			s := strings.TrimSpace(part)
+			if s == "" || s == main || seen[s] {
+				continue
+			}
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func normalizeWeekdays(days []int) []int {
 	if len(days) == 0 {
 		return nil
@@ -189,6 +212,7 @@ func PopulateTeacherDefaults(t *Teacher) {
 	t.ItinerantDays = normalizeWeekdays(t.ItinerantDays)
 	t.ItinerantOutDays = normalizeWeekdays(t.ItinerantOutDays)
 	t.ItinerantSchool = strings.TrimSpace(t.ItinerantSchool)
+	t.SubSubjects = normalizeSubSubjects(t.SubSubjects, t.Subject)
 	if t.ItinerantExternalHours < 0 {
 		t.ItinerantExternalHours = 0
 	}

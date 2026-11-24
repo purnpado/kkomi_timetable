@@ -62,7 +62,22 @@ export const DAILY_LIMIT_PRESETS = {
       3: { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6 },
     },
   },
+  UNIFORM_7: {
+    label: "전학년 7교시 (35시간)",
+    limits: {
+      1: { 1: 7, 2: 7, 3: 7, 4: 7, 5: 7 },
+      2: { 1: 7, 2: 7, 3: 7, 4: 7, 5: 7 },
+      3: { 1: 7, 2: 7, 3: 7, 4: 7, 5: 7 },
+    },
+  },
 };
+
+export const FREE_SEMESTER_ACTIVITIES_PRESET = [
+  { id: "free-topic", group: "자유학기", subject: "자유학기(주제선택)", shortSubject: "주제", blockHours: 2, defaultHours: 2 },
+  { id: "free-career", group: "자유학기", subject: "자유학기(진로탐색)", shortSubject: "진탐", blockHours: 1, defaultHours: 1 },
+  { id: "free-artpe", group: "자유학기", subject: "자유학기(예술·체육)", shortSubject: "예체", blockHours: 2, defaultHours: 2 },
+  { id: "free-club", group: "자유학기", subject: "자유학기(동아리)", shortSubject: "동아", blockHours: 2, defaultHours: 2 },
+];
 
 export function cloneCurriculumPreset(level = "HIGH") {
   const src = level === "MIDDLE" ? MIDDLE_CURRICULUM_PRESET : HIGH_CURRICULUM_PRESET;
@@ -119,7 +134,14 @@ export function computeSetupProgress({
   const activeSubjects = subjects.filter((s) => !isCreativeSubject(s) && [1, 2, 3].some((g) => Number(s.gradeHours?.[g] || 0) > 0));
 
   const missingTeacherSubjects = activeSubjects
-    .filter((s) => !faculty.some((t) => String(t.subject || "").includes(s.subject) || s.subject.includes(String(t.subject || ""))))
+    .filter(
+      (s) =>
+        !faculty.some((t) =>
+          [t.subject, ...(t.subSubjects || [])].some(
+            (nm) => nm && (String(nm).includes(s.subject) || s.subject.includes(String(nm)))
+          )
+        )
+    )
     .map((s) => s.subject);
 
   const mismatchedGrades = subjects.length > 0

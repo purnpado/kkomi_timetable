@@ -21,8 +21,10 @@ export default function Step4TeachersRolesPanel({ serverUrl, user, config, teach
         (acc, g) => acc + Number(s.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
         0
       );
-      const matched = facultyTeachers.filter(
-        (t) => String(t.subject || "").includes(s.subject) || s.subject.includes(String(t.subject || ""))
+      const matched = facultyTeachers.filter((t) =>
+        [t.subject, ...(t.subSubjects || [])].some(
+          (subjName) => subjName && (String(subjName).includes(s.subject) || s.subject.includes(String(subjName)))
+        )
       );
       const avgHours = matched.length > 0 ? (totalHours / matched.length).toFixed(1) : "-";
       return { subject: s.subject, totalHours, teacherCount: matched.length, avgHours, names: matched.map((t) => t.name) };

@@ -1,6 +1,6 @@
 import React from "react";
 import { Building2, CheckCircle2, Clock, Sparkles } from "lucide-react";
-import { cloneCurriculumPreset } from "../../constants/curriculumPresets2022";
+import { cloneCurriculumPreset, DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { apiFetch } from "../../events/eventStore";
 import BellScheduleEditor from "../timetable/BellScheduleEditor";
 
@@ -37,7 +37,18 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
         method: "POST",
         body: JSON.stringify(preset),
       });
-      onNotify("일과시간 프리셋 적용", `${targetLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과시간이 서버에 저장되었습니다.`);
+      // 요일별 기준 시수가 모두 기본 30시간(6교시) 상태이면 선택한 학교급 표준 시수(7교시 포함)로 자동 맞춤
+      const totals = getDailyLimitTotals(config?.dailyPeriodLimits || {});
+      const isDefault30 = [1, 2, 3].every((g) => totals[g] === 30 || totals[g] === 0);
+      if (isDefault30) {
+        const std = targetLevel === "MIDDLE" ? DAILY_LIMIT_PRESETS.MIDDLE_STANDARD.limits : DAILY_LIMIT_PRESETS.HIGH_STANDARD.limits;
+        onChangeConfig((prev) => ({
+          ...prev,
+          schoolLevel: targetLevel,
+          dailyPeriodLimits: { 1: { ...std[1] }, 2: { ...std[2] }, 3: { ...std[3] } },
+        }));
+      }
+      onNotify("일과시간 프리셋 적용", `${targetLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과시간이 저장되었습니다.`);
       onRefresh();
     } catch (err) {
       onNotify("일과시간 적용 실패", err.message, true);

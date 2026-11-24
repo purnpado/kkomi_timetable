@@ -49,8 +49,9 @@ type Teacher struct {
 	Name                     string      `json:"name"`
 	Position                 string      `json:"position"`                           // 직위 (예: 교무부장, 연구부장, 평교사)
 	IsDepartmentHead         bool        `json:"isDepartmentHead"`                   // 부장교사 여부
-	Subject                  string      `json:"subject"`                            // 주 담당 과목 (예: 수학, 영어, 국어)
-	ShortSubject             string      `json:"shortSubject,omitempty"`             // 2자 단축 과목명 (컴시간 호환, 예: 국어, 생국)
+	Subject                  string   `json:"subject"`                            // 주 담당 과목 (예: 수학, 영어, 국어)
+	SubSubjects              []string `json:"subSubjects,omitempty"`              // 소규모학교 다교과 겸임·스포츠클럽·자유학기 담당 가능 과목 목록
+	ShortSubject             string   `json:"shortSubject,omitempty"`             // 2자 단축 과목명 (컴시간 호환, 예: 국어, 생국)
 	TeacherType              TeacherType `json:"teacherType,omitempty"`              // 교원 유형 (SUBJECT, SPECIAL, HEALTH, COUNSELOR, LIBRARIAN, NUTRITION, OTHER)
 	HasClasses               *bool       `json:"hasClasses,omitempty"`               // 정규 수업 담당 여부 (미지정 시 교과교사만 true)
 	SubstituteExempt         *bool       `json:"substituteExempt,omitempty"`         // 결보강 대타 배정 제외 여부 (미지정 시 비교과 교사 true)

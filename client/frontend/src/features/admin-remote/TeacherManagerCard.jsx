@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, KeyRound, Pencil, Search, ShieldAlert, Sparkles, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { Download, Sparkles, Upload, UserPlus, X } from "lucide-react";
 import {
   apiFetch,
   effectiveTeacherType,
   getTeacherTypeMeta,
   hasRegularClasses,
-  hasRole,
   isFacultyTeacher,
   isSubstituteExcluded,
   isSystemAdminAccount,
@@ -19,10 +18,9 @@ import {
   getCurriculumGroups,
 } from "../../constants/curriculum2022";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
-import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import AppTooltip from "../../components/ui/AppTooltip";
 import TeacherQuickBatchPanel from "./TeacherQuickBatchPanel";
-import { effectiveItinerantType, renderItinerantBadge, TeacherItinerantSelector } from "./TeacherItinerantField";
+import TeacherDirectoryTable from "./TeacherDirectoryTable";
+import { effectiveItinerantType, TeacherItinerantSelector } from "./TeacherItinerantField";
 
 const DEFAULT_POSITIONS = new Set(TEACHER_TYPES.map((m) => m.defaultPosition));
 const DEFAULT_SUBJECTS = new Set(TEACHER_TYPES.map((m) => m.defaultSubject));
@@ -46,6 +44,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
   const [hasClasses, setHasClasses] = useState(true);
   const [substituteExempt, setSubstituteExempt] = useState(false);
   const [subject, setSubject] = useState("국어");
+  const [subSubjectsText, setSubSubjectsText] = useState("");
   const [shortSubject, setShortSubject] = useState("국어");
   const [position, setPosition] = useState("평교사");
   const [homeroomClass, setHomeroomClass] = useState("");
@@ -73,7 +72,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
       if (typeFilter === "SUBJECT" && effType !== "SUBJECT") return false;
       if (typeFilter === "NON_SUBJECT" && effType === "SUBJECT") return false;
       if (!q) return true;
-      return [t.name, t.username, t.subject, t.homeroomClass, t.defaultRoom, t.position]
+      return [t.name, t.username, t.subject, ...(t.subSubjects || []), t.homeroomClass, t.defaultRoom, t.position]
         .some((v) => String(v || "").toLowerCase().includes(q));
     });
   }, [facultyTeachers, searchQuery, typeFilter]);
@@ -87,6 +86,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     setHasClasses(true);
     setSubstituteExempt(false);
     setSubject("국어");
+    setSubSubjectsText("");
     setShortSubject("국어");
     setPosition("평교사");
     setHomeroomClass("");
@@ -153,6 +153,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     setHasClasses(hasRegularClasses(t));
     setSubstituteExempt(isSubstituteExcluded(t));
     setSubject(t.subject || "");
+    setSubSubjectsText(Array.isArray(t.subSubjects) ? t.subSubjects.join(", ") : "");
     setShortSubject(t.shortSubject || deriveShortSubject(t.subject || ""));
     setPosition(t.position || "평교사");
     setHomeroomClass(t.homeroomClass || "");
@@ -185,6 +186,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             substituteExempt,
             position: position.trim() || getTeacherTypeMeta(teacherType).defaultPosition,
             subject: subject.trim() || getTeacherTypeMeta(teacherType).defaultSubject,
+            subSubjects: subSubjectsText.split(",").map((s) => s.trim()).filter(Boolean),
             shortSubject: shortSubject.trim() || deriveShortSubject(subject),
             defaultRoom: defaultRoom.trim(),
             homeroomClass: homeroomClass.trim(),
@@ -327,6 +329,13 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             <input className="input" placeholder="담임학급 (예: 1-3)" value={homeroomClass} onChange={(e) => setHomeroomClass(e.target.value)} />
             <input className="input" placeholder="전용교과교실" value={defaultRoom} onChange={(e) => setDefaultRoom(e.target.value)} />
             <input className="input" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} title="현임교 전입일" />
+            <input
+              className="input"
+              style={{ gridColumn: "span 2" }}
+              placeholder="겸임·부전공·스포츠·자유학기 과목 (쉼표 구분, 예: 스포츠클럽, 정보)"
+              value={subSubjectsText}
+              onChange={(e) => setSubSubjectsText(e.target.value)}
+            />
           </div>
           <TeacherItinerantSelector
             compact
@@ -377,107 +386,20 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
         </form>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-        <div style={{ position: "relative", flex: "1 1 220px", maxWidth: 320 }}>
-          <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "#64748b" }} />
-          <input className="input" style={{ paddingLeft: 28, paddingTop: 5, paddingBottom: 5, fontSize: 12.5 }} placeholder="성명·과목·담임·전용실 검색" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-        </div>
-        <div style={{ display: "flex", gap: 5 }}>
-          {[["ALL", "전체"], ["SUBJECT", "교과"], ["NON_SUBJECT", "비교과·특수"]].map(([val, lbl]) => (
-            <button key={val} type="button" className={`btn btn-sm ${typeFilter === val ? "btn-primary" : ""}`} onClick={() => setTypeFilter(val)}>
-              {lbl}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ maxHeight: 260, overflowY: "auto" }}>
-        <table className="table">
-          <thead>
-            <tr><th>성명 (아이디)</th><th>구분 · 과목</th><th>담임 / 전용실</th><th>수업 · 대타</th><th>전입일 · 순회</th><th>관리</th></tr>
-          </thead>
-          <tbody>
-            {filteredTeachers.map((t) => {
-              const effType = effectiveTeacherType(t);
-              const meta = getTeacherTypeMeta(effType);
-              const clsOn = hasRegularClasses(t);
-              const subEx = isSubstituteExcluded(t);
-              return (
-                <tr key={t.id}>
-                  <td><b>{t.name}</b> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span></td>
-                  <td>
-                    <span className={`badge ${effType === "SUBJECT" ? "badge-blue" : effType === "SPECIAL" ? "badge-amber" : "badge-gray"}`} style={{ marginRight: 5 }}>
-                      {meta.shortLabel}
-                    </span>
-                    {t.subject}
-                  </td>
-                  <td>{t.homeroomClass || "-"} / {t.defaultRoom || "학급교실"}</td>
-                  <td>
-                    <span className={`badge ${clsOn ? "badge-green" : "badge-gray"}`} style={{ marginRight: 4 }}>
-                      {clsOn ? "수업있음" : "수업없음"}
-                    </span>
-                    {subEx && <span className="badge badge-red">대타제외</span>}
-                  </td>
-                  <td>{t.transferDate || "-"} · {renderItinerantBadge(t)}</td>
-                  <td style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                    <button type="button" className="btn btn-sm" onClick={() => handleStartEdit(t)}>
-                      <Pencil size={12} /> 수정
-                    </button>
-                    {hasRole(user, "MASTER") && (
-                      <AppTooltip content="비밀번호를 초기값(1234)으로 재설정합니다">
-                        <button type="button" className="btn btn-sm" onClick={() => setConfirmTarget({ type: "reset-pw", id: t.id, name: t.name })}>
-                          <KeyRound size={12} /> 비번초기화
-                        </button>
-                      </AppTooltip>
-                    )}
-                    {t.id !== user.id && hasRole(user, "MASTER") && (
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmTarget({ type: "delete", id: t.id, name: t.name })}>
-                        <Trash2 size={12} /> 삭제
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {showSystemAdminSection && systemAdmin && hasRole(user, "MASTER") && (
-        <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: 10, background: "#f8fafc", border: "1px dashed #cbd5e1", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <div style={{ fontSize: 12.5, color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
-            <ShieldAlert size={15} color="#3b5bdb" />
-            <span>
-              <b>시스템 전용 계정:</b> 최고관리자 (<code>{systemAdmin.username}</code>) — 교원 명렬표·시간표·결보강·시험감독 자동 배정에서 완전 분리됩니다.
-            </span>
-          </div>
-          <button type="button" className="btn btn-sm" onClick={() => setConfirmTarget({ type: "reset-pw", id: systemAdmin.id, name: "최고관리자" })}>
-            <KeyRound size={12} /> 시스템 계정 비번 초기화
-          </button>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(confirmTarget)}
-        onOpenChange={(open) => !open && setConfirmTarget(null)}
-        danger={confirmTarget?.type === "delete"}
-        title={confirmTarget?.type === "delete" ? "교사 계정 삭제 확인" : "비밀번호 초기화 확인"}
-        description={
-          confirmTarget?.type === "delete"
-            ? `${confirmTarget?.name} 선생님을 교사 명렬표에서 삭제하시겠습니까?\n기존 시간표/시험감독 배정에 영향이 있을 수 있습니다.`
-            : `${confirmTarget?.name} 계정의 비밀번호를 초기값(1234)으로 재설정하시겠습니까?\n기존 로그인 세션이 만료되며 다음 로그인 시 변경 안내가 표시됩니다.`
-        }
-        confirmLabel={confirmTarget?.type === "delete" ? "삭제 실행" : "비밀번호 초기화"}
-        onConfirm={async () => {
-          const target = confirmTarget;
-          setConfirmTarget(null);
-          if (!target) return;
-          if (target.type === "delete") {
-            await handleDeleteTeacher(target.id, target.name);
-          } else {
-            await handleResetPassword(target.id, target.name);
-          }
-        }}
+      <TeacherDirectoryTable
+        user={user}
+        filteredTeachers={filteredTeachers}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        typeFilter={typeFilter}
+        setTypeFilter={setTypeFilter}
+        systemAdmin={systemAdmin}
+        showSystemAdminSection={showSystemAdminSection}
+        confirmTarget={confirmTarget}
+        setConfirmTarget={setConfirmTarget}
+        onStartEdit={handleStartEdit}
+        onDeleteTeacher={handleDeleteTeacher}
+        onResetPassword={handleResetPassword}
       />
     </div>
   );

@@ -74,13 +74,16 @@ func RoomMaxConcurrent(cfg SchoolConfig, roomName string) int {
 
 // CreativeActivitySlot은 동시 또는 학년·전교 단위로 고정 편성하는 창의적 체험활동 슬롯입니다.
 type CreativeActivitySlot struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`      // 예: "창체(자치·적응)", "창체(동아리)"
-	DayOfWeek  int    `json:"dayOfWeek"`  // 1(월)~5(금)
-	Period     int    `json:"period"`     // 1~7교시
-	Grade      int    `json:"grade"`      // 0이면 전학년, 1~3이면 해당 학년
-	Locked     bool   `json:"locked"`     // 이동 금지 고정 여부
-	Simultaneous bool `json:"simultaneous"` // 학년 전체 동시 편성 여부
+	ID            string            `json:"id"`
+	Title         string            `json:"title"`                   // 예: "창체(자치·적응)", "창체(동아리)"
+	DayOfWeek     int               `json:"dayOfWeek"`               // 1(월)~5(금)
+	Period        int               `json:"period"`                  // 1~8교시
+	Grade         int               `json:"grade"`                   // 0이면 전학년, 1~3이면 해당 학년
+	Locked        bool              `json:"locked"`                  // 이동 금지 고정 여부
+	Simultaneous  bool              `json:"simultaneous"`            // 학년 전체 동시 편성 여부
+	AssignMode    string            `json:"assignMode,omitempty"`    // "HOMEROOM"(담임) | "LOW_LOAD"(시수 적은 교사) | "CUSTOM"(학급별 직접 지정)
+	ClassTeachers map[string]string `json:"classTeachers,omitempty"` // 학급명("1-1") -> 교사 ID (CUSTOM 모드)
+	SyncToLoads   *bool             `json:"syncToLoads,omitempty"`   // nil 또는 true면 teaching_loads 시수표에 자동 합산
 }
 
 // SwapOption은 수업 교체 전수 탐색 결과의 단일 후보 경로를 나타냅니다.

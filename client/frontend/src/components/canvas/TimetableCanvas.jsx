@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download } from "lucide-react";
 import { StatusDot } from "../ui/SmartVisualKit";
 
 const DAYS = ["월", "화", "수", "목", "금"];
-const PERIODS = [1, 2, 3, 4, 5, 6, 7];
 
 function subjectColor(subject = "") {
   if (subject.includes("국어")) return { bg: "#fff5f5", bar: "#fa5252" };
@@ -12,6 +11,7 @@ function subjectColor(subject = "") {
   if (subject.includes("과학")) return { bg: "#f3f0ff", bar: "#7950f2" };
   if (subject.includes("사회") || subject.includes("역사")) return { bg: "#fff9db", bar: "#fab005" };
   if (subject.includes("정보")) return { bg: "#e3fafc", bar: "#15aabf" };
+  if (subject.includes("창체") || subject.includes("자율") || subject.includes("자유학기")) return { bg: "#e6fcf5", bar: "#0ca678" };
   return { bg: "#f1f3f5", bar: "#868e96" };
 }
 
@@ -23,14 +23,26 @@ function formatHeaderMD(weekStart, dayIdx) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-// TimetableCanvas는 HTML5 Canvas 60fps 기반 HiDPI 시간표 그리드입니다.
-// 과목별 컬러 코딩, 교시별 일과시간·주차별 날짜 표시, 드래그 고스트 및 신호등 가이드를 제공합니다.
-export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [], filterClass, weekStart = "", onSelectCell, onEvaluateDrop, onRequestCommit }) {
+// TimetableCanvas는 HTML5 Canvas 60fps Pointer Events 기반 HiDPI 시간표 그리드입니다.
+// 비동기 신호등 판정 중에도 블록이 마우스를 지연 없이 즉시 추적하며, 7~8교시 및 비수업(X) 교시를 반영합니다.
+export default function TimetableCanvas({
+  cells,
+  teachersMap,
+  bellSchedule = [],
+  schoolConfig = null,
+  filterClass,
+  weekStart = "",
+  onSelectCell,
+  onEvaluateDrop,
+  onRequestCommit,
+}) {
   const wrapperRef = useRef(null);
   const canvasRef = useRef(null);
+  const evalCacheRef = useRef({});
+  const evalSeqRef = useRef(0);
   const [canvasWidth, setCanvasWidth] = useState(860);
   const [hoverInfo, setHoverInfo] = useState(null);
-  const [dragState, setDragState] = useState(null); // { sourceCell, x, y, targetDay, targetPeriod, evalResult }
+  const [dragState, setDragState] = useState(null);
   const [copyMsg, setCopyMsg] = useState("");
 
   useEffect(() => {
@@ -46,16 +58,43 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
     return () => ro.disconnect();
   }, []);
 
-  const visibleCells = (cells || []).filter((c) => !filterClass || filterClass === "ALL" || c.className === filterClass);
+  const visibleCells = useMemo(
+    () => (cells || []).filter((c) => !filterClass || filterClass === "ALL" || c.className === filterClass),
+    [cells, filterClass]
+  );
+
+  const periods = useMemo(() => {
+    let maxP = 7;
+    (bellSchedule || []).forEach((b) => {
+      if (!b.isBreak && b.period > maxP && b.period <= 8) maxP = b.period;
+    });
+    const limits = schoolConfig?.dailyPeriodLimits || {};
+    Object.values(limits).forEach((dayMap) => {
+      Object.values(dayMap || {}).forEach((p) => {
+        if (Number(p) > maxP && Number(p) <= 8) maxP = Number(p);
+      });
+    });
+    visibleCells.forEach((c) => {
+      if (c.period > maxP && c.period <= 8) maxP = c.period;
+    });
+    return Array.from({ length: maxP }, (_, i) => i + 1);
+  }, [bellSchedule, schoolConfig, visibleCells]);
+
+  const activeGrade = useMemo(() => {
+    if (!filterClass || filterClass === "ALL") return 0;
+    const g = Number(String(filterClass).split("-")[0]);
+    return Number.isFinite(g) && g > 0 ? g : 0;
+  }, [filterClass]);
 
   const cellAt = (day, period) => visibleCells.find((c) => c.dayOfWeek === day && c.period === period);
+  const canvasHeight = 38 + periods.length * 62;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
     const width = canvasWidth;
-    const height = 470;
+    const height = canvasHeight;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     canvas.style.width = `${width}px`;
@@ -67,12 +106,11 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
     const headerW = 96;
     const headerH = 38;
     const colW = (width - headerW) / 5;
-    const rowH = (height - headerH) / 7;
+    const rowH = (height - headerH) / periods.length;
 
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
 
-    // 요일 헤더
     DAYS.forEach((d, idx) => {
       const x = headerW + idx * colW;
       ctx.fillStyle = "#e8edff";
@@ -86,10 +124,9 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
       ctx.fillText(`${d}요일${md}`, x + colW / 2, 24);
     });
 
-    // 교시 헤더 (일과시간 함께 표시) 및 격자 셀
-    PERIODS.forEach((p, rIdx) => {
+    periods.forEach((p, rIdx) => {
       const y = headerH + rIdx * rowH;
-      const bell = (bellSchedule || []).find((b) => b.period === p);
+      const bell = (bellSchedule || []).find((b) => b.period === p && !b.isBreak);
       ctx.fillStyle = "#f1f5f9";
       ctx.fillRect(0, y, headerW, rowH);
       ctx.strokeStyle = "#cbd5e1";
@@ -108,11 +145,14 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
         const day = dIdx + 1;
         const x = headerW + dIdx * colW;
         const cell = cellAt(day, p);
+        const dayLimit = activeGrade ? Number(schoolConfig?.dailyPeriodLimits?.[activeGrade]?.[day] || 0) : 0;
+        const isOffPeriod = Boolean(dayLimit > 0 && p > dayLimit && !cell);
+        const isDraggingSrc = Boolean(dragState?.sourceCell?.id && cell?.id === dragState.sourceCell.id);
         const isHovered = hoverInfo && hoverInfo.day === day && hoverInfo.period === p;
         const sameTeacherHover = hoverInfo?.cell && cell && cell.teacherId === hoverInfo.cell.teacherId;
         const sc = cell ? subjectColor(cell.subject) : null;
 
-        let bg = "#ffffff";
+        let bg = isOffPeriod ? "#f8fafc" : "#ffffff";
         if (cell?.blockedBy) bg = "#fff1f2";
         else if (cell?.changeNote) bg = "#fff9db";
         else if (cell?.electiveGroup) bg = "#f3f0ff";
@@ -136,7 +176,14 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
         ctx.strokeRect(x, y, colW, rowH);
         ctx.lineWidth = 1;
 
-        if (cell) {
+        if (isOffPeriod) {
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "11px Pretendard, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("X (수업 없음)", x + colW / 2, y + rowH / 2 + 4);
+        } else if (cell) {
+          ctx.save();
+          if (isDraggingSrc) ctx.globalAlpha = 0.35;
           const tName = teachersMap[cell.teacherId]?.name || cell.teacherId;
           ctx.textAlign = "left";
           ctx.fillStyle = cell.blockedBy ? "#c92a2a" : "#0f172a";
@@ -148,40 +195,44 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
           const subLine = cell.blockedBy
             ? `행사블록: ${cell.blockedBy}`
             : `${cell.className} · ${tName}${isSpecialRoom ? ` (${cell.room})` : ""}`;
-    const subMaxChars = Math.max(16, Math.floor((colW - 18) / 7.5));
-          ctx.fillText(subLine.slice(0, subMaxChars), x + 10, y + 37);
+          const subMaxChars = Math.max(16, Math.floor((colW - 18) / 7.5));
+          ctx.fillText(subLine.slice(0, subMaxChars), x + 10, y + 36);
           if (cell.changeNote) {
             ctx.fillStyle = "#b86e00";
             ctx.font = "bold 10px Pretendard, sans-serif";
-            ctx.fillText(cell.changeNote.slice(0, subMaxChars + 3), x + 10, y + 52);
+            ctx.fillText(cell.changeNote.slice(0, subMaxChars + 3), x + 10, y + 50);
           } else if (cell.coTeacherId || (cell.coTeacherIds && cell.coTeacherIds.length > 0) || cell.electiveGroup || cell.blockGroupID) {
             ctx.fillStyle = "#5f3dc4";
             ctx.font = "10.5px Pretendard, sans-serif";
             const coCount = new Set([cell.coTeacherId, ...(cell.coTeacherIds || [])].filter(Boolean)).size;
             const tag = cell.electiveGroup
-              ? `선택블록: ${cell.electiveGroup}`
+              ? `선택·동시: ${cell.electiveGroup}`
               : cell.blockGroupID
                 ? `연강블록${coCount > 0 ? ` · 코티칭${coCount + 1}인` : ""}`
                 : `코티칭 ${coCount + 1}인 수업`;
-            ctx.fillText(tag.slice(0, subMaxChars + 3), x + 10, y + 52);
+            ctx.fillText(tag.slice(0, subMaxChars + 3), x + 10, y + 50);
           }
+          ctx.restore();
         }
       });
     });
 
-    // 드래그 반투명 고스트 미리보기
     if (dragState?.sourceCell) {
       ctx.save();
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.92;
       ctx.fillStyle = "#3b5bdb";
-      ctx.fillRect(dragState.x - 62, dragState.y - 24, 124, 48);
+      const boxW = Math.min(150, Math.max(118, colW - 8));
+      ctx.fillRect(dragState.x - boxW / 2, dragState.y - 24, boxW, 48);
+      ctx.strokeStyle = "#1e3a8a";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(dragState.x - boxW / 2, dragState.y - 24, boxW, 48);
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 12px Pretendard, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`${dragState.sourceCell.subject} (${dragState.sourceCell.className})`, dragState.x, dragState.y + 4);
       ctx.restore();
     }
-  }, [visibleCells, hoverInfo, dragState, teachersMap, bellSchedule, weekStart, canvasWidth]);
+  }, [visibleCells, periods, activeGrade, schoolConfig, hoverInfo, dragState, teachersMap, bellSchedule, weekStart, canvasWidth, canvasHeight]);
 
   const coordToSlot = (clientX, clientY) => {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -190,45 +241,79 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
     const headerW = 96;
     const headerH = 38;
     const colW = (canvasWidth - headerW) / 5;
-    const rowH = (470 - headerH) / 7;
+    const rowH = (canvasHeight - headerH) / periods.length;
     if (x < headerW || y < headerH) return { x, y, day: 0, period: 0 };
     const day = Math.min(5, Math.max(1, Math.floor((x - headerW) / colW) + 1));
-    const period = Math.min(7, Math.max(1, Math.floor((y - headerH) / rowH) + 1));
+    const period = Math.min(periods.length, Math.max(1, Math.floor((y - headerH) / rowH) + 1));
     return { x, y, day, period };
   };
 
-  const handleMouseDown = (e) => {
+  const handlePointerDown = (e) => {
+    if (e.button !== 0) return;
     const { x, y, day, period } = coordToSlot(e.clientX, e.clientY);
     const src = cellAt(day, period);
     if (!src) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    evalCacheRef.current = {};
+    evalSeqRef.current += 1;
     setDragState({ sourceCell: src, x, y, targetDay: day, targetPeriod: period, evalResult: null });
   };
 
-  const handleMouseMove = async (e) => {
+  const handlePointerMove = (e) => {
     const { x, y, day, period } = coordToSlot(e.clientX, e.clientY);
     if (!dragState) {
       setHoverInfo({ day, period, cell: cellAt(day, period) || null });
       return;
     }
+    const slotKey = `${day}-${period}`;
+    const isSameOrigin = dragState.sourceCell.dayOfWeek === day && dragState.sourceCell.period === period;
+    const cached = isSameOrigin ? null : evalCacheRef.current[slotKey] || null;
     const changedSlot = day !== dragState.targetDay || period !== dragState.targetPeriod;
-    let nextEval = dragState.evalResult;
-    if (changedSlot && day > 0 && period > 0 && onEvaluateDrop) {
-      nextEval = await onEvaluateDrop(dragState.sourceCell, day, period);
+
+    // 마우스 좌표·고스트 미리보기는 서버 응답을 기다리지 않고 즉시 동기 업데이트
+    setDragState((prev) =>
+      prev
+        ? {
+            ...prev,
+            x,
+            y,
+            targetDay: day,
+            targetPeriod: period,
+            evalResult: isSameOrigin ? null : changedSlot ? cached : prev.evalResult,
+          }
+        : null
+    );
+
+    if (changedSlot && !isSameOrigin && !cached && day > 0 && period > 0 && onEvaluateDrop) {
+      const seq = ++evalSeqRef.current;
+      onEvaluateDrop(dragState.sourceCell, day, period).then((res) => {
+        if (!res) return;
+        evalCacheRef.current[slotKey] = res;
+        if (evalSeqRef.current === seq) {
+          setDragState((prev) => (prev ? { ...prev, evalResult: res } : null));
+        }
+      });
     }
-    setDragState((prev) => (prev ? { ...prev, x, y, targetDay: day, targetPeriod: period, evalResult: nextEval } : null));
   };
 
-  const handleMouseUp = async () => {
-    if (dragState?.sourceCell && dragState.targetDay > 0 && dragState.targetPeriod > 0) {
-      const samePos = dragState.sourceCell.dayOfWeek === dragState.targetDay && dragState.sourceCell.period === dragState.targetPeriod;
-      if (samePos) {
-        onSelectCell?.(dragState.sourceCell);
-      } else if (dragState.evalResult && dragState.evalResult.signal !== "RED") {
-        const target = cellAt(dragState.targetDay, dragState.targetPeriod);
-        await onRequestCommit(dragState.sourceCell, target, dragState.targetDay, dragState.targetPeriod, dragState.evalResult);
-      }
-    }
+  const handlePointerUp = async (e) => {
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    const cur = dragState;
     setDragState(null);
+    if (!cur?.sourceCell || cur.targetDay <= 0 || cur.targetPeriod <= 0) return;
+    const samePos = cur.sourceCell.dayOfWeek === cur.targetDay && cur.sourceCell.period === cur.targetPeriod;
+    if (samePos) {
+      onSelectCell?.(cur.sourceCell);
+      return;
+    }
+    let evalRes = cur.evalResult || evalCacheRef.current[`${cur.targetDay}-${cur.targetPeriod}`] || null;
+    if (!evalRes && onEvaluateDrop) {
+      evalRes = await onEvaluateDrop(cur.sourceCell, cur.targetDay, cur.targetPeriod);
+    }
+    if (evalRes && evalRes.signal !== "RED") {
+      const target = cellAt(cur.targetDay, cur.targetPeriod);
+      await onRequestCommit(cur.sourceCell, target, cur.targetDay, cur.targetPeriod, evalRes);
+    }
   };
 
   const copyCanvasPNG = () => {
@@ -274,14 +359,14 @@ export default function TimetableCanvas({ cells, teachersMap, bellSchedule = [],
       <div ref={wrapperRef} style={{ position: "relative", overflowX: "auto", border: "1px solid #cbd5e1", borderRadius: 10, background: "#fff" }}>
         <canvas
           ref={canvasRef}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => setDragState(null)}
           onMouseLeave={() => {
-            setHoverInfo(null);
-            setDragState(null);
+            if (!dragState) setHoverInfo(null);
           }}
-          style={{ display: "block", cursor: dragState ? "grabbing" : "grab" }}
+          style={{ display: "block", touchAction: "none", userSelect: "none", cursor: dragState ? "grabbing" : "grab" }}
         />
         {dragState?.evalResult && (
           <div

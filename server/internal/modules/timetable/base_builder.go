@@ -20,8 +20,8 @@ func (s *Service) SaveCell(cell protocol.TimetableCell) (protocol.TimetableCell,
 	if locked, wf := s.isWorkflowLocked(); locked {
 		return cell, fmt.Errorf("정규 시간표가 '%s'에 의해 최종 확정(잠금)되어 수정할 수 없습니다", wf.LockedBy)
 	}
-	if cell.DayOfWeek < 1 || cell.DayOfWeek > 5 || cell.Period < 1 || cell.Period > 7 {
-		return cell, errors.New("요일(1~5)과 교시(1~7)를 올바르게 지정해 주세요")
+	if cell.DayOfWeek < 1 || cell.DayOfWeek > 5 || cell.Period < 1 || cell.Period > 8 {
+		return cell, errors.New("요일(1~5)과 교시(1~8)를 올바르게 지정해 주세요")
 	}
 	cell.ClassName = strings.TrimSpace(cell.ClassName)
 	cell.Subject = strings.TrimSpace(cell.Subject)
@@ -192,17 +192,22 @@ func (s *Service) DeleteCell(cellID string) error {
 	return nil
 }
 
-// AutoGenerateBaseTimetable은 학년별 학급 수에 맞춰 교사 중복, 순회교사 출강일,
-// 3연강 제한을 준수하는 학년·학급별 기초 정규 시간표를 자동 생성합니다.
+// AutoGenerateBaseTimetable은 학교 설정의 학년별 학급 수 및 요일별 기준 교시(최대 8교시)에 맞춰
+// 교사 중복, 순회교사 출강일, 3연강 제한을 준수하는 학년·학급별 기초 정규 시간표를 자동 생성합니다.
 func (s *Service) AutoGenerateBaseTimetable(grades []int, classesPerGrade int, clearExisting bool) ([]protocol.TimetableCell, error) {
 	if len(grades) == 0 {
 		grades = []int{1, 2, 3}
 	}
-	if classesPerGrade <= 0 {
-		classesPerGrade = 2
-	}
 	if classesPerGrade > 15 {
 		classesPerGrade = 15
+	}
+	cfg, _ := s.GetSchoolConfig()
+	bells, _ := database.LoadCollection[protocol.BellPeriod](s.store, "bell_schedule")
+	bellMaxPeriod := 6
+	for _, b := range bells {
+		if !b.IsBreak && b.Period > bellMaxPeriod && b.Period <= 8 {
+			bellMaxPeriod = b.Period
+		}
 	}
 
 	teachersList, err := database.LoadCollection[protocol.Teacher](s.store, "teachers")
@@ -249,10 +254,28 @@ func (s *Service) AutoGenerateBaseTimetable(grades []int, classesPerGrade int, c
 
 	var created []protocol.TimetableCell
 	for _, g := range grades {
-		for clsIdx := 1; clsIdx <= classesPerGrade; clsIdx++ {
+		gradeClsCount := classesPerGrade
+		if gradeClsCount <= 0 {
+			if len(cfg.GradeClassCounts) > 0 {
+				gradeClsCount = cfg.GradeClassCounts[g]
+			} else {
+				gradeClsCount = 2
+			}
+		}
+		if gradeClsCount > 15 {
+			gradeClsCount = 15
+		}
+		for clsIdx := 1; clsIdx <= gradeClsCount; clsIdx++ {
 			className := fmt.Sprintf("%d-%d", g, clsIdx)
 			for day := 1; day <= 5; day++ {
-				for period := 1; period <= 6; period++ {
+				dayMaxP := bellMaxPeriod
+				if cfg.DailyPeriodLimits != nil && cfg.DailyPeriodLimits[g] != nil && cfg.DailyPeriodLimits[g][day] > 0 {
+					dayMaxP = cfg.DailyPeriodLimits[g][day]
+				}
+				if dayMaxP > 8 {
+					dayMaxP = 8
+				}
+				for period := 1; period <= dayMaxP; period++ {
 					slotKey := fmt.Sprintf("%s-%d-%d", className, day, period)
 					if occupiedSlot[slotKey] {
 						continue
@@ -401,7 +424,7 @@ func wouldExceedThree(slots map[int]bool, day, period int) bool {
 
 func wouldBlockExceedThree(slots map[int]bool, day, startP, hours int) bool {
 	streak := 0
-	for p := 1; p <= 7; p++ {
+	for p := 1; p <= 8; p++ {
 		inNew := p >= startP && p < startP+hours
 		if inNew || (slots != nil && slots[day*10+p]) {
 			streak++

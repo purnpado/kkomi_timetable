@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Lock, MessageSquarePlus, Plus, Send, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Lock, MessageSquarePlus, Send, ShieldCheck } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
+import CreativeActivityBatchCard from "./CreativeActivityBatchCard";
 
 const PHASES = [
   { key: "COLLECTING", label: "1단계 · 교과별 시수 취합", desc: "교과부장 시수표 입력·제출" },
   { key: "DRAFT_REVIEW", label: "2단계 · 가편성 검토", desc: "교사 피드백 수집·조정" },
   { key: "LOCKED", label: "3단계 · 최종 확정 잠금", desc: "정규 수정 잠금 · 일회성만 허용" },
 ];
-const DAYS = ["", "월", "화", "수", "목", "금"];
 
 // TimetableWorkflowPanel은 창체 동시/고정 편성, 교과별 시수 취합, 가편성 검토 피드백, 최종 확정 잠금을 관리합니다.
-export default function TimetableWorkflowPanel({ serverUrl, user, onRefresh, onNotify }) {
+export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig = null, teachers = [], onRefresh, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [workflow, setWorkflow] = useState({ phase: "COLLECTING", note: "" });
   const [submissions, setSubmissions] = useState([]);
@@ -23,10 +23,6 @@ export default function TimetableWorkflowPanel({ serverUrl, user, onRefresh, onN
   const [fbTarget, setFbTarget] = useState("");
   const [fbCat, setFbCat] = useState("기피교시");
   const [fbMsg, setFbMsg] = useState("");
-  const [caTitle, setCaTitle] = useState("창체(자치·적응)");
-  const [caGrade, setCaGrade] = useState(0);
-  const [caDay, setCaDay] = useState(5);
-  const [caPeriod, setCaPeriod] = useState(6);
 
   const loadAll = async () => {
     try {
@@ -168,51 +164,16 @@ export default function TimetableWorkflowPanel({ serverUrl, user, onRefresh, onN
       </div>
 
       {isAdmin && (
-        <div className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-            <h3 style={{ margin: 0, fontSize: 15 }}>
-              <Sparkles size={15} style={{ verticalAlign: "middle" }} /> 창체(자치·동아리 등) 동시/고정 교시 편성
-            </h3>
-            <button type="button" className="btn btn-sm btn-green" onClick={() => handleApplyCA(caSlots)}>
-              <CheckCircle2 size={13} /> 정규 시간표에 창체 고정 반영
-            </button>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-            <input className="input" style={{ width: 170 }} value={caTitle} onChange={(e) => setCaTitle(e.target.value)} placeholder="활동명 (예: 창체(동아리))" />
-            <select className="select" style={{ width: 110 }} value={caGrade} onChange={(e) => setCaGrade(Number(e.target.value))}>
-              <option value={0}>전학년 동시</option>
-              <option value={1}>1학년</option>
-              <option value={2}>2학년</option>
-              <option value={3}>3학년</option>
-            </select>
-            <select className="select" style={{ width: 95 }} value={caDay} onChange={(e) => setCaDay(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{DAYS[d]}요일</option>)}
-            </select>
-            <select className="select" style={{ width: 90 }} value={caPeriod} onChange={(e) => setCaPeriod(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 7].map((p) => <option key={p} value={p}>{p}교시</option>)}
-            </select>
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => {
-                const slot = { id: `ca-${Date.now()}`, title: caTitle.trim() || "창체", grade: caGrade, dayOfWeek: caDay, period: caPeriod, locked: true, simultaneous: true };
-                setCaSlots([...caSlots, slot]);
-              }}
-            >
-              <Plus size={13} /> 슬롯 추가
-            </button>
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {caSlots.map((sl) => (
-              <span key={sl.id} className="badge badge-blue" style={{ padding: "5px 10px", gap: 6 }}>
-                <b>{sl.title}</b> ({sl.grade === 0 ? "전학년" : `${sl.grade}학년`} · {DAYS[sl.dayOfWeek]} {sl.period}교시 · 고정)
-                <button type="button" style={{ border: "none", background: "none", cursor: "pointer" }} onClick={() => setCaSlots(caSlots.filter((x) => x.id !== sl.id))}>
-                  <Trash2 size={11} color="#e03131" />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
+        <CreativeActivityBatchCard
+          serverUrl={serverUrl}
+          user={user}
+          schoolConfig={schoolConfig}
+          teachers={teachers}
+          caSlots={caSlots}
+          setCaSlots={setCaSlots}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
       )}
 
       <div className="grid-2">

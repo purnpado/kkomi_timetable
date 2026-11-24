@@ -3,6 +3,7 @@ import { BookOpenCheck, Plus, Sparkles, Trash2 } from "lucide-react";
 import { deriveShortSubject, findSubjectMeta, getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
 import {
   cloneCurriculumPreset,
+  FREE_SEMESTER_ACTIVITIES_PRESET,
   getCurriculumGradeTotals,
   getDailyLimitTotals,
 } from "../../constants/curriculumPresets2022";
@@ -42,6 +43,37 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
       gradeHasExam: { ...(item.gradeHasExam || {}), [g]: enabled ? false : item.gradeHasExam?.[g] ?? false },
     }));
     onChangeConfig({ ...config, curriculumSubjects: next });
+  };
+
+  const handleAddFreeSemesterActivities = (targetGrade = 1) => {
+    const existingNames = new Set(subjects.map((s) => s.subject));
+    const additions = [];
+    FREE_SEMESTER_ACTIVITIES_PRESET.forEach((act) => {
+      if (!existingNames.has(act.subject)) {
+        additions.push({
+          id: `${act.id}-${Date.now()}`,
+          group: act.group,
+          subject: act.subject,
+          shortSubject: act.shortSubject,
+          gradeHours: { 1: targetGrade === 1 ? act.defaultHours : 0, 2: targetGrade === 2 ? act.defaultHours : 0, 3: targetGrade === 3 ? act.defaultHours : 0 },
+          gradeHasExam: { 1: false, 2: false, 3: false },
+          isFreeSemester: { [targetGrade]: true },
+          dedicatedRoom: "",
+          blockHours: act.blockHours || 1,
+        });
+      }
+    });
+    const updated = subjects.map((item) =>
+      FREE_SEMESTER_ACTIVITIES_PRESET.some((a) => a.subject === item.subject) && !(item.gradeHours?.[targetGrade] > 0)
+        ? {
+            ...item,
+            gradeHours: { ...(item.gradeHours || {}), [targetGrade]: 2 },
+            isFreeSemester: { ...(item.isFreeSemester || {}), [targetGrade]: true },
+          }
+        : item
+    );
+    onChangeConfig({ ...config, curriculumSubjects: [...updated, ...additions] });
+    onNotify?.("자유학기 4대 활동 추가", `${targetGrade}학년에 자유학기(주제선택·진로탐색·예술·체육·동아리) 과목이 추가되었습니다.`);
   };
 
   const updateRow = (idx, updater) => {
@@ -105,16 +137,25 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
         </div>
 
         {schoolLevel === "MIDDLE" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
-            <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
-            {[1, 2, 3].map((g) => (
-              <SwitchToggle
-                key={g}
-                checked={isGradeFree(g)}
-                onCheckedChange={(checked) => toggleFreeSemester(g, checked)}
-                label={`${g}학년 자유학기제`}
-              />
-            ))}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
+              {[1, 2, 3].map((g) => (
+                <SwitchToggle
+                  key={g}
+                  checked={isGradeFree(g)}
+                  onCheckedChange={(checked) => toggleFreeSemester(g, checked)}
+                  label={`${g}학년 자유학기제`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-green"
+              onClick={() => handleAddFreeSemesterActivities([1, 2, 3].find((g) => isGradeFree(g)) || 1)}
+            >
+              <Plus size={13} /> 자유학기 4대 활동(주제·진로·예체·동아리) 추가
+            </button>
           </div>
         )}
 

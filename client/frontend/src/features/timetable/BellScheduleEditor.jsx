@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Clock, Save } from "lucide-react";
+import { Clock, Plus, Save, Trash2 } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
 const MIDDLE_PRESET = [
@@ -66,6 +66,25 @@ export default function BellScheduleEditor({ serverUrl, user, bellSchedule, onRe
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
   };
 
+  const maxPeriod = rows.reduce((m, r) => (!r.isBreak && r.period > m ? r.period : m), 0);
+
+  const handleAddPeriod = () => {
+    const nextP = maxPeriod + 1;
+    if (nextP > 8) return;
+    const prevRow = rows.find((r) => !r.isBreak && r.period === maxPeriod);
+    const dur = prevRow ? calcDurationMinutes(prevRow.startTime, prevRow.endTime) || 45 : 45;
+    const [eh, em] = String(prevRow?.endTime || "15:55").split(":").map(Number);
+    const startMin = (Number.isNaN(eh) ? 16 : eh) * 60 + (Number.isNaN(em) ? 0 : em) + 10;
+    const endMin = startMin + dur;
+    const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    setRows((prev) => normalizeBellRows([...prev, { period: nextP, label: `${nextP}교시`, startTime: fmt(startMin), endTime: fmt(endMin) }]));
+  };
+
+  const handleRemoveLastPeriod = () => {
+    if (maxPeriod <= 5) return;
+    setRows((prev) => prev.filter((r) => r.isBreak || r.period !== maxPeriod));
+  };
+
   const handleSave = async () => {
     try {
       await apiFetch(serverUrl, "/api/calendar/bells", user.id, {
@@ -90,9 +109,19 @@ export default function BellScheduleEditor({ serverUrl, user, bellSchedule, onRe
             설정한 시간은 시간표 그리드 좌측 교시표와 수업 중 방해 금지 모드에 실시간 반영됩니다. (점심시간에는 알림이 차단되지 않습니다)
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-sm" onClick={() => setRows(MIDDLE_PRESET.map((r) => ({ ...r })))}>중학교 45분 프리셋</button>
           <button type="button" className="btn btn-sm" onClick={() => setRows(HIGH_PRESET.map((r) => ({ ...r })))}>고등학교 50분 프리셋</button>
+          {maxPeriod < 8 && (
+            <button type="button" className="btn btn-sm" onClick={handleAddPeriod}>
+              <Plus size={12} /> {maxPeriod + 1}교시 추가
+            </button>
+          )}
+          {maxPeriod > 5 && (
+            <button type="button" className="btn btn-sm" onClick={handleRemoveLastPeriod}>
+              <Trash2 size={12} /> {maxPeriod}교시 빼기
+            </button>
+          )}
           <button type="button" className="btn btn-sm btn-primary" onClick={handleSave}>
             <Save size={13} /> 일과시간 서버 저장
           </button>

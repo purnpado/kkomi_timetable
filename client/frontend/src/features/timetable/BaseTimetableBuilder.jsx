@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { Download, Lock, Plus, Redo2, Save, Sliders, Sparkles, Trash2, Undo2, Unlock, Upload } from "lucide-react";
+import { Download, Lock, Plus, Redo2, Sliders, Sparkles, Trash2, Undo2, Unlock, Upload } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -9,19 +9,19 @@ import BellScheduleEditor from "./BellScheduleEditor";
 import BaseCellEditorCard from "./BaseCellEditorCard";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
-const PERIODS = [1, 2, 3, 4, 5, 6, 7];
 
-// BaseTimetableBuilder는 마스터 및 시간표 담당교사가 클라이언트에서 직접
-// 학년별·학급별 기초 시간표 및 일과시간을 작성·자동 편성·엑셀 업로드·우클릭 잠금 제어할 수 있는 작성기입니다.
+// BaseTimetableBuilder는 초기 설정의 학년별 학급수·요일별 교시(최대 8교시)·일과시간과 100% 연동되는 기초 시간표 작성기입니다.
 export default function BaseTimetableBuilder({
   serverUrl,
   user,
   cells,
   teachers,
   bellSchedule = [],
+  schoolConfig = null,
   historyStatus,
   onUndo,
   onRedo,
+  onOpenSetup,
   onRefresh,
   onNotify,
 }) {
@@ -29,8 +29,7 @@ export default function BaseTimetableBuilder({
   const [className, setClassName] = useState("1-1");
   const [newClassInput, setNewClassInput] = useState("");
   const [customClasses, setCustomClasses] = useState([]);
-  const [classesPerGrade, setClassesPerGrade] = useState(3);
-  const [clearBeforeAuto, setClearBeforeAuto] = useState(false);
+  const [clearBeforeAuto, setClearBeforeAuto] = useState(true);
 
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedPeriod, setSelectedPeriod] = useState(1);
@@ -63,12 +62,45 @@ export default function BaseTimetableBuilder({
   }, [regularTeachers]);
 
   const classOptions = useMemo(() => {
-    const set = new Set([`${grade}-1`, `${grade}-2`, ...customClasses.filter((c) => c.startsWith(`${grade}-`))]);
+    const set = new Set();
+    const cfgCounts = schoolConfig?.gradeClassCounts;
+    const cnt = cfgCounts && Object.keys(cfgCounts).length > 0 ? Number(cfgCounts[grade] || 0) : 2;
+    for (let i = 1; i <= cnt; i += 1) {
+      set.add(`${grade}-${i}`);
+    }
+    const vCnt = Number(schoolConfig?.virtualClassCounts?.[grade] || 0);
+    for (let i = 1; i <= vCnt; i += 1) {
+      set.add(`${grade}-가상${i}`);
+    }
+    customClasses.filter((c) => c.startsWith(`${grade}-`)).forEach((c) => set.add(c));
     (cells || []).forEach((c) => {
-      if (c.grade === grade || c.className.startsWith(`${grade}-`)) set.add(c.className);
+      if (c.grade === grade || String(c.className || "").startsWith(`${grade}-`)) set.add(c.className);
     });
     return Array.from(set).sort();
-  }, [grade, cells, customClasses]);
+  }, [grade, schoolConfig, cells, customClasses]);
+
+  useEffect(() => {
+    if (classOptions.length > 0 && !classOptions.includes(className)) {
+      const nextCls = classOptions[0];
+      setClassName(nextCls);
+      setRoom(`${nextCls}교실`);
+    }
+  }, [classOptions, className]);
+
+  const periods = useMemo(() => {
+    let maxP = 6;
+    (bellSchedule || []).forEach((b) => {
+      if (!b.isBreak && b.period > maxP && b.period <= 8) maxP = b.period;
+    });
+    const gradeLimits = schoolConfig?.dailyPeriodLimits?.[grade] || {};
+    Object.values(gradeLimits).forEach((v) => {
+      if (Number(v) > maxP && Number(v) <= 8) maxP = Number(v);
+    });
+    (cells || []).forEach((c) => {
+      if (c.period > maxP && c.period <= 8) maxP = c.period;
+    });
+    return Array.from({ length: maxP }, (_, i) => i + 1);
+  }, [bellSchedule, schoolConfig, grade, cells]);
 
   const classCells = useMemo(() => (cells || []).filter((c) => c.className === className), [cells, className]);
   const findSlot = (d, p) => classCells.find((c) => c.dayOfWeek === d && c.period === p);
@@ -125,9 +157,7 @@ export default function BaseTimetableBuilder({
   const handleDeleteSlot = async (slot) => {
     if (!slot?.id) return;
     try {
-      await apiFetch(serverUrl, `/api/timetable/cells?id=${encodeURIComponent(slot.id)}`, user.id, {
-        method: "DELETE",
-      });
+      await apiFetch(serverUrl, `/api/timetable/cells?id=${encodeURIComponent(slot.id)}`, user.id, { method: "DELETE" });
       onNotify("교시 삭제 완료", `${slot.className}반 ${DAYS[slot.dayOfWeek]}요일 ${slot.period}교시가 비워졌습니다.`);
       onRefresh();
     } catch (err) {
@@ -142,10 +172,7 @@ export default function BaseTimetableBuilder({
         method: "POST",
         body: JSON.stringify({ ...slot, isLocked: !slot.isLocked }),
       });
-      onNotify(
-        !slot.isLocked ? "이동금지 잠금 설정" : "이동금지 잠금 해제",
-        `${slot.className}반 ${DAYS[slot.dayOfWeek]} ${slot.period}교시(${slot.subject}) 상태가 변경되었습니다.`
-      );
+      onNotify(!slot.isLocked ? "이동금지 잠금 설정" : "이동금지 잠금 해제", `${slot.className}반 ${DAYS[slot.dayOfWeek]} ${slot.period}교시 상태가 변경되었습니다.`);
       onRefresh();
     } catch (err) {
       onNotify("잠금 변경 실패", err.message, true);
@@ -177,9 +204,9 @@ export default function BaseTimetableBuilder({
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/auto-generate", user.id, {
         method: "POST",
-        body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: Number(classesPerGrade), clearExisting: clearBeforeAuto }),
+        body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: 0, clearExisting: clearBeforeAuto }),
       });
-      onNotify("학년·학급별 자동 편성 완료", `총 ${res.createdCount}개의 교시 셀이 충돌 없이 자동 배치되었습니다.`);
+      onNotify("설정 학급수 기준 자동 편성 완료", `총 ${res.createdCount}개의 교시 셀이 충돌 없이 자동 배치되었습니다.`);
       onRefresh();
     } catch (err) {
       onNotify("자동 편성 실패", err.message, true);
@@ -199,6 +226,8 @@ export default function BaseTimetableBuilder({
     }
   };
 
+  const gradeCounts = schoolConfig?.gradeClassCounts || { 1: 2, 2: 2, 3: 2 };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} onRefresh={onRefresh} onNotify={onNotify} />
@@ -211,26 +240,19 @@ export default function BaseTimetableBuilder({
                 key={g}
                 type="button"
                 className={`btn btn-sm ${grade === g ? "btn-primary" : ""}`}
-                onClick={() => {
-                  setGrade(g);
-                  const nextCls = `${g}-1`;
-                  setClassName(nextCls);
-                  setRoom(`${nextCls}교실`);
-                }}
+                onClick={() => setGrade(g)}
               >
-                {g}학년
+                {g}학년 ({gradeCounts[g] ?? 0}반)
               </button>
             ))}
             <select className="select" style={{ width: 120 }} value={className} onChange={(e) => { setClassName(e.target.value); setRoom(`${e.target.value}교실`); }}>
-              {classOptions.map((c) => <option key={c} value={c}>{c}반</option>)}
+              {classOptions.length === 0 ? (
+                <option value="">학급 없음</option>
+              ) : (
+                classOptions.map((c) => <option key={c} value={c}>{c}반</option>)
+              )}
             </select>
-            <input
-              className="input"
-              style={{ width: 110 }}
-              placeholder="새 학급(예:1-4)"
-              value={newClassInput}
-              onChange={(e) => setNewClassInput(e.target.value)}
-            />
+            <input className="input" style={{ width: 110 }} placeholder="새 학급(예:1-4)" value={newClassInput} onChange={(e) => setNewClassInput(e.target.value)} />
             <button
               type="button"
               className="btn btn-sm"
@@ -248,22 +270,22 @@ export default function BaseTimetableBuilder({
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12 }}>학년별 반 수:</span>
-            <input className="input" type="number" min={1} max={15} style={{ width: 64 }} value={classesPerGrade} onChange={(e) => setClassesPerGrade(e.target.value)} />
+            {onOpenSetup && (
+              <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(2)}>
+                학급·교시 기준 변경
+              </button>
+            )}
             <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
               <input type="checkbox" checked={clearBeforeAuto} onChange={(e) => setClearBeforeAuto(e.target.checked)} />
               초기화 후 재편성
             </label>
             <button type="button" className="btn btn-sm btn-green" onClick={handleAutoGenerate}>
-              <Sparkles size={13} /> 전 학년 기초 시간표 자동 편성
+              <Sparkles size={13} /> 설정 기준 자동 편성
             </button>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() =>
-                downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=base-template", "기초시간표_업로드양식.xlsx")
-                  .catch((err) => onNotify("양식 다운로드 실패", err.message, true))
-              }
+              onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=base-template", "기초시간표_업로드양식.xlsx").catch((err) => onNotify("양식 다운로드 실패", err.message, true))}
             >
               <Download size={13} /> 엑셀 양식
             </button>
@@ -291,87 +313,87 @@ export default function BaseTimetableBuilder({
 
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16 }}>
         <div className="card" style={{ overflowX: "auto" }}>
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{className}반 기초 시간표 편성표 (클릭 편집 · 우클릭 빠른 메뉴)</h3>
+          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{className || "-"}반 기초 시간표 편성표 (최대 {periods.length}교시 · 우클릭 메뉴)</h3>
           <table className="table">
             <thead>
               <tr><th>교시</th>{DAYS.slice(1).map((d) => <th key={d}>{d}요일</th>)}</tr>
             </thead>
             <tbody>
-              {PERIODS.map((p) => {
+              {periods.map((p) => {
                 const bell = (bellSchedule || []).find((b) => b.period === p && !b.isBreak);
                 const lunchBell = p === 4 ? (bellSchedule || []).find((b) => b.isBreak || b.period === 0) : null;
                 return (
-                <React.Fragment key={p}>
-                <tr>
-                  <td>
-                    <b>{p}교시</b>
-                    {bell && <div style={{ fontSize: 10.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{bell.startTime}~{bell.endTime}</div>}
-                  </td>
-                  {[1, 2, 3, 4, 5].map((d) => {
-                    const slot = findSlot(d, p);
-                    const isSel = selectedDay === d && selectedPeriod === p;
-                    return (
-                      <ContextMenu.Root key={d}>
-                        <ContextMenu.Trigger asChild>
-                          <td
-                            onClick={() => selectSlot(d, p)}
-                            style={{
-                              cursor: "pointer",
-                              background: isSel ? "#edf2ff" : slot ? "#f8fafc" : "#fff",
-                              outline: isSel ? "2px solid #3b5bdb" : "none",
-                              minWidth: 96,
-                            }}
-                          >
-                            {slot ? (
-                              <div>
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                                  <span style={{ fontWeight: 700, fontSize: 12.5 }}>{slot.subject}</span>
-                                  {slot.isLocked && <span className="cell-locked-badge"><Lock size={9} /> 고정</span>}
-                                </div>
-                                <div style={{ fontSize: 11, color: "#475569" }}>{teachersMap[slot.teacherId]?.name || slot.teacherId}</div>
-                              </div>
-                            ) : (
-                              <span style={{ fontSize: 11, color: "#94a3b8" }}>+ 빈 교시</span>
-                            )}
-                          </td>
-                        </ContextMenu.Trigger>
-                        <ContextMenu.Portal>
-                          <ContextMenu.Content className="radix-menu-content">
-                            <ContextMenu.Label className="radix-menu-label">
-                              {className}반 {DAYS[d]}요일 {p}교시
-                            </ContextMenu.Label>
-                            <ContextMenu.Item className="radix-menu-item" onSelect={() => selectSlot(d, p)}>
-                              이 교시 편집 선택
-                            </ContextMenu.Item>
-                            {slot && (
-                              <>
-                                <ContextMenu.Item className="radix-menu-item" onSelect={() => handleToggleLockCell(slot)}>
-                                  {slot.isLocked ? <Unlock size={13} /> : <Lock size={13} />}
-                                  <span>{slot.isLocked ? "이동금지 잠금 해제" : "이동금지 잠금 설정"}</span>
-                                </ContextMenu.Item>
-                                <ContextMenu.Item className="radix-menu-item" onSelect={() => handleRegisterHardAvoid(slot)}>
-                                  <Sliders size={13} /> 담당교사 고정 공강(HARD) 등록
-                                </ContextMenu.Item>
-                                <ContextMenu.Separator className="radix-menu-separator" />
-                                <ContextMenu.Item className="radix-menu-item radix-menu-item-danger" onSelect={() => setConfirmDeleteSlot(slot)}>
-                                  <Trash2 size={13} /> 이 교시 삭제
-                                </ContextMenu.Item>
-                              </>
-                            )}
-                          </ContextMenu.Content>
-                        </ContextMenu.Portal>
-                      </ContextMenu.Root>
-                    );
-                  })}
-                </tr>
-                {lunchBell && (
-                  <tr style={{ background: "#f0fdf4" }}>
-                    <td colSpan={6} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "#087f5b", fontVariantNumeric: "tabular-nums" }}>
-                      {lunchBell.label || "점심시간"} · {lunchBell.startTime}~{lunchBell.endTime}
-                    </td>
-                  </tr>
-                )}
-                </React.Fragment>
+                  <React.Fragment key={p}>
+                    <tr>
+                      <td>
+                        <b>{p}교시</b>
+                        {bell && <div style={{ fontSize: 10.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{bell.startTime}~{bell.endTime}</div>}
+                      </td>
+                      {[1, 2, 3, 4, 5].map((d) => {
+                        const slot = findSlot(d, p);
+                        const isSel = selectedDay === d && selectedPeriod === p;
+                        const dayLimit = Number(schoolConfig?.dailyPeriodLimits?.[grade]?.[d] || 0);
+                        const isOff = Boolean(dayLimit > 0 && p > dayLimit && !slot);
+                        return (
+                          <ContextMenu.Root key={d}>
+                            <ContextMenu.Trigger asChild>
+                              <td
+                                onClick={() => selectSlot(d, p)}
+                                style={{
+                                  cursor: "pointer",
+                                  background: isSel ? "#edf2ff" : isOff ? "#f8fafc" : slot ? "#f8fafc" : "#fff",
+                                  outline: isSel ? "2px solid #3b5bdb" : "none",
+                                  minWidth: 96,
+                                }}
+                              >
+                                {slot ? (
+                                  <div>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                                      <span style={{ fontWeight: 700, fontSize: 12.5 }}>{slot.subject}</span>
+                                      {slot.isLocked && <span className="cell-locked-badge"><Lock size={9} /> 고정</span>}
+                                    </div>
+                                    <div style={{ fontSize: 11, color: "#475569" }}>{teachersMap[slot.teacherId]?.name || slot.teacherId}</div>
+                                  </div>
+                                ) : isOff ? (
+                                  <span style={{ fontSize: 11, color: "#94a3b8" }}>X (수업 없음)</span>
+                                ) : (
+                                  <span style={{ fontSize: 11, color: "#94a3b8" }}>+ 빈 교시</span>
+                                )}
+                              </td>
+                            </ContextMenu.Trigger>
+                            <ContextMenu.Portal>
+                              <ContextMenu.Content className="radix-menu-content">
+                                <ContextMenu.Label className="radix-menu-label">{className}반 {DAYS[d]}요일 {p}교시</ContextMenu.Label>
+                                <ContextMenu.Item className="radix-menu-item" onSelect={() => selectSlot(d, p)}>이 교시 편집 선택</ContextMenu.Item>
+                                {slot && (
+                                  <>
+                                    <ContextMenu.Item className="radix-menu-item" onSelect={() => handleToggleLockCell(slot)}>
+                                      {slot.isLocked ? <Unlock size={13} /> : <Lock size={13} />}
+                                      <span>{slot.isLocked ? "이동금지 잠금 해제" : "이동금지 잠금 설정"}</span>
+                                    </ContextMenu.Item>
+                                    <ContextMenu.Item className="radix-menu-item" onSelect={() => handleRegisterHardAvoid(slot)}>
+                                      <Sliders size={13} /> 담당교사 고정 공강(HARD) 등록
+                                    </ContextMenu.Item>
+                                    <ContextMenu.Separator className="radix-menu-separator" />
+                                    <ContextMenu.Item className="radix-menu-item radix-menu-item-danger" onSelect={() => setConfirmDeleteSlot(slot)}>
+                                      <Trash2 size={13} /> 이 교시 삭제
+                                    </ContextMenu.Item>
+                                  </>
+                                )}
+                              </ContextMenu.Content>
+                            </ContextMenu.Portal>
+                          </ContextMenu.Root>
+                        );
+                      })}
+                    </tr>
+                    {lunchBell && (
+                      <tr style={{ background: "#f0fdf4" }}>
+                        <td colSpan={6} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "#087f5b", fontVariantNumeric: "tabular-nums" }}>
+                          {lunchBell.label || "점심시간"} · {lunchBell.startTime}~{lunchBell.endTime}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </tbody>

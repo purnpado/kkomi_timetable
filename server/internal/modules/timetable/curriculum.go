@@ -197,7 +197,7 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 					}
 					for step := 0; step < 5 && !placedGrp; step++ {
 						day := ((simDayOffset + step) % 5) + 1
-						for p := 1; p <= 7 && !placedGrp; p++ {
+						for p := 1; p <= 8 && !placedGrp; p++ {
 							allOK := true
 							for _, u := range roundUnits {
 								if !st.canPlace(u, day, p, allowDup, allowSoft) {

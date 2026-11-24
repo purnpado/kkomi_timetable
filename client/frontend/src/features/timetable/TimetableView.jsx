@@ -306,7 +306,7 @@ export default function TimetableView({
           onNotify={onNotify}
         />
       ) : subTab === "workflow" ? (
-        <TimetableWorkflowPanel serverUrl={serverUrl} user={user} onRefresh={onRefresh} onNotify={onNotify} />
+        <TimetableWorkflowPanel serverUrl={serverUrl} user={user} schoolConfig={schoolConfig} teachers={teachers} onRefresh={onRefresh} onNotify={onNotify} />
       ) : subTab === "ledger" ? (
         <SemesterLedgerPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
       ) : subTab === "curriculum" ? (
@@ -315,6 +315,7 @@ export default function TimetableView({
           user={user}
           teachers={teachers}
           onOpenSetup={(step) => onNavigate?.("school-setup", { setupStep: step || 1 })}
+          onOpenWorkflow={() => setSubTab("workflow")}
           onRefresh={onRefresh}
           onNotify={onNotify}
         />
@@ -329,9 +330,11 @@ export default function TimetableView({
           cells={cells}
           teachers={teachers}
           bellSchedule={bellSchedule}
+          schoolConfig={schoolConfig}
           historyStatus={historyStatus}
           onUndo={handleUndo}
           onRedo={handleRedo}
+          onOpenSetup={(step) => onNavigate?.("school-setup", { setupStep: step || 2 })}
           onRefresh={onRefresh}
           onNotify={onNotify}
         />
@@ -412,6 +415,7 @@ export default function TimetableView({
               cells={activeCells}
               teachersMap={teachersMap}
               bellSchedule={bellSchedule}
+              schoolConfig={schoolConfig}
               filterClass={filterClass}
               weekStart={selectedWeekStart}
               onSelectCell={(c) => { setSelectedCellId(c.id); setSourceId(c.id); }}

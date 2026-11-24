@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Lock, RefreshCw, Sparkles, Unlock } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
-import { isCreativeSubject } from "../../constants/curriculumPresets2022";
 import { effectiveItinerantType } from "../admin-remote/TeacherItinerantField";
 import {
   convertPlanToTeachingLoads,
@@ -11,24 +10,27 @@ import {
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
 import ExpertLoadSummary from "./ExpertLoadSummary";
+import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 
 // ExpertLoadSimulator는 apricot-paddle 전문가 모드의 좌측 3단 설정과 우측 5종 배정안·반 배정 카드 드래그/고정을 제공합니다.
 export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, onLoadsApplied, onNotify }) {
   const curriculumList = useMemo(
-    () => (config?.curriculumSubjects || []).filter((s) => !isCreativeSubject(s) && [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)),
+    () => (config?.curriculumSubjects || []).filter((s) => [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)),
     [config?.curriculumSubjects]
   );
 
   const subjectCatalog = useMemo(() => {
     const currNames = curriculumList.map((c) => String(c.subject || "").trim()).filter(Boolean);
-    const tNames = (teachers || []).map((t) => String(t.subject || "").trim()).filter(Boolean);
-    return [...currNames, "국어", "수학", "영어", "사회", "과학", "체육", "음악", "미술", "정보", ...tNames].filter(
+    const tNames = (teachers || []).flatMap((t) => [t.subject, ...(t.subSubjects || [])]).map((s) => String(s || "").trim()).filter(Boolean);
+    return [...currNames, "국어", "수학", "영어", "사회", "과학", "체육", "음악", "미술", "정보", "학교스포츠클럽", ...tNames].filter(
       (v, i, arr) => arr.indexOf(v) === i
     );
   }, [curriculumList, teachers]);
 
   const [selectedSubject, setSelectedSubject] = useState(() => (user?.subject && user.subject !== "시스템" ? user.subject : "국어"));
   const [includeAllTeachers, setIncludeAllTeachers] = useState(false);
+  const [invitedIds, setInvitedIds] = useState([]);
+  const [simultaneousGroup, setSimultaneousGroup] = useState("");
 
   const matchedCurrItem = useMemo(
     () => curriculumList.find((c) => c.subject === selectedSubject) || null,
@@ -57,12 +59,24 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     syncFromCurriculum(selectedSubject, matchedCurrItem);
   }, [config?.gradeClassCounts, matchedCurrItem]);
 
+  const primaryMatchedIds = useMemo(() => {
+    const list = teachers || [];
+    const set = new Set();
+    list.forEach((t) => {
+      const names = [t.subject, ...(t.subSubjects || [])].map((v) => String(v || "").trim()).filter(Boolean);
+      if (names.some((n) => n.includes(selectedSubject) || selectedSubject.includes(n))) {
+        set.add(t.id);
+      }
+    });
+    return set;
+  }, [teachers, selectedSubject]);
+
   const matchedTeachers = useMemo(() => {
     const list = teachers || [];
     if (includeAllTeachers || !selectedSubject) return list;
-    const exact = list.filter((t) => String(t.subject || "").includes(selectedSubject) || selectedSubject.includes(String(t.subject || "")));
-    return exact.length > 0 ? exact : list;
-  }, [teachers, selectedSubject, includeAllTeachers]);
+    const pool = list.filter((t) => primaryMatchedIds.has(t.id) || invitedIds.includes(t.id));
+    return pool.length > 0 ? pool : list;
+  }, [teachers, selectedSubject, includeAllTeachers, primaryMatchedIds, invitedIds]);
 
   const [teacherRules, setTeacherRules] = useState({});
   const teachersConfig = useMemo(() => {
@@ -161,7 +175,10 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   };
 
   const submitPlan = async (autoApprove) => {
-    const loads = convertPlanToTeachingLoads({ plan: currentPlan, gradeConfigs, subjectFallback: selectedSubject });
+    const loads = convertPlanToTeachingLoads({ plan: currentPlan, gradeConfigs, subjectFallback: selectedSubject }).map((ld) => ({
+      ...ld,
+      simultaneousGroup: simultaneousGroup.trim() || ld.simultaneousGroup || "",
+    }));
     if (loads.length === 0) {
       onNotify("배당 시수 없음", "제출할 학급 배당 시수가 없습니다.", true);
       return;
@@ -222,6 +239,15 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           반 카드를 끌어 다른 반과 맞교환하거나 자물쇠 아이콘으로 반을 고정해 재계산할 수 있습니다.
         </div>
       </div>
+
+      <ExpertTeacherInviteBar
+        allTeachers={teachers}
+        matchedIds={primaryMatchedIds}
+        invitedIds={invitedIds}
+        onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))}
+        simultaneousGroup={simultaneousGroup}
+        onChangeSimGroup={setSimultaneousGroup}
+      />
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 410px) minmax(0, 1fr)", gap: 14, alignItems: "start" }}>
         <div className="no-print" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
