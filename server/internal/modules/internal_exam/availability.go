@@ -122,25 +122,27 @@ func validateSubstituteTeacher(
 	if rsn := unavail[newT.ID]; rsn != "" {
 		return fmt.Errorf("%s 선생님은 시험일(%s)에 배정 불가 상태입니다: %s", newT.Name, target.ExamDate, rsn)
 	}
+	targetRange := SlotTimeRange(target)
 	for _, sl := range allSlots {
 		if sl.ID == target.ID {
 			continue
 		}
 		if target.ExamDate == "" || sl.ExamDate == "" || sl.ExamDate == target.ExamDate {
-			if sl.Period == target.Period && sl.TeacherID == newT.ID {
-				return fmt.Errorf("%s 선생님은 동일 교시(%d교시)에 이미 '%s' 감독이 배정되어 있습니다", newT.Name, sl.Period, sl.RoomName)
+			slRange := SlotTimeRange(sl)
+			if sl.TeacherID == newT.ID && AreTimeSlotsConflicting(target.ExamDate, target.Period, targetRange, sl.ExamDate, sl.Period, slRange, 0) {
+				return fmt.Errorf("%s 선생님은 동시간대(%d교시 %s~%s)에 이미 '%s' 감독이 배정되어 있습니다", newT.Name, sl.Period, sl.StartTime, sl.EndTime, sl.RoomName)
 			}
-			if newT.ExamNoConsecutive && sl.TeacherID == newT.ID && (sl.Period == target.Period-1 || sl.Period == target.Period+1) {
+			if newT.ExamNoConsecutive && sl.TeacherID == newT.ID && AreTimeSlotsConsecutive(sl.Period, slRange, target.Period, targetRange) {
 				return fmt.Errorf("%s 선생님은 연강(연속 교시) 감독 절대 금지 대상입니다", newT.Name)
 			}
 		}
 	}
 	roomPrefix := extractRoomBaseClass(target.RoomName)
-	nonRoomRole := target.SlotRole == "CORRIDOR" || target.SlotRole == "STUDY_HALL"
+	nonRoomRole := target.SlotRole == "CORRIDOR" || target.SlotRole == "STUDY_HALL" || target.SlotRole == "SELF_STUDY"
 	if !nonRoomRole && roomPrefix != "" && strings.EqualFold(strings.TrimSpace(newT.HomeroomClass), roomPrefix) {
 		return fmt.Errorf("담임교사(%s)는 본인 학급(%s) 고사장에 배정할 수 없습니다", newT.Name, roomPrefix)
 	}
-	if !isSpecialCand && !nonRoomRole && roomOrSpecMatchesTeacherSubject(target.RoomName, target.Subject, newT.Subject) {
+	if !isSpecialCand && !nonRoomRole && teacherMatchesSubjectAll(target.RoomName, target.Subject, newT) {
 		return fmt.Errorf("시험 과목(%s) 담당교사(%s)는 고사장 감독으로 배정할 수 없습니다", target.Subject, newT.Name)
 	}
 	return nil

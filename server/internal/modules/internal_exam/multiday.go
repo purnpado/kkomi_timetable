@@ -77,13 +77,13 @@ func canTeacherFitSlot(
 	if isUnavailableOnDate(unavailByDate, sl.ExamDate, t.ID) {
 		return false
 	}
-	if sl.SlotRole == "CORRIDOR" || sl.SlotRole == "STUDY_HALL" {
+	if sl.SlotRole == "CORRIDOR" || sl.SlotRole == "STUDY_HALL" || sl.SlotRole == "SELF_STUDY" {
 		if !allowSubjectCorridor {
 			return false
 		}
 		if sl.SlotRole == "CORRIDOR" {
-			if curT, ok := tByID[sl.TeacherID]; ok && roomOrSpecMatchesTeacherSubject("", sl.Subject, curT.Subject) {
-				return roomOrSpecMatchesTeacherSubject("", sl.Subject, t.Subject)
+			if curT, ok := tByID[sl.TeacherID]; ok && teacherMatchesSubjectAll("", sl.Subject, curT) {
+				return teacherMatchesSubjectAll("", sl.Subject, t)
 			}
 		}
 		return true
@@ -97,7 +97,7 @@ func canTeacherFitSlot(
 	if roomClass != "" && strings.EqualFold(strings.TrimSpace(t.HomeroomClass), roomClass) {
 		return false
 	}
-	if roomOrSpecMatchesTeacherSubject(sl.RoomName, sl.Subject, t.Subject) {
+	if teacherMatchesSubjectAll(sl.RoomName, sl.Subject, t) {
 		return false
 	}
 	return true
@@ -143,6 +143,7 @@ func computeMultiDayFairnessStats(slots []protocol.ExamSlot, exemptIDs map[strin
 type slotUsageMaps struct {
 	usedPerPeriod map[string]map[string]bool
 	dailyPeriods  map[string]map[string]map[int]bool
+	dailySpans    map[string]map[string][]assignedSpan
 	dailyCount    map[string]map[string]int
 	currentCount  map[string]int
 	roomHistory   map[string]map[string]bool
@@ -152,6 +153,7 @@ func newSlotUsageMaps() *slotUsageMaps {
 	return &slotUsageMaps{
 		usedPerPeriod: make(map[string]map[string]bool),
 		dailyPeriods:  make(map[string]map[string]map[int]bool),
+		dailySpans:    make(map[string]map[string][]assignedSpan),
 		dailyCount:    make(map[string]map[string]int),
 		currentCount:  make(map[string]int),
 		roomHistory:   make(map[string]map[string]bool),
@@ -161,7 +163,7 @@ func newSlotUsageMaps() *slotUsageMaps {
 func buildSlotUsageMaps(slots []protocol.ExamSlot) *slotUsageMaps {
 	u := newSlotUsageMaps()
 	for _, sl := range slots {
-		u.markWithRoom(sl.TeacherID, sl.ExamDate, sl.Period, sl.RoomName, true)
+		u.markSpan(sl.TeacherID, sl.ExamDate, sl.Period, SlotTimeRange(sl), sl.RoomName, sl.SlotRole, true)
 	}
 	return u
 }
@@ -173,11 +175,38 @@ func (u *slotUsageMaps) hasVisitedRoom(teacherID, baseClass string) bool {
 	return u.roomHistory[teacherID][strings.TrimSpace(baseClass)]
 }
 
+func (u *slotUsageMaps) hasTimeConflict(teacherID, date string, period int, tr TimeRange, bufferMin int) bool {
+	if teacherID == "" {
+		return false
+	}
+	spans := u.dailySpans[date][teacherID]
+	if len(spans) > 0 {
+		return hasSpanConflict(spans, period, tr, bufferMin, -1)
+	}
+	pk := fmt.Sprintf("%s#%d", date, period)
+	return u.usedPerPeriod[pk][teacherID]
+}
+
+func (u *slotUsageMaps) hasConsecutiveSpan(teacherID, date string, period int, tr TimeRange) bool {
+	if teacherID == "" {
+		return false
+	}
+	spans := u.dailySpans[date][teacherID]
+	if len(spans) > 0 {
+		return hasSpanConsecutive(spans, period, tr, -1)
+	}
+	return isConsecutivePeriod(u.dailyPeriods[date][teacherID], period)
+}
+
 func (u *slotUsageMaps) mark(teacherID, date string, period int, add bool) {
-	u.markWithRoom(teacherID, date, period, "", add)
+	u.markSpan(teacherID, date, period, TimeRange{}, "", "", add)
 }
 
 func (u *slotUsageMaps) markWithRoom(teacherID, date string, period int, roomName string, add bool) {
+	u.markSpan(teacherID, date, period, TimeRange{}, roomName, "", add)
+}
+
+func (u *slotUsageMaps) markSpan(teacherID, date string, period int, tr TimeRange, roomName, role string, add bool) {
 	if teacherID == "" {
 		return
 	}
@@ -191,12 +220,16 @@ func (u *slotUsageMaps) markWithRoom(teacherID, date string, period int, roomNam
 	if u.dailyPeriods[date][teacherID] == nil {
 		u.dailyPeriods[date][teacherID] = make(map[int]bool)
 	}
+	if u.dailySpans[date] == nil {
+		u.dailySpans[date] = make(map[string][]assignedSpan)
+	}
 	if u.dailyCount[date] == nil {
 		u.dailyCount[date] = make(map[string]int)
 	}
 	if add {
 		u.usedPerPeriod[pk][teacherID] = true
 		u.dailyPeriods[date][teacherID][period] = true
+		u.dailySpans[date][teacherID] = append(u.dailySpans[date][teacherID], assignedSpan{Period: period, Range: tr, Role: role})
 		u.dailyCount[date][teacherID]++
 		u.currentCount[teacherID]++
 		if bc := extractRoomBaseClass(roomName); bc != "" {
@@ -206,8 +239,22 @@ func (u *slotUsageMaps) markWithRoom(teacherID, date string, period int, roomNam
 			u.roomHistory[teacherID][bc] = true
 		}
 	} else {
-		u.usedPerPeriod[pk][teacherID] = false
-		u.dailyPeriods[date][teacherID][period] = false
+		spans := u.dailySpans[date][teacherID]
+		for idx, sp := range spans {
+			if sp.Period == period && sp.Range == tr {
+				u.dailySpans[date][teacherID] = append(spans[:idx], spans[idx+1:]...)
+				break
+			}
+		}
+		stillHasPeriod := false
+		for _, sp := range u.dailySpans[date][teacherID] {
+			if sp.Period == period {
+				stillHasPeriod = true
+				break
+			}
+		}
+		u.usedPerPeriod[pk][teacherID] = stillHasPeriod
+		u.dailyPeriods[date][teacherID][period] = stillHasPeriod
 		if u.dailyCount[date][teacherID] > 0 {
 			u.dailyCount[date][teacherID]--
 		}
@@ -223,6 +270,8 @@ func resolveConsecutivePairs(
 	load map[string]*roleLoad,
 	unavailByDate map[string]map[string]string,
 	maxDaily int,
+	bufferMin int,
+	regularClassBusy map[string]map[string][]regularClassBusyWindow,
 ) {
 	if len(regularTeachers) < 2 || len(slots) == 0 {
 		return
@@ -244,8 +293,8 @@ func resolveConsecutivePairs(
 			if !ok {
 				continue
 			}
-			d1, p1 := slots[i].ExamDate, slots[i].Period
-			if !isConsecutivePeriod(usage.dailyPeriods[d1][oldID], p1) {
+			d1, p1, r1 := slots[i].ExamDate, slots[i].Period, SlotTimeRange(slots[i])
+			if !usage.hasConsecutiveSpan(oldID, d1, p1, r1) {
 				continue
 			}
 
@@ -261,8 +310,8 @@ func resolveConsecutivePairs(
 					if sameRoleOnly && slots[i].SlotRole != slots[j].SlotRole {
 						continue
 					}
-					d2, p2 := slots[j].ExamDate, slots[j].Period
-					if d1 == d2 && p1 == p2 {
+					d2, p2, r2 := slots[j].ExamDate, slots[j].Period, SlotTimeRange(slots[j])
+					if d1 == d2 && AreTimeSlotsConflicting(d1, p1, r1, d2, p2, r2, bufferMin) {
 						continue
 					}
 					otherID := slots[j].TeacherID
@@ -270,35 +319,32 @@ func resolveConsecutivePairs(
 					if !okOther || otherID == oldID {
 						continue
 					}
-					k1 := fmt.Sprintf("%s#%d", d1, p1)
-					k2 := fmt.Sprintf("%s#%d", d2, p2)
-					if usage.usedPerPeriod[k1][otherID] || usage.usedPerPeriod[k2][oldID] {
+					if maxDaily > 0 && d1 != d2 && (usage.dailyCount[d1][otherID] >= maxDaily || usage.dailyCount[d2][oldID] >= maxDaily) {
 						continue
 					}
-					if maxDaily > 0 && d1 != d2 && (usage.dailyCount[d1][otherID] >= maxDaily || usage.dailyCount[d2][oldID] >= maxDaily) {
+					if busy, _ := isBusyByRegularClass(regularClassBusy, d1, otherID, p1, r1, bufferMin); busy {
+						continue
+					}
+					if busy, _ := isBusyByRegularClass(regularClassBusy, d2, oldID, p2, r2, bufferMin); busy {
 						continue
 					}
 					if !canTeacherFitSlot(otherT, slots[i], true, tByID, unavailByDate) ||
 						!canTeacherFitSlot(oldT, slots[j], true, tByID, unavailByDate) {
 						continue
 					}
-					if (otherT.ExamMaxCount > 0 && usage.currentCount[otherID] >= otherT.ExamMaxCount) ||
-						(oldT.ExamMaxCount > 0 && usage.currentCount[oldID] >= oldT.ExamMaxCount) {
-						// 맞교환은 currentCount 변동 없음
-					}
-					exclOld := -1
-					exclOther := -1
-					if d1 == d2 {
-						exclOld, exclOther = p1, p2
-					}
-					if isConsecutiveExcluding(usage.dailyPeriods[d1][otherID], p1, exclOther) ||
-						isConsecutiveExcluding(usage.dailyPeriods[d2][oldID], p2, exclOld) {
+					usage.markSpan(oldID, d1, p1, r1, "", "", false)
+					usage.markSpan(otherID, d2, p2, r2, "", "", false)
+					okSwap := !usage.hasTimeConflict(otherID, d1, p1, r1, bufferMin) &&
+						!usage.hasTimeConflict(oldID, d2, p2, r2, bufferMin) &&
+						!usage.hasConsecutiveSpan(otherID, d1, p1, r1) &&
+						!usage.hasConsecutiveSpan(oldID, d2, p2, r2)
+					if !okSwap {
+						usage.markSpan(oldID, d1, p1, r1, slots[i].RoomName, slots[i].SlotRole, true)
+						usage.markSpan(otherID, d2, p2, r2, slots[j].RoomName, slots[j].SlotRole, true)
 						continue
 					}
-					usage.mark(oldID, d1, p1, false)
-					usage.mark(otherID, d2, p2, false)
-					usage.mark(otherID, d1, p1, true)
-					usage.mark(oldID, d2, p2, true)
+					usage.markSpan(otherID, d1, p1, r1, slots[i].RoomName, slots[i].SlotRole, true)
+					usage.markSpan(oldID, d2, p2, r2, slots[j].RoomName, slots[j].SlotRole, true)
 					if slots[i].SlotRole != slots[j].SlotRole {
 						load[oldID].add(slots[i].SlotRole, -1)
 						load[oldID].add(slots[j].SlotRole, 1)
@@ -315,7 +361,7 @@ func resolveConsecutivePairs(
 				break
 			}
 
-			// 2순위: 동일 교시 비연강 여유 교사에게 직접 이관 (전체 편차가 허용 범위일 때만)
+			// 2순위: 비겹침·비연강 여유 교사에게 직접 이관 (전체 편차가 허용 범위일 때만)
 			minTot, maxTot := 1<<30, -1
 			for _, rt := range regularTeachers {
 				tot := load[rt.ID].Total
@@ -327,9 +373,11 @@ func resolveConsecutivePairs(
 				}
 			}
 			allowedMax := max(maxTot, minTot+1)
-			k1 := fmt.Sprintf("%s#%d", d1, p1)
 			for _, cand := range regularTeachers {
-				if cand.ID == oldID || usage.usedPerPeriod[k1][cand.ID] {
+				if cand.ID == oldID || usage.hasTimeConflict(cand.ID, d1, p1, r1, bufferMin) {
+					continue
+				}
+				if busy, _ := isBusyByRegularClass(regularClassBusy, d1, cand.ID, p1, r1, bufferMin); busy {
 					continue
 				}
 				if load[cand.ID].Total+1 > allowedMax || load[oldID].Total-1 < minTot {
@@ -341,12 +389,12 @@ func resolveConsecutivePairs(
 				if cand.ExamMaxCount > 0 && usage.currentCount[cand.ID] >= cand.ExamMaxCount {
 					continue
 				}
-				if isConsecutivePeriod(usage.dailyPeriods[d1][cand.ID], p1) {
+				if usage.hasConsecutiveSpan(cand.ID, d1, p1, r1) {
 					continue
 				}
 				if canTeacherFitSlot(cand, slots[i], true, tByID, unavailByDate) {
-					usage.mark(oldID, d1, p1, false)
-					usage.mark(cand.ID, d1, p1, true)
+					usage.markSpan(oldID, d1, p1, r1, "", "", false)
+					usage.markSpan(cand.ID, d1, p1, r1, slots[i].RoomName, slots[i].SlotRole, true)
 					load[oldID].add(slots[i].SlotRole, -1)
 					load[cand.ID].add(slots[i].SlotRole, 1)
 					slots[i].TeacherID, slots[i].TeacherName = cand.ID, cand.Name

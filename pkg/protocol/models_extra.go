@@ -77,10 +77,14 @@ type ExamFairnessStat struct {
 	CurrentSub        int    `json:"currentSub"`
 	CurrentCorridor   int    `json:"currentCorridor"`
 	CurrentTotal      int    `json:"currentTotal"`
-	ProjectedMain     int    `json:"projectedMain"`
-	ProjectedSub      int    `json:"projectedSub"`
-	ProjectedCorridor int    `json:"projectedCorridor"`
-	ProjectedTotal    int    `json:"projectedTotal"`
+	ProjectedMain       int     `json:"projectedMain"`
+	ProjectedSub        int     `json:"projectedSub"`
+	ProjectedCorridor   int     `json:"projectedCorridor"`
+	ProjectedTotal      int     `json:"projectedTotal"`
+	CurrentSelfStudy    int     `json:"currentSelfStudy,omitempty"`
+	CurrentMinutes      int     `json:"currentMinutes,omitempty"`
+	FatigueScore        float64 `json:"fatigueScore,omitempty"`
+	ConsecutiveCount    int     `json:"consecutiveCount,omitempty"`
 }
 
 // ExamFairnessSummary는 1년간 전교원 감독 횟수 균등 배정 통계 및 교사별 시수표입니다.
@@ -89,6 +93,7 @@ type ExamFairnessSummary struct {
 	ExemptCount          int                `json:"exemptCount"`
 	DeputyMode           bool               `json:"deputyMode"`
 	BalanceMode          string             `json:"balanceMode"`
+	FatigueBalanceOn     bool               `json:"fatigueBalanceOn,omitempty"`
 	ExamDayCount         int                `json:"examDayCount"`
 	ConsecutivePairCount int                `json:"consecutivePairCount"`
 	MaxDailyAssigned     int                `json:"maxDailyAssigned"`
@@ -98,6 +103,12 @@ type ExamFairnessSummary struct {
 	MinMain              int                `json:"minMain"`
 	MaxMain              int                `json:"maxMain"`
 	MainGap              int                `json:"mainGap"`
+	MinFatigue           float64            `json:"minFatigue,omitempty"`
+	MaxFatigue           float64            `json:"maxFatigue,omitempty"`
+	FatigueGap           float64            `json:"fatigueGap,omitempty"`
+	OverlapConflictCount int                `json:"overlapConflictCount"`
+	SelfStudySlotCount   int                `json:"selfStudySlotCount,omitempty"`
+	RegularClassExcluded int                `json:"regularClassExcluded,omitempty"`
 	Stats                []ExamFairnessStat `json:"stats"`
 }
 

@@ -14,7 +14,11 @@ type rolePickCtx struct {
 	examDate             string
 	period               int
 	grade                int
+	timeRange            TimeRange
+	bufferMin            int
 	balanceMode          string
+	fatigueBalanceOn     bool
+	homeroomFirst        bool
 	avoidConsec          bool
 	preventSameRoom      bool
 	maxDaily             int
@@ -22,6 +26,7 @@ type rolePickCtx struct {
 	authorIDs            []string
 	gradeSubjectTeachers map[string]map[string]bool
 	unavailByDate        map[string]map[string]string
+	regularClassBusy     map[string]map[string][]regularClassBusyWindow
 	usage                *slotUsageMaps
 }
 
@@ -30,7 +35,7 @@ func (c rolePickCtx) penalty(teacherID, baseClass string, t protocol.Teacher) in
 	if c.maxDaily > 0 && c.usage.dailyCount[c.examDate][teacherID] >= c.maxDaily {
 		p += 10
 	}
-	if (c.avoidConsec || t.ExamNoConsecutive) && isConsecutivePeriod(c.usage.dailyPeriods[c.examDate][teacherID], c.period) {
+	if (c.avoidConsec || t.ExamNoConsecutive) && c.usage.hasConsecutiveSpan(teacherID, c.examDate, c.period, c.timeRange) {
 		p += 4
 	}
 	if c.preventSameRoom && baseClass != "" && c.usage.hasVisitedRoom(teacherID, baseClass) {
@@ -51,7 +56,7 @@ func shouldExcludeForSubject(
 		if len(authorIDs) > 0 {
 			return slices.Contains(authorIDs, t.ID)
 		}
-		return roomOrSpecMatchesTeacherSubject(roomLabel, specSubject, t.Subject)
+		return teacherMatchesSubjectAll(roomLabel, specSubject, t)
 	}
 	if mode == "GRADE_ONLY" {
 		tokens := effectiveRoomSubjects(roomLabel, specSubject)
@@ -69,7 +74,7 @@ func shouldExcludeForSubject(
 			return false
 		}
 	}
-	return roomOrSpecMatchesTeacherSubject(roomLabel, specSubject, t.Subject)
+	return teacherMatchesSubjectAll(roomLabel, specSubject, t)
 }
 
 func pickBestTeacherForRole(
@@ -82,25 +87,27 @@ func pickBestTeacherForRole(
 	ctx rolePickCtx,
 ) *protocol.Teacher {
 	baseClass := extractRoomBaseClass(roomLabel)
-	pk := fmt.Sprintf("%s#%d", ctx.examDate, ctx.period)
-	used := ctx.usage.usedPerPeriod[pk]
+	isSelfStudy := targetRole == "SELF_STUDY"
 
 	filterCands := func(enforceMaxCap bool) []protocol.Teacher {
 		var candidates []protocol.Teacher
 		for _, t := range teachers {
-			if used[t.ID] || isUnavailableOnDate(ctx.unavailByDate, ctx.examDate, t.ID) {
+			if ctx.usage.hasTimeConflict(t.ID, ctx.examDate, ctx.period, ctx.timeRange, ctx.bufferMin) || isUnavailableOnDate(ctx.unavailByDate, ctx.examDate, t.ID) {
 				continue
 			}
-			if t.ExamNoConsecutive && isConsecutivePeriod(ctx.usage.dailyPeriods[ctx.examDate][t.ID], ctx.period) {
+			if busy, _ := isBusyByRegularClass(ctx.regularClassBusy, ctx.examDate, t.ID, ctx.period, ctx.timeRange, ctx.bufferMin); busy {
+				continue
+			}
+			if t.ExamNoConsecutive && ctx.usage.hasConsecutiveSpan(t.ID, ctx.examDate, ctx.period, ctx.timeRange) {
 				continue
 			}
 			if enforceMaxCap && t.ExamMaxCount > 0 && ctx.usage.currentCount[t.ID] >= t.ExamMaxCount {
 				continue
 			}
-			if baseClass != "" && strings.EqualFold(strings.TrimSpace(t.HomeroomClass), baseClass) {
+			if !isSelfStudy && baseClass != "" && strings.EqualFold(strings.TrimSpace(t.HomeroomClass), baseClass) {
 				continue
 			}
-			if !allowSubject && shouldExcludeForSubject(ctx.subjectExcludeMode, ctx.grade, roomLabel, forbiddenSubject, ctx.authorIDs, t, ctx.gradeSubjectTeachers) {
+			if !isSelfStudy && !allowSubject && shouldExcludeForSubject(ctx.subjectExcludeMode, ctx.grade, roomLabel, forbiddenSubject, ctx.authorIDs, t, ctx.gradeSubjectTeachers) {
 				continue
 			}
 			candidates = append(candidates, t)
@@ -115,6 +122,16 @@ func pickBestTeacherForRole(
 	if len(candidates) == 0 {
 		return nil
 	}
+	// 무시험 학년 자습감독 시 담임 우선 옵션이 켜져 있으면 해당 반 담임을 최우선 배정
+	if isSelfStudy && ctx.homeroomFirst && baseClass != "" {
+		for i := range candidates {
+			if strings.EqualFold(strings.TrimSpace(candidates[i].HomeroomClass), baseClass) {
+				picked := candidates[i]
+				return &picked
+			}
+		}
+	}
+	useFatigue := ctx.fatigueBalanceOn || ctx.balanceMode == "FATIGUE"
 	sort.Slice(candidates, func(i, j int) bool {
 		pi := ctx.penalty(candidates[i].ID, baseClass, candidates[i])
 		pj := ctx.penalty(candidates[j].ID, baseClass, candidates[j])
@@ -124,7 +141,16 @@ func pickBestTeacherForRole(
 		li, lj := load[candidates[i].ID], load[candidates[j].ID]
 		effTotI := li.Total + candidates[i].ExamReductionWeight
 		effTotJ := lj.Total + candidates[j].ExamReductionWeight
-		if ctx.balanceMode == "STRICT_ROLE" {
+		if useFatigue {
+			fi := li.Fatigue + float64(candidates[i].ExamReductionWeight)
+			fj := lj.Fatigue + float64(candidates[j].ExamReductionWeight)
+			if fi != fj {
+				return fi < fj
+			}
+			if effTotI != effTotJ {
+				return effTotI < effTotJ
+			}
+		} else if ctx.balanceMode == "STRICT_ROLE" {
 			ri, rj := roleCount(li, targetRole), roleCount(lj, targetRole)
 			if ri != rj {
 				return ri < rj
@@ -189,7 +215,7 @@ func pickHonoraryParent(
 }
 
 func sortSlotsOrder(slots []protocol.ExamSlot) {
-	roleRank := map[string]int{"CORRIDOR": 0, "MAIN": 1, "SUB": 2, "HONORARY": 3, "STUDY_HALL": 4}
+	roleRank := map[string]int{"CORRIDOR": 0, "MAIN": 1, "SUB": 2, "HONORARY": 3, "SELF_STUDY": 4, "STUDY_HALL": 5}
 	sort.SliceStable(slots, func(i, j int) bool {
 		if slots[i].ExamDate != slots[j].ExamDate {
 			return slots[i].ExamDate < slots[j].ExamDate

@@ -183,7 +183,8 @@ func (s *Service) GenerateAndSave(cfg protocol.ExamConfig, specs []ExamPeriodSpe
 	}
 	unavailByDate := buildUnavailableByDate(s.store, cfg.ExamDates)
 	gradeSubjectTeachers := buildGradeSubjectTeacherMap(s.store)
-	slots := AssignSlotsMultiDayWithContext(cfg, specs, teachers, unavailByDate, gradeSubjectTeachers)
+	regularClassBusy, _ := buildRegularClassBusyMap(s.store, cfg, specs)
+	slots := AssignSlotsFull(cfg, specs, teachers, unavailByDate, gradeSubjectTeachers, regularClassBusy)
 
 	if err := s.store.WithTx(func(tx *database.TxStore) error {
 		if cErr := tx.ClearCollections("exam_specs", "exam_configs", "exam_slots"); cErr != nil {
@@ -303,11 +304,16 @@ func (s *Service) RecommendSubstitutes(slotID string) ([]protocol.Teacher, error
 		return nil, fmt.Errorf("감독 슬롯(%s)을 찾을 수 없습니다", slotID)
 	}
 
+	cfg, _ := s.GetConfig()
 	unavail := buildUnavailableTeachersForDate(s.store, target.ExamDate)
+	regBusy, _ := buildRegularClassBusyMap(s.store, cfg, s.ListSpecs())
+	targetRange := SlotTimeRange(*target)
 	busyTeachers := make(map[string]bool)
 	for _, sl := range slots {
-		if sl.Period == target.Period && (target.ExamDate == "" || sl.ExamDate == "" || sl.ExamDate == target.ExamDate) {
-			busyTeachers[sl.TeacherID] = true
+		if target.ExamDate == "" || sl.ExamDate == "" || sl.ExamDate == target.ExamDate {
+			if AreTimeSlotsConflicting(target.ExamDate, target.Period, targetRange, sl.ExamDate, sl.Period, SlotTimeRange(sl), cfg.TransitionBufferMinutes) {
+				busyTeachers[sl.TeacherID] = true
+			}
 		}
 	}
 
@@ -317,9 +323,13 @@ func (s *Service) RecommendSubstitutes(slotID string) ([]protocol.Teacher, error
 	}
 	roomPrefix := extractRoomBaseClass(target.RoomName)
 	isSpecialRoom := isSpecialClassExamRoom(target.RoomName)
+	nonRoomRole := target.SlotRole == "CORRIDOR" || target.SlotRole == "SELF_STUDY" || target.SlotRole == "STUDY_HALL"
 	var recs []protocol.Teacher
 	for _, t := range teachers {
 		if t.IsParentHonorary || protocol.IsSystemAdminAccount(t) || busyTeachers[t.ID] || unavail[t.ID] != "" {
+			continue
+		}
+		if busy, _ := isBusyByRegularClass(regBusy, target.ExamDate, t.ID, target.Period, targetRange, cfg.TransitionBufferMinutes); busy {
 			continue
 		}
 		isSpecialCand := isSpecialRoom && isSpecialClassSupervisor(t)
@@ -328,16 +338,15 @@ func (s *Service) RecommendSubstitutes(slotID string) ([]protocol.Teacher, error
 				continue
 			}
 		}
-		if target.SlotRole != "CORRIDOR" && t.HomeroomClass != "" && roomPrefix != "" && strings.EqualFold(t.HomeroomClass, roomPrefix) {
+		if !nonRoomRole && t.HomeroomClass != "" && roomPrefix != "" && strings.EqualFold(t.HomeroomClass, roomPrefix) {
 			continue
 		}
-		if !isSpecialCand && target.SlotRole != "CORRIDOR" && roomOrSpecMatchesTeacherSubject(target.RoomName, target.Subject, t.Subject) {
+		if !isSpecialCand && !nonRoomRole && teacherMatchesSubjectAll(target.RoomName, target.Subject, t) {
 			continue
 		}
 		recs = append(recs, t)
 	}
 	usage := buildSlotUsageMaps(slots)
-	cfg, _ := s.GetConfig()
 	sort.Slice(recs, func(i, j int) bool {
 		if isSpecialRoom {
 			si := isSpecialClassSupervisor(recs[i])
@@ -353,8 +362,8 @@ func (s *Service) RecommendSubstitutes(slotID string) ([]protocol.Teacher, error
 				return !capI
 			}
 		}
-		consecI := isConsecutivePeriod(usage.dailyPeriods[target.ExamDate][recs[i].ID], target.Period)
-		consecJ := isConsecutivePeriod(usage.dailyPeriods[target.ExamDate][recs[j].ID], target.Period)
+		consecI := usage.hasConsecutiveSpan(recs[i].ID, target.ExamDate, target.Period, targetRange)
+		consecJ := usage.hasConsecutiveSpan(recs[j].ID, target.ExamDate, target.Period, targetRange)
 		if consecI != consecJ {
 			return !consecI
 		}

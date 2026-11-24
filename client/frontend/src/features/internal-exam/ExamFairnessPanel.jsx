@@ -98,6 +98,14 @@ export default function ExamFairnessPanel({ serverUrl, user, fairness, isExamAdm
               정감독 횟수: {fairness.minMain}~{fairness.maxMain}회 (편차 {fairness.mainGap}회)
             </span>
           )}
+          {fairness.maxFatigue > 0 && (
+            <span className={`badge ${fairness.fatigueGap <= 1.2 ? "badge-green" : "badge-amber"}`}>
+              피로도 지수: {fairness.minFatigue}~{fairness.maxFatigue} (편차 {fairness.fatigueGap})
+            </span>
+          )}
+          <span className={`badge ${(fairness.overlapConflictCount || 0) === 0 ? "badge-green" : "badge-red"}`}>
+            시각 겹침 {fairness.overlapConflictCount || 0}건
+          </span>
           {isExamAdmin && (
             <>
               <button
@@ -166,7 +174,8 @@ export default function ExamFairnessPanel({ serverUrl, user, fairness, isExamAdm
               <th>참여 / 감면·제외 설정</th>
               <th>상한 · 가중 · 연강금지</th>
               <th>기실시 누적 (정/부/복도)</th>
-              <th>이번 시험 (정/부/복도)</th>
+              <th>이번 시험 (정/부/복도/자습)</th>
+              <th>감독시간 · 피로도</th>
               <th>1년 합계 (정 / 부 / 복도)</th>
               <th>1년 총 횟수</th>
             </tr>
@@ -257,7 +266,13 @@ export default function ExamFairnessPanel({ serverUrl, user, fairness, isExamAdm
                   {st.baseMain} / {st.baseSub} / {st.baseCorridor} ({st.baseTotal})
                 </td>
                 <td>
-                  {st.currentMain} / {st.currentSub} / {st.currentCorridor} ({st.currentTotal})
+                  {st.currentMain} / {st.currentSub} / {st.currentCorridor} / {st.currentSelfStudy || 0} ({st.currentTotal})
+                </td>
+                <td style={{ fontVariantNumeric: "tabular-nums" }}>
+                  <span style={{ fontSize: 12, color: "#475569", marginRight: 6 }}>{st.currentMinutes || 0}분</span>
+                  <span className={`badge ${(st.fatigueScore || 0) >= (fairness.maxFatigue || 0) && (fairness.fatigueGap || 0) > 1.2 ? "badge-amber" : "badge-gray"}`}>
+                    {(st.fatigueScore || 0).toFixed(2)}
+                  </span>
                 </td>
                 <td>
                   {st.projectedMain} / {st.projectedSub} / {st.projectedCorridor}

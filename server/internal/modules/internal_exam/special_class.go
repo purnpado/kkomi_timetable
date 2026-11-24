@@ -1,7 +1,6 @@
 package internal_exam
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -67,11 +66,12 @@ func pickSpecialTeacherForRoom(
 	load map[string]*roleLoad,
 	ctx rolePickCtx,
 ) *protocol.Teacher {
-	pk := fmt.Sprintf("%s#%d", ctx.examDate, ctx.period)
-	used := ctx.usage.usedPerPeriod[pk]
 	var candidates []protocol.Teacher
 	for _, t := range specialTeachers {
-		if used[t.ID] || isUnavailableOnDate(ctx.unavailByDate, ctx.examDate, t.ID) {
+		if ctx.usage.hasTimeConflict(t.ID, ctx.examDate, ctx.period, ctx.timeRange, ctx.bufferMin) || isUnavailableOnDate(ctx.unavailByDate, ctx.examDate, t.ID) {
+			continue
+		}
+		if busy, _ := isBusyByRegularClass(ctx.regularClassBusy, ctx.examDate, t.ID, ctx.period, ctx.timeRange, ctx.bufferMin); busy {
 			continue
 		}
 		candidates = append(candidates, t)

@@ -1,7 +1,6 @@
 package internal_exam
 
 import (
-	"fmt"
 	"sort"
 
 	"kkomi-timetable/pkg/protocol"
@@ -12,43 +11,60 @@ func equalizeAnnualLoadsWithConstraints(
 	slots []protocol.ExamSlot,
 	regularTeachers []protocol.Teacher,
 	load map[string]*roleLoad,
-	deputyMode bool,
+	cfg protocol.ExamConfig,
 	unavailByDate map[string]map[string]string,
-	avoidConsecutive bool,
-	maxDaily int,
+	regularClassBusy map[string]map[string][]regularClassBusyWindow,
 ) {
 	if len(regularTeachers) < 2 || len(slots) == 0 {
 		return
 	}
+	deputyMode := cfg.DeputyMode
+	avoidConsecutive := cfg.AvoidConsecutive
+	maxDaily := cfg.MaxDailyPerTeacher
+	bufferMin := cfg.TransitionBufferMinutes
+	weights := EffectiveFatigueWeights(cfg)
+
 	tByID := make(map[string]protocol.Teacher, len(regularTeachers))
 	for _, t := range regularTeachers {
 		tByID[t.ID] = t
-	}
-	slotKey := func(sl protocol.ExamSlot) string {
-		return fmt.Sprintf("%s#%d", sl.ExamDate, sl.Period)
 	}
 	usage := buildSlotUsageMaps(slots)
 
 	effTotal := func(t protocol.Teacher) int {
 		return load[t.ID].Total + t.ExamReductionWeight
 	}
+	effFatigue := func(t protocol.Teacher) float64 {
+		return load[t.ID].Fatigue + float64(t.ExamReductionWeight)
+	}
 
 	canAssignTo := func(t protocol.Teacher, sl protocol.ExamSlot, removeSlot *protocol.ExamSlot, allowSubjectCorridor bool) bool {
 		if !canTeacherFitSlot(t, sl, allowSubjectCorridor, tByID, unavailByDate) {
 			return false
 		}
+		tr := SlotTimeRange(sl)
+		if busy, _ := isBusyByRegularClass(regularClassBusy, sl.ExamDate, t.ID, sl.Period, tr, bufferMin); busy {
+			return false
+		}
 		if t.ExamMaxCount > 0 && removeSlot == nil && usage.currentCount[t.ID] >= t.ExamMaxCount {
 			return false
 		}
-		exclP := -1
 		if removeSlot == nil || removeSlot.ExamDate != sl.ExamDate {
 			if maxDaily > 0 && usage.dailyCount[sl.ExamDate][t.ID] >= maxDaily {
 				return false
 			}
-		} else {
-			exclP = removeSlot.Period
 		}
-		if (avoidConsecutive || t.ExamNoConsecutive) && isConsecutiveExcluding(usage.dailyPeriods[sl.ExamDate][t.ID], sl.Period, exclP) {
+		if removeSlot != nil && removeSlot.ExamDate == sl.ExamDate {
+			rTr := SlotTimeRange(*removeSlot)
+			usage.markSpan(t.ID, removeSlot.ExamDate, removeSlot.Period, rTr, "", "", false)
+			conflict := usage.hasTimeConflict(t.ID, sl.ExamDate, sl.Period, tr, bufferMin)
+			consec := (avoidConsecutive || t.ExamNoConsecutive) && usage.hasConsecutiveSpan(t.ID, sl.ExamDate, sl.Period, tr)
+			usage.markSpan(t.ID, removeSlot.ExamDate, removeSlot.Period, rTr, removeSlot.RoomName, removeSlot.SlotRole, true)
+			return !conflict && !consec
+		}
+		if usage.hasTimeConflict(t.ID, sl.ExamDate, sl.Period, tr, bufferMin) {
+			return false
+		}
+		if (avoidConsecutive || t.ExamNoConsecutive) && usage.hasConsecutiveSpan(t.ID, sl.ExamDate, sl.Period, tr) {
 			return false
 		}
 		return true
@@ -58,10 +74,14 @@ func equalizeAnnualLoadsWithConstraints(
 		sl := slots[idx]
 		oldID := sl.TeacherID
 		role := sl.SlotRole
-		usage.mark(oldID, sl.ExamDate, sl.Period, false)
-		usage.mark(newT.ID, sl.ExamDate, sl.Period, true)
+		tr := SlotTimeRange(sl)
+		fp := SlotFatiguePoints(sl, weights)
+		usage.markSpan(oldID, sl.ExamDate, sl.Period, tr, "", "", false)
+		usage.markSpan(newT.ID, sl.ExamDate, sl.Period, tr, sl.RoomName, role, true)
 		load[oldID].add(role, -1)
+		load[oldID].addFatigue(-fp)
 		load[newT.ID].add(role, 1)
+		load[newT.ID].addFatigue(fp)
 		slots[idx].TeacherID = newT.ID
 		slots[idx].TeacherName = newT.Name
 	}
@@ -82,7 +102,6 @@ func equalizeAnnualLoadsWithConstraints(
 			break
 		}
 		moved := false
-		// 직접 이관: effTotal >= minTot+2 교사의 슬롯을 effTotal <= old-2 교사에게 전달
 		for i := range slots {
 			oldID := slots[i].TeacherID
 			oldT, ok := tByID[oldID]
@@ -93,9 +112,8 @@ func equalizeAnnualLoadsWithConstraints(
 			if oldEff < minTot+2 {
 				continue
 			}
-			k := slotKey(slots[i])
 			for _, cand := range regularTeachers {
-				if effTotal(cand) > oldEff-2 || usage.usedPerPeriod[k][cand.ID] {
+				if effTotal(cand) > oldEff-2 {
 					continue
 				}
 				if canAssignTo(cand, slots[i], nil, true) {
@@ -111,7 +129,6 @@ func equalizeAnnualLoadsWithConstraints(
 		if moved {
 			continue
 		}
-		// 1단계 경유 이관: high(T1) -> mid(T2), mid(T2) -> low(T3)
 		for i := range slots {
 			hID := slots[i].TeacherID
 			hT, ok := tByID[hID]
@@ -119,22 +136,20 @@ func equalizeAnnualLoadsWithConstraints(
 				continue
 			}
 			hEff := effTotal(hT)
-			ki := slotKey(slots[i])
 			for j := range slots {
 				mID := slots[j].TeacherID
 				if i == j || mID == hID {
 					continue
 				}
 				midT, ok := tByID[mID]
-				if !ok || usage.usedPerPeriod[ki][midT.ID] || !canAssignTo(midT, slots[i], &slots[j], true) {
+				if !ok || !canAssignTo(midT, slots[i], &slots[j], true) {
 					continue
 				}
-				kj := slotKey(slots[j])
 				for _, lowT := range regularTeachers {
 					if lowT.ID == hID || lowT.ID == mID || effTotal(lowT) > hEff-2 {
 						continue
 					}
-					if !usage.usedPerPeriod[kj][lowT.ID] && canAssignTo(lowT, slots[j], nil, true) {
+					if canAssignTo(lowT, slots[j], nil, true) {
 						moveSlot(j, lowT)
 						moveSlot(i, midT)
 						moved = true
@@ -154,96 +169,157 @@ func equalizeAnnualLoadsWithConstraints(
 		}
 	}
 
-	if !deputyMode {
-		return
+	// 2단계: 정·부감독 동시 운영 시 정감독(MAIN) 횟수도 균등하게 평탄화
+	if deputyMode {
+		for iter := 0; iter < 80; iter++ {
+			minM, maxM, minTot := 1<<30, -1, 1<<30
+			for _, t := range regularTeachers {
+				if load[t.ID].Main < minM {
+					minM = load[t.ID].Main
+				}
+				if load[t.ID].Main > maxM {
+					maxM = load[t.ID].Main
+				}
+				if load[t.ID].Total < minTot {
+					minTot = load[t.ID].Total
+				}
+			}
+			if maxM-minM <= 1 {
+				break
+			}
+			swapped := false
+			for i := range slots {
+				if slots[i].SlotRole != "MAIN" {
+					continue
+				}
+				aID := slots[i].TeacherID
+				aT, okA := tByID[aID]
+				if !okA || load[aID].Main < minM+2 {
+					continue
+				}
+				for j := range slots {
+					if slots[j].SlotRole != "SUB" || slots[j].ExamDate != slots[i].ExamDate || slots[j].Period != slots[i].Period {
+						continue
+					}
+					bID := slots[j].TeacherID
+					bT, okB := tByID[bID]
+					if !okB || bID == aID || load[bID].Main > load[aID].Main-2 {
+						continue
+					}
+					if canTeacherFitSlot(aT, slots[j], false, tByID, unavailByDate) &&
+						canTeacherFitSlot(bT, slots[i], false, tByID, unavailByDate) {
+						fpI, fpJ := SlotFatiguePoints(slots[i], weights), SlotFatiguePoints(slots[j], weights)
+						load[aID].add("MAIN", -1)
+						load[aID].add("SUB", 1)
+						load[aID].addFatigue(fpJ - fpI)
+						load[bID].add("SUB", -1)
+						load[bID].add("MAIN", 1)
+						load[bID].addFatigue(fpI - fpJ)
+						slots[i].TeacherID, slots[i].TeacherName = bT.ID, bT.Name
+						slots[j].TeacherID, slots[j].TeacherName = aT.ID, aT.Name
+						swapped = true
+						break
+					}
+				}
+				if swapped {
+					break
+				}
+			}
+			if swapped {
+				continue
+			}
+			for i := range slots {
+				if slots[i].SlotRole != "MAIN" {
+					continue
+				}
+				aID := slots[i].TeacherID
+				if _, ok := tByID[aID]; !ok || load[aID].Main < minM+2 {
+					continue
+				}
+				for _, bT := range regularTeachers {
+					if load[bT.ID].Main > load[aID].Main-2 || load[bT.ID].Total+1 > minTot+1 {
+						continue
+					}
+					if canAssignTo(bT, slots[i], nil, false) {
+						moveSlot(i, bT)
+						swapped = true
+						break
+					}
+				}
+				if swapped {
+					break
+				}
+			}
+			if !swapped {
+				break
+			}
+		}
 	}
 
-	// 2단계: 정·부감독 동시 운영 시 정감독(MAIN) 횟수도 균등하게 평탄화
-	for iter := 0; iter < 80; iter++ {
-		minM, maxM, minTot := 1<<30, -1, 1<<30
-		for _, t := range regularTeachers {
-			if load[t.ID].Main < minM {
-				minM = load[t.ID].Main
-			}
-			if load[t.ID].Main > maxM {
-				maxM = load[t.ID].Main
-			}
-			if load[t.ID].Total < minTot {
-				minTot = load[t.ID].Total
-			}
-		}
-		if maxM-minM <= 1 {
-			break
-		}
-		swapped := false
-		// 동일 날짜·교시 내 MAIN(고정감독 교사) <-> SUB(저정감독 교사) 역할 맞교환
-		for i := range slots {
-			if slots[i].SlotRole != "MAIN" {
-				continue
-			}
-			aID := slots[i].TeacherID
-			aT, okA := tByID[aID]
-			if !okA || load[aID].Main < minM+2 {
-				continue
-			}
-			ki := slotKey(slots[i])
-			for j := range slots {
-				if slots[j].SlotRole != "SUB" || slotKey(slots[j]) != ki {
+	// 3단계: 피로도 지수 평탄화 (총 시수 편차를 유지하며 고피로도 ↔ 저피로도 슬롯 맞교환)
+	if cfg.FatigueBalanceOn || cfg.BalanceMode == "FATIGUE" {
+		for iter := 0; iter < 60; iter++ {
+			swapped := false
+			for i := range slots {
+				if slots[i].SlotRole == "HONORARY" {
 					continue
 				}
-				bID := slots[j].TeacherID
-				bT, okB := tByID[bID]
-				if !okB || bID == aID || load[bID].Main > load[aID].Main-2 {
+				aT, okA := tByID[slots[i].TeacherID]
+				if !okA {
 					continue
 				}
-				if canTeacherFitSlot(aT, slots[j], false, tByID, unavailByDate) &&
-					canTeacherFitSlot(bT, slots[i], false, tByID, unavailByDate) {
-					load[aID].add("MAIN", -1)
-					load[aID].add("SUB", 1)
-					load[bID].add("SUB", -1)
-					load[bID].add("MAIN", 1)
+				fpI := SlotFatiguePoints(slots[i], weights)
+				for j := i + 1; j < len(slots); j++ {
+					if slots[j].SlotRole == "HONORARY" || slots[j].TeacherID == aT.ID {
+						continue
+					}
+					bT, okB := tByID[slots[j].TeacherID]
+					if !okB {
+						continue
+					}
+					fpJ := SlotFatiguePoints(slots[j], weights)
+					if fpI == fpJ {
+						continue
+					}
+					fA, fB := effFatigue(aT), effFatigue(bT)
+					curGap := fA - fB
+					if curGap < 0 {
+						curGap = -curGap
+					}
+					newA, newB := fA-fpI+fpJ, fB-fpJ+fpI
+					newGap := newA - newB
+					if newGap < 0 {
+						newGap = -newGap
+					}
+					if newGap+0.05 >= curGap {
+						continue
+					}
+					if !canAssignTo(bT, slots[i], &slots[j], true) || !canAssignTo(aT, slots[j], &slots[i], true) {
+						continue
+					}
+					trI, trJ := SlotTimeRange(slots[i]), SlotTimeRange(slots[j])
+					usage.markSpan(aT.ID, slots[i].ExamDate, slots[i].Period, trI, "", "", false)
+					usage.markSpan(bT.ID, slots[j].ExamDate, slots[j].Period, trJ, "", "", false)
+					usage.markSpan(bT.ID, slots[i].ExamDate, slots[i].Period, trI, slots[i].RoomName, slots[i].SlotRole, true)
+					usage.markSpan(aT.ID, slots[j].ExamDate, slots[j].Period, trJ, slots[j].RoomName, slots[j].SlotRole, true)
+					load[aT.ID].add(slots[i].SlotRole, -1)
+					load[aT.ID].add(slots[j].SlotRole, 1)
+					load[aT.ID].addFatigue(fpJ - fpI)
+					load[bT.ID].add(slots[j].SlotRole, -1)
+					load[bT.ID].add(slots[i].SlotRole, 1)
+					load[bT.ID].addFatigue(fpI - fpJ)
 					slots[i].TeacherID, slots[i].TeacherName = bT.ID, bT.Name
 					slots[j].TeacherID, slots[j].TeacherName = aT.ID, aT.Name
 					swapped = true
 					break
 				}
-			}
-			if swapped {
-				break
-			}
-		}
-		if swapped {
-			continue
-		}
-		// 총 시수 편차 1 이내를 유지하면서 MAIN 슬롯 직접 전달
-		for i := range slots {
-			if slots[i].SlotRole != "MAIN" {
-				continue
-			}
-			aID := slots[i].TeacherID
-			if _, ok := tByID[aID]; !ok || load[aID].Main < minM+2 {
-				continue
-			}
-			k := slotKey(slots[i])
-			for _, bT := range regularTeachers {
-				if load[bT.ID].Main > load[aID].Main-2 || usage.usedPerPeriod[k][bT.ID] {
-					continue
-				}
-				if load[bT.ID].Total+1 > minTot+1 {
-					continue
-				}
-				if canAssignTo(bT, slots[i], nil, false) {
-					moveSlot(i, bT)
-					swapped = true
+				if swapped {
 					break
 				}
 			}
-			if swapped {
+			if !swapped {
 				break
 			}
-		}
-		if !swapped {
-			break
 		}
 	}
 }
@@ -277,7 +353,13 @@ func (s *Service) CalculateFairnessSummary() (protocol.ExamFairnessSummary, erro
 		}
 	}
 
-	dayCount, consecPairs, maxDaily := computeMultiDayFairnessStats(slots, exemptIDs)
+	dayCount, _, maxDaily := computeMultiDayFairnessStats(slots, exemptIDs)
+	fatigueMap, minutesMap, consecMap, overlapConflicts, selfStudyCount := ComputeFatigueMetrics(slots, cfg, exemptIDs)
+	_, regExcludedCount := buildRegularClassBusyMap(s.store, cfg, s.ListSpecs())
+	totalConsecPairs := 0
+	for _, c := range consecMap {
+		totalConsecPairs += c
+	}
 	balanceMode := cfg.BalanceMode
 	if balanceMode == "" {
 		balanceMode = "TOTAL_AND_ROLE"
@@ -285,11 +367,16 @@ func (s *Service) CalculateFairnessSummary() (protocol.ExamFairnessSummary, erro
 	summary := protocol.ExamFairnessSummary{
 		DeputyMode:           cfg.DeputyMode,
 		BalanceMode:          balanceMode,
+		FatigueBalanceOn:     cfg.FatigueBalanceOn || balanceMode == "FATIGUE",
 		ExamDayCount:         dayCount,
-		ConsecutivePairCount: consecPairs,
+		ConsecutivePairCount: totalConsecPairs,
 		MaxDailyAssigned:     maxDaily,
 		MinTotal:             1 << 30,
 		MinMain:              1 << 30,
+		MinFatigue:           1e9,
+		OverlapConflictCount: overlapConflicts,
+		SelfStudySlotCount:   selfStudyCount,
+		RegularClassExcluded: regExcludedCount,
 	}
 
 	for _, t := range teachers {
@@ -299,9 +386,9 @@ func (s *Service) CalculateFairnessSummary() (protocol.ExamFairnessSummary, erro
 		exempt, reason := IsEffectiveExamExempt(t)
 		bm, bs, bc, btot := EffectiveBaseCounts(t)
 		cur := curMap[t.ID]
-		cm, cs, cc, ctot := 0, 0, 0, 0
+		cm, cs, cc, css, ctot := 0, 0, 0, 0, 0
 		if cur != nil {
-			cm, cs, cc, ctot = cur.Main, cur.Sub, cur.Corridor, cur.Total
+			cm, cs, cc, css, ctot = cur.Main, cur.Sub, cur.Corridor, cur.SelfStudy+cur.StudyHall, cur.Total
 		}
 		stat := protocol.ExamFairnessStat{
 			TeacherID:           t.ID,
@@ -316,17 +403,21 @@ func (s *Service) CalculateFairnessSummary() (protocol.ExamFairnessSummary, erro
 			ExamNoConsecutive:   t.ExamNoConsecutive,
 			ExamReductionReason: t.ExamReductionReason,
 			BaseMain:            bm,
-			BaseSub:           bs,
-			BaseCorridor:      bc,
-			BaseTotal:         btot,
-			CurrentMain:       cm,
-			CurrentSub:        cs,
-			CurrentCorridor:   cc,
-			CurrentTotal:      ctot,
-			ProjectedMain:     bm + cm,
-			ProjectedSub:      bs + cs,
-			ProjectedCorridor: bc + cc,
-			ProjectedTotal:    btot + ctot,
+			BaseSub:             bs,
+			BaseCorridor:        bc,
+			BaseTotal:           btot,
+			CurrentMain:         cm,
+			CurrentSub:          cs,
+			CurrentCorridor:     cc,
+			CurrentSelfStudy:    css,
+			CurrentTotal:        ctot,
+			CurrentMinutes:      minutesMap[t.ID],
+			FatigueScore:        fatigueMap[t.ID],
+			ConsecutiveCount:    consecMap[t.ID],
+			ProjectedMain:       bm + cm,
+			ProjectedSub:        bs + cs,
+			ProjectedCorridor:   bc + cc,
+			ProjectedTotal:      btot + ctot,
 		}
 		summary.Stats = append(summary.Stats, stat)
 		if exempt {
@@ -346,13 +437,20 @@ func (s *Service) CalculateFairnessSummary() (protocol.ExamFairnessSummary, erro
 		if stat.ProjectedMain > summary.MaxMain {
 			summary.MaxMain = stat.ProjectedMain
 		}
+		if stat.FatigueScore < summary.MinFatigue {
+			summary.MinFatigue = stat.FatigueScore
+		}
+		if stat.FatigueScore > summary.MaxFatigue {
+			summary.MaxFatigue = stat.FatigueScore
+		}
 	}
 
 	if summary.EligibleCount == 0 {
-		summary.MinTotal, summary.MinMain = 0, 0
+		summary.MinTotal, summary.MinMain, summary.MinFatigue = 0, 0, 0
 	} else {
 		summary.MaxGap = summary.MaxTotal - summary.MinTotal
 		summary.MainGap = summary.MaxMain - summary.MinMain
+		summary.FatigueGap = round2(summary.MaxFatigue - summary.MinFatigue)
 	}
 
 	sort.Slice(summary.Stats, func(i, j int) bool {

@@ -252,9 +252,14 @@ type ExamConfig struct {
 	BalanceMode          string              `json:"balanceMode,omitempty"`       // "TOTAL_AND_ROLE"(연간총계+역할균형) | "STRICT_ROLE"(정·부 각각 균등)
 	HonoraryParentOn     bool                `json:"honoraryParentOn"`            // 학부모 명예감독 선택적(On/Off) 투입
 	SubjectTeacherPolicy  SubjectHandlingMode `json:"subjectTeacherPolicy"`           // 담당과목 시험 교시 처리 (CORRIDOR_FIRST 기본)
-	PreventSameRoomRepeat bool                `json:"preventSameRoomRepeat,omitempty"`  // 동일 교사 같은 고사실 중복 배정 금지
-	SubjectExcludeMode    string              `json:"subjectExcludeMode,omitempty"`     // ALL_SUBJECT(기본) | GRADE_ONLY(해당학년담당) | AUTHORS_ONLY(출제교사만)
-	CountsCommitted       bool                `json:"countsCommitted,omitempty"`        // 이번 시험 감독 횟수가 연간 누적에 확정 반영되었는지 여부 (이중 누적 방지)
+	PreventSameRoomRepeat   bool                `json:"preventSameRoomRepeat,omitempty"`   // 동일 교사 같은 고사실 중복 배정 금지
+	SubjectExcludeMode      string              `json:"subjectExcludeMode,omitempty"`      // ALL_SUBJECT(기본) | GRADE_ONLY(해당학년담당) | AUTHORS_ONLY(출제교사만)
+	CountsCommitted         bool                `json:"countsCommitted,omitempty"`         // 이번 시험 감독 횟수가 연간 누적에 확정 반영되었는지 여부 (이중 누적 방지)
+	GradeModes              map[int]string      `json:"gradeModes,omitempty"`              // 학년별 시험 운영 모드: "EXAM"(기본) | "SELF_STUDY"(자습감독) | "REGULAR_CLASS"(정규수업 유지)
+	SelfStudyHomeroomFirst  bool                `json:"selfStudyHomeroomFirst,omitempty"`  // 무시험 학년 자습감독 시 담임교사 우선 배정 여부
+	TransitionBufferMinutes int                 `json:"transitionBufferMinutes,omitempty"` // 교시 간 이동 최소 여유시간(분, 기본 0)
+	FatigueBalanceOn        bool                `json:"fatigueBalanceOn,omitempty"`        // 피로도 지수 균등화 활성화 여부
+	FatigueWeights          map[string]float64  `json:"fatigueWeights,omitempty"`          // 역할별 피로도 가중치(MAIN/ISOLATED/SUB/CORRIDOR/SELF_STUDY/STUDY_HALL/CONSECUTIVE)
 }
 
 // ExamSlot은 지필고사 교시별 고사장/복도감독 배정 항목입니다.
@@ -263,14 +268,15 @@ type ExamSlot struct {
 	ExamID           string `json:"examId"`
 	ExamDate         string `json:"examDate"`
 	Period           int    `json:"period"`
-	StartTime        string `json:"startTime"`       // 예: "08:50" (과목별 시작 시각)
-	EndTime          string `json:"endTime"`         // 예: "09:35" (과목별 종료 시각)
-	DurationMinutes  int    `json:"durationMinutes"` // 예: 45 (과목별 시험 시간 분)
+	StartTime        string `json:"startTime"`             // 예: "08:50" (과목별 시작 시각)
+	EndTime          string `json:"endTime"`               // 예: "09:35" (과목별 종료 시각)
+	DurationMinutes  int    `json:"durationMinutes"`       // 예: 45 (과목별 시험 시간 분)
 	Grade            int    `json:"grade"`
 	Subject          string `json:"subject"`
-	SlotRole         string `json:"slotRole"`         // "MAIN"(정감독), "SUB"(부감독), "CORRIDOR"(복도감독), "HONORARY"(학부모명예)
-	RoomName         string `json:"roomName"`         // 봉인 중일 때 일반 교사에게는 "🔒 당일 08:20 공개"로 마스킹됨
-	ActualRoomHidden bool   `json:"actualRoomHidden"` // 마스킹 표시 여부
+	SessionMode      string `json:"sessionMode,omitempty"` // "EXAM"(기본) | "SELF_STUDY"(자유학기·무시험 자습감독)
+	SlotRole         string `json:"slotRole"`              // "MAIN"(정감독), "SUB"(부감독), "CORRIDOR"(복도감독), "SELF_STUDY"(자습감독), "STUDY_HALL"(공강자습), "HONORARY"(학부모명예)
+	RoomName         string `json:"roomName"`              // 봉인 중일 때 일반 교사에게는 "🔒 당일 08:20 공개"로 마스킹됨
+	ActualRoomHidden bool   `json:"actualRoomHidden"`      // 마스킹 표시 여부
 	TeacherID        string `json:"teacherId"`
 	TeacherName      string `json:"teacherName"`
 	Note             string `json:"note"`

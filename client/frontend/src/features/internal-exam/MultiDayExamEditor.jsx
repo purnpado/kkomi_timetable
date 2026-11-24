@@ -1,12 +1,47 @@
 import React, { useMemo, useState } from "react";
-import { CalendarRange, Clock, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarRange, Clock, Plus, Trash2 } from "lucide-react";
+import Time24Input from "../../components/Time24Input";
+
+function parseHHMM(hhmm) {
+  const [h, m] = String(hhmm || "").split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function fmtHHMM(totalMin) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
 
 function calcMinutes(start, end) {
-  if (!start || !end) return 45;
-  const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  const diff = eh * 60 + em - (sh * 60 + sm);
-  return diff > 0 ? diff : 45;
+  const s = parseHHMM(start);
+  const e = parseHHMM(end);
+  if (s === null || e === null) return 45;
+  return e > s ? e - s : 45;
+}
+
+function countOverlapPairs(specs, defaultDate, bufferMin) {
+  const buf = Math.max(0, Number(bufferMin) || 0);
+  let pairs = 0;
+  for (let i = 0; i < specs.length; i += 1) {
+    const a = specs[i];
+    if (a.sessionMode === "REGULAR_CLASS") continue;
+    const da = a.examDate || defaultDate || "";
+    const sa = parseHHMM(a.startTime);
+    const ea = parseHHMM(a.endTime);
+    if (sa === null || ea === null || ea <= sa) continue;
+    for (let j = i + 1; j < specs.length; j += 1) {
+      const b = specs[j];
+      if (b.sessionMode === "REGULAR_CLASS") continue;
+      const db = b.examDate || defaultDate || "";
+      if (da !== db || Number(a.period) === Number(b.period)) continue;
+      const sb = parseHHMM(b.startTime);
+      const eb = parseHHMM(b.endTime);
+      if (sb === null || eb === null || eb <= sb) continue;
+      if (sa < eb + buf && sb < ea + buf) pairs += 1;
+    }
+  }
+  return pairs;
 }
 
 function buildWeekdayDates(startISO, dayCount) {
@@ -103,11 +138,28 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
         const next = { ...sp, [field]: val };
         if (field === "startTime" || field === "endTime") {
           next.durationMinutes = calcMinutes(next.startTime, next.endTime);
+        } else if (field === "durationMinutes") {
+          const dur = Math.max(10, Math.min(180, Number(val) || 45));
+          next.durationMinutes = dur;
+          const s = parseHHMM(next.startTime);
+          if (s !== null) next.endTime = fmtHHMM(s + dur);
         }
         return next;
       })
     );
   };
+
+  const setGradeMode = (grade, mode) => {
+    setConfig((prev) => ({
+      ...prev,
+      gradeModes: { ...(prev?.gradeModes || {}), [grade]: mode },
+    }));
+  };
+
+  const crossPeriodOverlapCount = useMemo(
+    () => countOverlapPairs(specs, config?.examDate, config?.transitionBufferMinutes),
+    [specs, config?.examDate, config?.transitionBufferMinutes]
+  );
 
   const activeAddDate = filterDate !== "ALL" ? filterDate : config?.examDate || uniqueDates[0] || "";
   const visibleRows = specs
@@ -186,11 +238,56 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
             type="number"
             min={0}
             max={7}
-            style={{ width: 64, padding: "4px 6px" }}
+            style={{ width: 60, padding: "4px 6px" }}
             value={config?.maxDailyPerTeacher ?? 0}
             onChange={(e) => setConfig({ ...config, maxDailyPerTeacher: Number(e.target.value) })}
           />
           <span style={{ fontSize: 11.5, color: "#64748b" }}>(0=무제한)</span>
+        </label>
+        <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 5 }}>
+          교시 이동 여유:
+          <select
+            className="select"
+            style={{ width: 88, padding: "3px 6px", fontSize: 12 }}
+            value={config?.transitionBufferMinutes ?? 0}
+            onChange={(e) => setConfig({ ...config, transitionBufferMinutes: Number(e.target.value) })}
+          >
+            <option value={0}>0분</option>
+            <option value={5}>5분</option>
+            <option value={10}>10분</option>
+          </select>
+        </label>
+        {crossPeriodOverlapCount > 0 && (
+          <span className="badge badge-amber" title="교시 번호는 다르지만 시·분 구간이 겹치는 행입니다. 자동 배정 시 동일 교사 중복을 원천 차단합니다.">
+            <AlertTriangle size={12} /> 교시 간 시각 겹침 {crossPeriodOverlapCount}쌍 (자동 차단)
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10, padding: "8px 10px", borderRadius: 8, background: "#ffffff", border: "1px solid #e2e8f0" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>학년별 운영(자유학기·무시험):</span>
+        {[1, 2, 3].map((g) => (
+          <label key={g} style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <b>{g}학년</b>
+            <select
+              className="select"
+              style={{ width: 112, padding: "3px 6px", fontSize: 12 }}
+              value={config?.gradeModes?.[g] || "EXAM"}
+              onChange={(e) => setGradeMode(g, e.target.value)}
+            >
+              <option value="EXAM">지필고사</option>
+              <option value="SELF_STUDY">자습감독</option>
+              <option value="REGULAR_CLASS">정규수업 유지</option>
+            </select>
+          </label>
+        ))}
+        <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
+          <input
+            type="checkbox"
+            checked={Boolean(config?.selfStudyHomeroomFirst)}
+            onChange={(e) => setConfig({ ...config, selfStudyHomeroomFirst: e.target.checked })}
+          />
+          자습감독 시 담임 우선
         </label>
       </div>
 
@@ -209,18 +306,42 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
 
       <table className="table">
         <thead>
-          <tr><th>시험일자</th><th>교시</th><th>학년</th><th>시험과목</th><th>시작</th><th>종료</th><th>분</th><th>고사실(쉼표 구분)</th><th>삭제</th></tr>
+          <tr><th>시험일자</th><th>교시</th><th>학년</th><th>운영</th><th>시험과목</th><th>시작(24h)</th><th>종료(24h)</th><th>시간(분)</th><th>고사실(쉼표 구분)</th><th>삭제</th></tr>
         </thead>
         <tbody>
           {visibleRows.map(({ sp, idx }) => (
             <tr key={idx}>
-              <td><input className="input" type="date" style={{ width: 130 }} value={sp.examDate || config?.examDate || ""} onChange={(e) => updateSpec(idx, "examDate", e.target.value)} /></td>
-              <td><input className="input" type="number" min={1} max={7} style={{ width: 52 }} value={sp.period} onChange={(e) => updateSpec(idx, "period", e.target.value)} /></td>
-              <td><input className="input" type="number" min={1} max={3} style={{ width: 52 }} value={sp.grade} onChange={(e) => updateSpec(idx, "grade", e.target.value)} /></td>
-              <td><input className="input" style={{ width: 88 }} value={sp.subject} onChange={(e) => updateSpec(idx, "subject", e.target.value)} /></td>
-              <td><input className="input" type="time" style={{ width: 110 }} value={sp.startTime || "08:50"} onChange={(e) => updateSpec(idx, "startTime", e.target.value)} /></td>
-              <td><input className="input" type="time" style={{ width: 110 }} value={sp.endTime || "09:35"} onChange={(e) => updateSpec(idx, "endTime", e.target.value)} /></td>
-              <td><input className="input" type="number" min={10} max={120} style={{ width: 58 }} value={sp.durationMinutes || 45} onChange={(e) => updateSpec(idx, "durationMinutes", e.target.value)} /></td>
+              <td><input className="input" type="date" style={{ width: 126 }} value={sp.examDate || config?.examDate || ""} onChange={(e) => updateSpec(idx, "examDate", e.target.value)} /></td>
+              <td><input className="input" type="number" min={1} max={7} style={{ width: 48 }} value={sp.period} onChange={(e) => updateSpec(idx, "period", e.target.value)} /></td>
+              <td><input className="input" type="number" min={1} max={3} style={{ width: 48 }} value={sp.grade} onChange={(e) => updateSpec(idx, "grade", e.target.value)} /></td>
+              <td>
+                <select
+                  className="select"
+                  style={{ width: 88, padding: "3px 4px", fontSize: 11.5 }}
+                  value={sp.sessionMode || ""}
+                  onChange={(e) => updateSpec(idx, "sessionMode", e.target.value)}
+                >
+                  <option value="">학년기본</option>
+                  <option value="EXAM">시험</option>
+                  <option value="SELF_STUDY">자습감독</option>
+                  <option value="REGULAR_CLASS">정규수업</option>
+                </select>
+              </td>
+              <td><input className="input" style={{ width: 82 }} value={sp.subject} onChange={(e) => updateSpec(idx, "subject", e.target.value)} /></td>
+              <td><Time24Input style={{ width: 72, padding: "5px 4px", fontSize: 12.5 }} value={sp.startTime || "08:50"} onChange={(v) => updateSpec(idx, "startTime", v)} /></td>
+              <td><Time24Input style={{ width: 72, padding: "5px 4px", fontSize: 12.5 }} value={sp.endTime || "09:35"} onChange={(v) => updateSpec(idx, "endTime", v)} /></td>
+              <td>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <input className="input" type="text" inputMode="numeric" style={{ width: 52, textAlign: "center", padding: "4px 4px" }} value={sp.durationMinutes || 45} onChange={(e) => updateSpec(idx, "durationMinutes", e.target.value.replace(/\D/g, ""))} />
+                  <div style={{ display: "flex", gap: 2 }}>
+                    {[30, 45, 50].map((m) => (
+                      <button key={m} type="button" className="btn btn-sm" style={{ fontSize: 10, padding: "1px 4px", height: 18 }} onClick={() => updateSpec(idx, "durationMinutes", m)}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </td>
               <td>
                 <input
                   className="input"

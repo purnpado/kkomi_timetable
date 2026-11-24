@@ -175,8 +175,26 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                 {examDates.length > 1 ? `${examDates[0]} ~ ${examDates[examDates.length - 1]} · ${examDates.length}일간` : config.examDate}
                 )
               </h2>
-              <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 4 }}>
-                핵심 규칙: <b>담임 자기 반 제외</b> · <b>담당과목 교시 복도감독 우선</b> · 다중일 연강 감독 방지
+              <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                <span>핵심 규칙: <b>담임·교과 자동 배제</b> · <b>시·분 구간 겹침 차단</b> · <b>자유학기 자습/정규수업 연동</b></span>
+                {fairness && (
+                  <>
+                    <span className={`badge ${fairness.overlapConflictCount === 0 ? "badge-green" : "badge-red"}`}>
+                      시각 겹침 {fairness.overlapConflictCount || 0}건
+                    </span>
+                    {fairness.selfStudySlotCount > 0 && (
+                      <span className="badge badge-blue">자습감독 {fairness.selfStudySlotCount}건</span>
+                    )}
+                    {fairness.regularClassExcluded > 0 && (
+                      <span className="badge badge-gray">정규수업 자동제외 {fairness.regularClassExcluded}건</span>
+                    )}
+                    {fairness.maxFatigue > 0 && (
+                      <span className={`badge ${fairness.fatigueGap <= 1.2 ? "badge-green" : "badge-amber"}`}>
+                        피로도 편차 {fairness.fatigueGap}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -215,10 +233,15 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                   <option value="SINGLE">운영 방식: 정감독 1인 단독</option>
                   <option value="DEPUTY">운영 방식: 정·부감독 2인 공동</option>
                 </select>
-                <select className="select" style={{ width: 240 }} value={config.balanceMode || "TOTAL_AND_ROLE"} onChange={(e) => setConfig({ ...config, balanceMode: e.target.value })}>
+                <select className="select" style={{ width: 255 }} value={config.balanceMode || "TOTAL_AND_ROLE"} onChange={(e) => setConfig({ ...config, balanceMode: e.target.value, fatigueBalanceOn: e.target.value === "FATIGUE" ? true : config.fatigueBalanceOn })}>
                   <option value="TOTAL_AND_ROLE">균등 기준: 1년 총 횟수 + 정·부 교차</option>
+                  <option value="FATIGUE">균등 기준: 피로도 지수 + 연간 횟수</option>
                   <option value="STRICT_ROLE">균등 기준: 정감독·부감독 각각 균등</option>
                 </select>
+                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
+                  <input type="checkbox" checked={Boolean(config.fatigueBalanceOn || config.balanceMode === "FATIGUE")} onChange={(e) => setConfig({ ...config, fatigueBalanceOn: e.target.checked })} />
+                  피로도 지수 균등화
+                </label>
                 <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
                   <input type="checkbox" checked={config.honoraryParentOn} onChange={(e) => setConfig({ ...config, honoraryParentOn: e.target.checked })} />
                   학부모 명예감독 투입
@@ -328,8 +351,8 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                 </td>
                 <td>{s.grade}학년 <b>{s.subject}</b></td>
                 <td>
-                  <span className={`badge ${s.slotRole === "CORRIDOR" ? "badge-blue" : s.slotRole === "HONORARY" || s.slotRole === "STUDY_HALL" ? "badge-green" : "badge-gray"}`}>
-                    {s.slotRole === "MAIN" ? "정감독" : s.slotRole === "SUB" ? "부감독" : s.slotRole === "CORRIDOR" ? "복도감독" : s.slotRole === "STUDY_HALL" ? "공강자습" : "학부모명예"}
+                  <span className={`badge ${s.slotRole === "CORRIDOR" ? "badge-blue" : s.slotRole === "HONORARY" || s.slotRole === "STUDY_HALL" || s.slotRole === "SELF_STUDY" ? "badge-green" : "badge-gray"}`}>
+                    {s.slotRole === "MAIN" ? "정감독" : s.slotRole === "SUB" ? "부감독" : s.slotRole === "CORRIDOR" ? "복도감독" : s.slotRole === "SELF_STUDY" ? "자습감독" : s.slotRole === "STUDY_HALL" ? "공강자습" : "학부모명예"}
                   </span>
                 </td>
                 <td>{s.actualRoomHidden ? <span className="badge badge-amber">{s.roomName}</span> : <b>{s.roomName}</b>}</td>
