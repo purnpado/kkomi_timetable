@@ -71,6 +71,30 @@ func newControlAssetHandler(rt *ServerRuntime, onQuit func()) http.Handler {
 		}
 		writeControlJSON(w, http.StatusOK, map[string]string{"ok": "1"})
 	})
+	mux.HandleFunc("/_control/release-check", func(w http.ResponseWriter, r *http.Request) {
+		force := r.URL.Query().Get("force") == "1"
+		info, cfgView, err := rt.CheckChannelRelease(force)
+		payload := map[string]interface{}{"config": cfgView, "release": info}
+		if err != nil {
+			payload["error"] = err.Error()
+		}
+		writeControlJSON(w, http.StatusOK, payload)
+	})
+	mux.HandleFunc("/_control/release-update", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeControlJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST 요청만 허용됩니다"})
+			return
+		}
+		info, err := rt.ApplyChannelServerUpdate()
+		if err != nil {
+			writeControlJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeControlJSON(w, http.StatusOK, map[string]interface{}{
+			"status":  "최신 업데이트(" + info.TagName + ") 적용 완료. 곧 서버가 안전하게 재시작됩니다.",
+			"release": info,
+		})
+	})
 	mux.HandleFunc("/_control/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeControlJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST 요청만 허용됩니다"})

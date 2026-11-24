@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,22 +24,25 @@ const (
 
 var gitHubLatestReleaseAPI = fmt.Sprintf("https://api.github.com/repos/%s/%s/releases/latest", GitHubRepoOwner, GitHubRepoName)
 
-// GitHubReleaseInfo는 GitHub Releases 최신 릴리즈 조회 결과 및 다운로드 URL 정보입니다.
+// GitHubReleaseInfo는 Gitea/GitHub Releases 최신 릴리즈 조회 결과 및 다운로드 URL 정보입니다.
 type GitHubReleaseInfo struct {
-	Repository      string `json:"repository"`
-	CurrentVersion  string `json:"currentVersion"`
-	TagName         string `json:"tagName"`
-	Version         string `json:"version"`
-	HasUpdate       bool   `json:"hasUpdate"`
-	HTMLURL         string `json:"htmlUrl"`
-	PublishedAt     string `json:"publishedAt"`
-	Body            string `json:"body"`
-	ServerAssetName string `json:"serverAssetName"`
-	ServerAssetURL  string `json:"serverAssetUrl"`
-	ClientAssetName string `json:"clientAssetName"`
-	ClientAssetURL  string `json:"clientAssetUrl"`
-	PortableZipName string `json:"portableZipName"`
-	PortableZipURL  string `json:"portableZipUrl"`
+	Provider         string `json:"provider"`                   // "gitea" | "github"
+	Repository       string `json:"repository"`
+	CurrentVersion   string `json:"currentVersion"`
+	TagName          string `json:"tagName"`
+	Version          string `json:"version"`
+	Prerelease       bool   `json:"prerelease"`
+	HasUpdate        bool   `json:"hasUpdate"`
+	HTMLURL          string `json:"htmlUrl"`
+	PublishedAt      string `json:"publishedAt"`
+	Body             string `json:"body"`
+	ServerAssetName  string `json:"serverAssetName"`
+	ServerAssetURL   string `json:"serverAssetUrl"`
+	ClientAssetName  string `json:"clientAssetName"`
+	ClientAssetURL   string `json:"clientAssetUrl"`
+	PortableZipName  string `json:"portableZipName"`
+	PortableZipURL   string `json:"portableZipUrl"`
+	ChecksumAssetURL string `json:"checksumAssetUrl,omitempty"`
 }
 
 type ghReleasePayload struct {
@@ -47,6 +51,8 @@ type ghReleasePayload struct {
 	Body        string `json:"body"`
 	HTMLURL     string `json:"html_url"`
 	PublishedAt string `json:"published_at"`
+	Draft       bool   `json:"draft"`
+	Prerelease  bool   `json:"prerelease"`
 	Assets      []struct {
 		Name               string `json:"name"`
 		Label              string `json:"label"`
@@ -54,7 +60,7 @@ type ghReleasePayload struct {
 	} `json:"assets"`
 }
 
-// ParseVersionTuple은 "v0.1.01" 같은 버전 문자열을 비교 가능한 정수 슬라이스로 변환합니다.
+// ParseVersionTuple은 "v0.2.1-rc.3" 같은 버전 문자열의 주 버전 정수 슬라이스를 반환합니다.
 func ParseVersionTuple(ver string) []int {
 	s := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(ver, "v"), "V"))
 	if idx := strings.IndexAny(s, "-+"); idx >= 0 {
@@ -76,10 +82,66 @@ func ParseVersionTuple(ver string) []int {
 	return nums
 }
 
-// IsNewerVersion은 remoteVer가 currentVer보다 높은 버전인지 판정합니다.
+func splitVersionPrerelease(ver string) ([]int, string) {
+	s := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(ver, "v"), "V"))
+	if plusIdx := strings.Index(s, "+"); plusIdx >= 0 {
+		s = s[:plusIdx]
+	}
+	pre := ""
+	if dashIdx := strings.Index(s, "-"); dashIdx >= 0 {
+		pre = strings.TrimSpace(s[dashIdx+1:])
+	}
+	return ParseVersionTuple(s), pre
+}
+
+func comparePrerelease(a, b string) int {
+	a, b = strings.TrimSpace(strings.ToLower(a)), strings.TrimSpace(strings.ToLower(b))
+	if a == b {
+		return 0
+	}
+	if a == "" {
+		return 1 // 정식 릴리즈 > 프리릴리즈
+	}
+	if b == "" {
+		return -1
+	}
+	ap := strings.FieldsFunc(a, func(r rune) bool { return r == '.' || r == '-' || r == '_' })
+	bp := strings.FieldsFunc(b, func(r rune) bool { return r == '.' || r == '-' || r == '_' })
+	maxLen := len(ap)
+	if len(bp) > maxLen {
+		maxLen = len(bp)
+	}
+	for i := 0; i < maxLen; i++ {
+		if i >= len(ap) {
+			return -1
+		}
+		if i >= len(bp) {
+			return 1
+		}
+		ai, aErr := strconv.Atoi(ap[i])
+		bi, bErr := strconv.Atoi(bp[i])
+		switch {
+		case aErr == nil && bErr == nil:
+			if ai != bi {
+				if ai > bi {
+					return 1
+				}
+				return -1
+			}
+		case ap[i] != bp[i]:
+			if ap[i] > bp[i] {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+// IsNewerVersion은 remoteVer가 currentVer보다 높은 버전인지 판정합니다 (-rc 프리릴리즈 비교 포함).
 func IsNewerVersion(remoteVer, currentVer string) bool {
-	rNums := ParseVersionTuple(remoteVer)
-	cNums := ParseVersionTuple(currentVer)
+	rNums, rPre := splitVersionPrerelease(remoteVer)
+	cNums, cPre := splitVersionPrerelease(currentVer)
 	maxLen := len(rNums)
 	if len(cNums) > maxLen {
 		maxLen = len(cNums)
@@ -96,7 +158,42 @@ func IsNewerVersion(remoteVer, currentVer string) bool {
 			return rv > cv
 		}
 	}
-	return false
+	return comparePrerelease(rPre, cPre) > 0
+}
+
+func parseReleasePayload(provider, repository, currentVer string, raw ghReleasePayload) *GitHubReleaseInfo {
+	remoteVer := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(raw.TagName), "v"), "V")
+	info := &GitHubReleaseInfo{
+		Provider:       provider,
+		Repository:     repository,
+		CurrentVersion: currentVer,
+		TagName:        raw.TagName,
+		Version:        remoteVer,
+		Prerelease:     raw.Prerelease,
+		HasUpdate:      IsNewerVersion(remoteVer, currentVer),
+		HTMLURL:        raw.HTMLURL,
+		PublishedAt:    raw.PublishedAt,
+		Body:           raw.Body,
+	}
+	for _, a := range raw.Assets {
+		low := strings.ToLower(a.Name)
+		isServer := strings.Contains(a.Name, "서버") || strings.Contains(a.Label, "서버") || strings.Contains(low, "server")
+		isClient := strings.Contains(a.Name, "꼬미시간") || strings.Contains(a.Label, "꼬미시간") || strings.Contains(low, "client") || strings.Contains(low, "kkomi-timetable")
+		switch {
+		case low == "sha256sums.txt" || strings.Contains(low, "sha256"):
+			info.ChecksumAssetURL = a.BrowserDownloadURL
+		case strings.HasSuffix(low, ".zip") && (strings.Contains(low, "portable") || strings.Contains(low, "kkomi-timetable")):
+			info.PortableZipName = a.Name
+			info.PortableZipURL = a.BrowserDownloadURL
+		case strings.HasSuffix(low, ".exe") && isServer:
+			info.ServerAssetName = a.Name
+			info.ServerAssetURL = a.BrowserDownloadURL
+		case strings.HasSuffix(low, ".exe") && !isServer && isClient:
+			info.ClientAssetName = a.Name
+			info.ClientAssetURL = a.BrowserDownloadURL
+		}
+	}
+	return info
 }
 
 // CheckGitHubLatestRelease는 공식 GitHub 저장소에서 최신 릴리즈 메타데이터를 조회합니다.
@@ -131,85 +228,56 @@ func FetchLatestGitHubReleaseFrom(apiURL, currentVer string) (*GitHubReleaseInfo
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("GitHub 릴리즈 정보 파싱 실패: %w", err)
 	}
-
-	remoteVer := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(raw.TagName), "v"), "V")
-	info := &GitHubReleaseInfo{
-		Repository:     GitHubRepoOwner + "/" + GitHubRepoName,
-		CurrentVersion: currentVer,
-		TagName:        raw.TagName,
-		Version:        remoteVer,
-		HasUpdate:      IsNewerVersion(remoteVer, currentVer),
-		HTMLURL:        raw.HTMLURL,
-		PublishedAt:    raw.PublishedAt,
-		Body:           raw.Body,
-	}
-	for _, a := range raw.Assets {
-		low := strings.ToLower(a.Name)
-		isServer := strings.Contains(a.Name, "서버") || strings.Contains(a.Label, "서버") || strings.Contains(low, "server")
-		isClient := strings.Contains(a.Name, "꼬미시간") || strings.Contains(a.Label, "꼬미시간") || strings.Contains(low, "client") || strings.Contains(low, "kkomi-timetable")
-		switch {
-		case strings.HasSuffix(low, ".zip") && (strings.Contains(low, "portable") || strings.Contains(low, "kkomi-timetable")):
-			info.PortableZipName = a.Name
-			info.PortableZipURL = a.BrowserDownloadURL
-		case strings.HasSuffix(low, ".exe") && isServer:
-			info.ServerAssetName = a.Name
-			info.ServerAssetURL = a.BrowserDownloadURL
-		case strings.HasSuffix(low, ".exe") && !isServer && isClient:
-			info.ClientAssetName = a.Name
-			info.ClientAssetURL = a.BrowserDownloadURL
-		}
-	}
-	return info, nil
+	return parseReleasePayload("github", GitHubRepoOwner+"/"+GitHubRepoName, currentVer, raw), nil
 }
 
-// ApplyGitHubReleaseUpdate는 GitHub 최신 릴리즈에서 클라이언트 패치(꼬미시간.exe)를 배포하거나
-// 실행 중인 서버 바이너리(꼬미시간서버.exe)를 무중단 자동 업데이트합니다.
+// ApplyGitHubReleaseUpdate는 GitHub 최신 릴리즈에서 클라이언트 패치(꼬미시간.exe) 또는 서버를 업데이트합니다.
 func ApplyGitHubReleaseUpdate(target string, store *database.Store, bus *eventbus.Bus, onShutdown func()) (*GitHubReleaseInfo, error) {
 	info, err := CheckGitHubLatestRelease()
 	if err != nil {
 		return nil, err
 	}
+	return applyReleaseInfo(info, "", target, store, bus, onShutdown)
+}
+
+func applyReleaseInfo(info *GitHubReleaseInfo, authToken, target string, store *database.Store, bus *eventbus.Bus, onShutdown func()) (*GitHubReleaseInfo, error) {
 	client := &http.Client{Timeout: 180 * time.Second}
+	var expectedHashes map[string]string
+	if info.ChecksumAssetURL != "" {
+		expectedHashes = fetchExpectedSHA256Map(client, info.ChecksumAssetURL, authToken)
+	}
 
 	if target == "client" || target == "all" {
 		if info.ClientAssetURL == "" {
-			return info, errors.New("GitHub 최신 릴리즈에 클라이언트 실행 파일(꼬미시간.exe) 에셋이 없습니다")
+			return info, errors.New("릴리즈에 클라이언트 실행 파일(꼬미시간.exe) 에셋이 없습니다")
 		}
-		resp, err := client.Get(info.ClientAssetURL) // #nosec G107 -- 검증된 GitHub 릴리즈 에셋 URL
-		if err != nil {
-			return info, fmt.Errorf("GitHub 클라이언트 바이너리 다운로드 실패: %w", err)
+		raw, dlErr := downloadReleaseAsset(client, info.ClientAssetURL, authToken, expectedHashes[info.ClientAssetName])
+		if dlErr != nil {
+			return info, fmt.Errorf("클라이언트 바이너리 다운로드/검증 실패: %w", dlErr)
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return info, fmt.Errorf("GitHub 클라이언트 에셋 다운로드 오류 (%d)", resp.StatusCode)
-		}
-		if _, err := SaveClientPatch(info.Version, info.ClientAssetName, resp.Body, bus); err != nil {
+		if _, err := SaveClientPatch(info.Version, info.ClientAssetName, bytes.NewReader(raw), bus); err != nil {
 			return info, err
 		}
 	}
 
 	if target == "server" || target == "all" {
 		if info.ServerAssetURL == "" {
-			return info, errors.New("GitHub 최신 릴리즈에 서버 실행 파일(꼬미시간서버.exe) 에셋이 없습니다")
+			return info, errors.New("릴리즈에 서버 실행 파일(꼬미시간서버.exe) 에셋이 없습니다")
 		}
 		isWinAsset := strings.HasSuffix(strings.ToLower(info.ServerAssetName), ".exe")
 		if isWinAsset != (runtime.GOOS == "windows") {
 			return info, fmt.Errorf("현재 서버 OS(%s)와 릴리즈 에셋(%s)의 운영체제가 달라 서버 바이너리를 직접 교체할 수 없습니다", runtime.GOOS, info.ServerAssetName)
 		}
-		resp, err := client.Get(info.ServerAssetURL) // #nosec G107 -- 검증된 GitHub 릴리즈 에셋 URL
-		if err != nil {
-			return info, fmt.Errorf("GitHub 서버 바이너리 다운로드 실패: %w", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return info, fmt.Errorf("GitHub 서버 에셋 다운로드 오류 (%d)", resp.StatusCode)
+		raw, dlErr := downloadReleaseAsset(client, info.ServerAssetURL, authToken, expectedHashes[info.ServerAssetName])
+		if dlErr != nil {
+			return info, fmt.Errorf("서버 바이너리 다운로드/검증 실패: %w", dlErr)
 		}
 		delay := 800 * time.Millisecond
 		if target == "all" {
 			// 클라이언트들이 WebSocket 알림을 받고 패치 파일을 내려받을 여유 시간 확보
-			delay = 3500 * time.Millisecond
+			delay = 5000 * time.Millisecond
 		}
-		if err := SelfReplaceServerAndRestartWithDelay(resp.Body, store, onShutdown, delay); err != nil {
+		if err := SelfReplaceServerAndRestartWithDelay(bytes.NewReader(raw), store, onShutdown, delay); err != nil {
 			return info, err
 		}
 	}

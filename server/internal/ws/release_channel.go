@@ -1,0 +1,433 @@
+package ws
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"kkomi-timetable/pkg/pathutil"
+	"kkomi-timetable/pkg/protocol"
+	"kkomi-timetable/server/internal/database"
+	"kkomi-timetable/server/internal/eventbus"
+)
+
+const (
+	DefaultGiteaURL  = "https://gitea.gguk.link"
+	DefaultGiteaRepo = "purnpadosori/kkomi_timetable"
+)
+
+// UpdateSourceConfig는 자동 업데이트 조회 채널(Gitea 프리뷰 ↔ GitHub 정식) 설정입니다.
+type UpdateSourceConfig struct {
+	Provider          string `json:"provider"`          // "gitea" (기본) | "github"
+	GiteaBaseURL      string `json:"giteaBaseUrl"`      // 예: "https://gitea.gguk.link"
+	GiteaRepo         string `json:"giteaRepo"`         // 예: "purnpadosori/kkomi_timetable"
+	GitHubRepo        string `json:"githubRepo"`        // 예: "purnpado/kkomi_timetable"
+	IncludePrerelease bool   `json:"includePrerelease"` // -rc 프리뷰 릴리즈 포함 여부
+	AutoCheck         bool   `json:"autoCheck"`         // 서버 기동/주기적 자동 업데이트 감지
+	AuthToken         string `json:"authToken,omitempty"`
+}
+
+// UpdateSourceConfigView는 토큰 평문을 마스킹하여 클라이언트에 안전하게 전달하는 설정 뷰입니다.
+type UpdateSourceConfigView struct {
+	Provider          string `json:"provider"`
+	GiteaBaseURL      string `json:"giteaBaseUrl"`
+	GiteaRepo         string `json:"giteaRepo"`
+	GitHubRepo        string `json:"githubRepo"`
+	IncludePrerelease bool   `json:"includePrerelease"`
+	AutoCheck         bool   `json:"autoCheck"`
+	HasAuthToken      bool   `json:"hasAuthToken"`
+	TokenSource       string `json:"tokenSource"` // "DB" | "ENV" | "FILE" | "NONE"
+}
+
+// UpdateSourceUpdateReq는 관리자가 업데이트 채널이나 토큰을 변경할 때 사용하는 요청입니다.
+type UpdateSourceUpdateReq struct {
+	Provider          string `json:"provider"`
+	GiteaBaseURL      string `json:"giteaBaseUrl"`
+	GiteaRepo         string `json:"giteaRepo"`
+	GitHubRepo        string `json:"githubRepo"`
+	IncludePrerelease *bool  `json:"includePrerelease,omitempty"`
+	AutoCheck         *bool  `json:"autoCheck,omitempty"`
+	AuthToken         string `json:"authToken,omitempty"`
+	ClearToken        bool   `json:"clearToken,omitempty"`
+}
+
+var updateCacheState struct {
+	mu           sync.Mutex
+	checkedAt    time.Time
+	cacheKey     string
+	lastInfo     *GitHubReleaseInfo
+	announcedTag string
+}
+
+// DefaultUpdateSourceConfig는 기본 Gitea 프리뷰 채널 설정을 반환합니다.
+func DefaultUpdateSourceConfig() UpdateSourceConfig {
+	return UpdateSourceConfig{
+		Provider:          "gitea",
+		GiteaBaseURL:      DefaultGiteaURL,
+		GiteaRepo:         DefaultGiteaRepo,
+		GitHubRepo:        GitHubRepoOwner + "/" + GitHubRepoName,
+		IncludePrerelease: true,
+		AutoCheck:         true,
+	}
+}
+
+func normalizeUpdateSourceConfig(cfg UpdateSourceConfig) UpdateSourceConfig {
+	def := DefaultUpdateSourceConfig()
+	p := strings.ToLower(strings.TrimSpace(cfg.Provider))
+	if p != "github" {
+		p = "gitea"
+	}
+	cfg.Provider = p
+	cfg.GiteaBaseURL = strings.TrimRight(strings.TrimSpace(cfg.GiteaBaseURL), "/")
+	if cfg.GiteaBaseURL == "" {
+		cfg.GiteaBaseURL = def.GiteaBaseURL
+	}
+	cfg.GiteaRepo = strings.Trim(strings.TrimSpace(cfg.GiteaRepo), "/")
+	if cfg.GiteaRepo == "" {
+		cfg.GiteaRepo = def.GiteaRepo
+	}
+	cfg.GitHubRepo = strings.Trim(strings.TrimSpace(cfg.GitHubRepo), "/")
+	if cfg.GitHubRepo == "" {
+		cfg.GitHubRepo = def.GitHubRepo
+	}
+	return cfg
+}
+
+// ResolveEffectiveToken은 DB → 환경변수 → gitea_token.txt 순으로 인증 토큰을 조회합니다.
+func ResolveEffectiveToken(cfg UpdateSourceConfig) (string, string) {
+	if tok := strings.TrimSpace(cfg.AuthToken); tok != "" {
+		return tok, "DB"
+	}
+	for _, envKey := range []string{"KKOMI_UPDATE_TOKEN", "GITEA_TOKEN"} {
+		if tok := strings.TrimSpace(os.Getenv(envKey)); tok != "" {
+			return tok, "ENV"
+		}
+	}
+	tokenFile := pathutil.SafeJoin(pathutil.BaseDir(), "gitea_token.txt")
+	if raw, err := os.ReadFile(tokenFile); err == nil {
+		if tok := strings.TrimSpace(string(raw)); tok != "" {
+			return tok, "FILE"
+		}
+	}
+	return "", "NONE"
+}
+
+// LoadUpdateSourceConfig는 DB에서 업데이트 채널 설정을 조회하며 미저장 시 Gitea 기본값을 반환합니다.
+func LoadUpdateSourceConfig(store *database.Store) UpdateSourceConfig {
+	cfg := DefaultUpdateSourceConfig()
+	if store != nil {
+		if saved, err := database.LoadRecord[UpdateSourceConfig](store, "system_config", "update_source"); err == nil && saved != nil {
+			cfg = *saved
+		}
+	}
+	return normalizeUpdateSourceConfig(cfg)
+}
+
+// ToView는 토큰 평문을 제거한 안전한 응답용 뷰를 반환합니다.
+func (c UpdateSourceConfig) ToView() UpdateSourceConfigView {
+	tok, src := ResolveEffectiveToken(c)
+	return UpdateSourceConfigView{
+		Provider:          c.Provider,
+		GiteaBaseURL:      c.GiteaBaseURL,
+		GiteaRepo:         c.GiteaRepo,
+		GitHubRepo:        c.GitHubRepo,
+		IncludePrerelease: c.IncludePrerelease,
+		AutoCheck:         c.AutoCheck,
+		HasAuthToken:      tok != "",
+		TokenSource:       src,
+	}
+}
+
+// SaveUpdateSourceConfig는 업데이트 채널 설정을 갱신 저장하고 캐시를 무효화합니다.
+func SaveUpdateSourceConfig(store *database.Store, req UpdateSourceUpdateReq) (UpdateSourceConfig, error) {
+	cur := LoadUpdateSourceConfig(store)
+	if strings.TrimSpace(req.Provider) != "" {
+		cur.Provider = req.Provider
+	}
+	if strings.TrimSpace(req.GiteaBaseURL) != "" {
+		cur.GiteaBaseURL = req.GiteaBaseURL
+	}
+	if strings.TrimSpace(req.GiteaRepo) != "" {
+		cur.GiteaRepo = req.GiteaRepo
+	}
+	if strings.TrimSpace(req.GitHubRepo) != "" {
+		cur.GitHubRepo = req.GitHubRepo
+	}
+	if req.IncludePrerelease != nil {
+		cur.IncludePrerelease = *req.IncludePrerelease
+	}
+	if req.AutoCheck != nil {
+		cur.AutoCheck = *req.AutoCheck
+	}
+	if req.ClearToken {
+		cur.AuthToken = ""
+	} else if tok := strings.TrimSpace(req.AuthToken); tok != "" {
+		cur.AuthToken = tok
+	}
+	cur = normalizeUpdateSourceConfig(cur)
+	if store != nil {
+		if err := store.SaveRecord("system_config", "update_source", cur); err != nil {
+			return cur, err
+		}
+	}
+	updateCacheState.mu.Lock()
+	updateCacheState.checkedAt = time.Time{}
+	updateCacheState.lastInfo = nil
+	updateCacheState.announcedTag = ""
+	updateCacheState.mu.Unlock()
+	return cur, nil
+}
+
+// FetchLatestReleaseFromChannel은 지정된 채널(Gitea/GitHub)에서 최신 릴리즈를 조회합니다.
+func FetchLatestReleaseFromChannel(cfg UpdateSourceConfig, currentVer string) (*GitHubReleaseInfo, error) {
+	cfg = normalizeUpdateSourceConfig(cfg)
+	token, _ := ResolveEffectiveToken(cfg)
+	client := &http.Client{Timeout: 12 * time.Second}
+
+	var apiURL, repoLabel string
+	if cfg.Provider == "github" {
+		repoLabel = cfg.GitHubRepo
+		if cfg.IncludePrerelease {
+			apiURL = fmt.Sprintf("https://api.github.com/repos/%s/releases?per_page=10", cfg.GitHubRepo)
+		} else {
+			apiURL = fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", cfg.GitHubRepo)
+		}
+	} else {
+		repoLabel = cfg.GiteaRepo
+		apiURL = fmt.Sprintf("%s/api/v1/repos/%s/releases?limit=15", cfg.GiteaBaseURL, cfg.GiteaRepo)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "KkomiTimetable-Updater/"+currentVer)
+	if cfg.Provider == "github" {
+		req.Header.Set("Accept", "application/vnd.github+json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	} else if token != "" {
+		req.Header.Set("Authorization", "token "+token)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s 릴리즈 조회 연결 실패: %w", strings.ToUpper(cfg.Provider), err)
+	}
+	defer resp.Body.Close()
+
+	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, errors.New("Gitea/원격 저장소 API 접근 권한이 필요합니다. [관리자 > 업데이트] 또는 서버 폴더의 gitea_token.txt에 읽기 토큰을 등록해 주세요")
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("%s 저장소에 게시된 릴리즈가 아직 없습니다", strings.ToUpper(cfg.Provider))
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s 릴리즈 API 오류 (HTTP %d)", strings.ToUpper(cfg.Provider), resp.StatusCode)
+	}
+
+	var list []ghReleasePayload
+	trimmed := bytes.TrimSpace(rawBytes)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return nil, fmt.Errorf("릴리즈 목록 파싱 실패: %w", err)
+		}
+	} else {
+		var single ghReleasePayload
+		if err := json.Unmarshal(trimmed, &single); err != nil {
+			return nil, fmt.Errorf("릴리즈 정보 파싱 실패: %w", err)
+		}
+		list = []ghReleasePayload{single}
+	}
+
+	var best *GitHubReleaseInfo
+	for _, item := range list {
+		if item.Draft {
+			continue
+		}
+		if item.Prerelease && !cfg.IncludePrerelease {
+			continue
+		}
+		cand := parseReleasePayload(cfg.Provider, repoLabel, currentVer, item)
+		if best == nil || IsNewerVersion(cand.Version, best.Version) {
+			best = cand
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("%s 채널에 조건에 맞는 릴리즈가 없습니다", strings.ToUpper(cfg.Provider))
+	}
+	return best, nil
+}
+
+// CheckActiveChannelRelease는 현재 활성화된 채널(Gitea/GitHub)을 조회하고 새 버전 발견 시 이벤트를 발행합니다.
+func CheckActiveChannelRelease(store *database.Store, bus *eventbus.Bus, force bool) (*GitHubReleaseInfo, error) {
+	cfg := LoadUpdateSourceConfig(store)
+	tok, _ := ResolveEffectiveToken(cfg)
+	key := fmt.Sprintf("%s|%s|%s|%v|%v", cfg.Provider, cfg.GiteaBaseURL, cfg.GiteaRepo, cfg.IncludePrerelease, tok != "")
+
+	updateCacheState.mu.Lock()
+	if !force && updateCacheState.cacheKey == key && updateCacheState.lastInfo != nil && time.Since(updateCacheState.checkedAt) < 10*time.Minute {
+		cached := *updateCacheState.lastInfo
+		updateCacheState.mu.Unlock()
+		return &cached, nil
+	}
+	updateCacheState.mu.Unlock()
+
+	info, err := FetchLatestReleaseFromChannel(cfg, ServerVersion)
+	if err != nil {
+		return nil, err
+	}
+
+	updateCacheState.mu.Lock()
+	updateCacheState.checkedAt = time.Now()
+	updateCacheState.cacheKey = key
+	infoCopy := *info
+	updateCacheState.lastInfo = &infoCopy
+	shouldNotify := info.HasUpdate && bus != nil && updateCacheState.announcedTag != info.TagName
+	if shouldNotify {
+		updateCacheState.announcedTag = info.TagName
+	}
+	updateCacheState.mu.Unlock()
+
+	if shouldNotify {
+		chLabel := "Gitea 프리뷰"
+		if info.Provider == "github" {
+			chLabel = "GitHub"
+		}
+		bus.Publish(protocol.DomainEvent{
+			Type:    protocol.EventSystemUpdateAvailable,
+			Title:   fmt.Sprintf("꼬미시간 새 버전(%s) 출시됨", info.TagName),
+			Message: fmt.Sprintf("[%s] 새 업데이트(%s → %s)가 감지되었습니다. 클릭하여 업데이트할 수 있습니다.", chLabel, ServerVersion, info.TagName),
+			Urgent:  true,
+			Payload: map[string]interface{}{
+				"source":      "channel",
+				"provider":    info.Provider,
+				"version":     info.Version,
+				"tagName":     info.TagName,
+				"hasUpdate":   true,
+				"htmlUrl":     info.HTMLURL,
+				"downloadUrl": "/api/system/client-patch",
+			},
+		})
+	}
+	return info, nil
+}
+
+// ApplyActiveChannelUpdate는 활성 채널의 최신 릴리즈 에셋을 내려받아 SHA-256 검증 후 적용합니다.
+func ApplyActiveChannelUpdate(target string, store *database.Store, bus *eventbus.Bus, onShutdown func()) (*GitHubReleaseInfo, error) {
+	cfg := LoadUpdateSourceConfig(store)
+	tok, _ := ResolveEffectiveToken(cfg)
+	info, err := FetchLatestReleaseFromChannel(cfg, ServerVersion)
+	if err != nil {
+		return nil, err
+	}
+	return applyReleaseInfo(info, tok, target, store, bus, onShutdown)
+}
+
+// StartAutoUpdateMonitor는 서버 기동 후 백그라운드에서 주기적으로 새 릴리즈를 감지합니다.
+func StartAutoUpdateMonitor(ctx context.Context, store *database.Store, bus *eventbus.Bus) {
+	go func() {
+		timer := time.NewTimer(5 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		checkOnce := func() {
+			cfg := LoadUpdateSourceConfig(store)
+			if !cfg.AutoCheck {
+				return
+			}
+			info, err := CheckActiveChannelRelease(store, bus, true)
+			if err != nil {
+				log.Printf("[자동 업데이트] 확인 건너뜀: %v", err)
+				return
+			}
+			if info.HasUpdate {
+				log.Printf("[자동 업데이트] 새 버전 감지됨 (%s: %s -> %s)", info.Provider, info.CurrentVersion, info.TagName)
+			}
+		}
+		checkOnce()
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				checkOnce()
+			}
+		}
+	}()
+}
+
+func fetchExpectedSHA256Map(client *http.Client, rawURL, authToken string) map[string]string {
+	raw, err := downloadReleaseAsset(client, rawURL, authToken, "")
+	if err != nil {
+		return nil
+	}
+	res := make(map[string]string)
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && len(fields[0]) == 64 {
+			res[strings.TrimPrefix(fields[1], "*")] = strings.ToLower(fields[0])
+		}
+	}
+	return res
+}
+
+func downloadReleaseAsset(client *http.Client, rawURL, authToken, expectedSHA256 string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if authToken != "" && isGiteaHostURL(rawURL) {
+		req.Header.Set("Authorization", "token "+authToken)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("에셋 다운로드 HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 160<<20))
+	if err != nil {
+		return nil, err
+	}
+	if expectedSHA256 != "" {
+		sum := sha256.Sum256(raw)
+		actual := hex.EncodeToString(sum[:])
+		if !strings.EqualFold(actual, expectedSHA256) {
+			return nil, fmt.Errorf("SHA-256 무결성 불일치 (기대=%s, 실제=%s)", expectedSHA256[:12], actual[:12])
+		}
+	}
+	return raw, nil
+}
+
+func isGiteaHostURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(u.Host), "gitea")
+}

@@ -26,6 +26,10 @@ const els = {
   openFolderBtn: document.getElementById("openFolderBtn"),
   errorOpenFolderBtn: document.getElementById("errorOpenFolderBtn"),
   quitBtn: document.getElementById("quitBtn"),
+  updateNoticeCard: document.getElementById("updateNoticeCard"),
+  updateNoticeTitle: document.getElementById("updateNoticeTitle"),
+  updateNoticeDesc: document.getElementById("updateNoticeDesc"),
+  applyServerUpdateBtn: document.getElementById("applyServerUpdateBtn"),
 };
 
 let latestLanUrl = "http://127.0.0.1:18090";
@@ -153,5 +157,46 @@ els.quitBtn.addEventListener("click", async () => {
   await fetch("/_control/quit", { method: "POST" });
 });
 
+async function checkReleaseUpdates(force = false) {
+  try {
+    const res = await fetch(`/_control/release-check${force ? "?force=1" : ""}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const rel = data?.release;
+    if (rel && rel.hasUpdate) {
+      const ch = rel.provider === "github" ? "GitHub" : "Gitea 프리뷰";
+      els.updateNoticeCard.classList.remove("hidden");
+      els.updateNoticeTitle.textContent = `[${ch}] 새 버전 ${rel.tagName} 업데이트 가능`;
+      els.updateNoticeDesc.textContent = `현재 v${rel.currentVersion} → 최신 ${rel.tagName}`;
+    } else {
+      els.updateNoticeCard.classList.add("hidden");
+    }
+  } catch {}
+}
+
+if (els.applyServerUpdateBtn) {
+  els.applyServerUpdateBtn.addEventListener("click", async () => {
+    els.applyServerUpdateBtn.disabled = true;
+    els.applyServerUpdateBtn.textContent = "업데이트 중...";
+    try {
+      const res = await fetch("/_control/release-update", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showFeedback(data.error || "서버 업데이트 적용에 실패했습니다.");
+        els.applyServerUpdateBtn.disabled = false;
+        els.applyServerUpdateBtn.textContent = "지금 업데이트";
+        return;
+      }
+      showFeedback(data.status || "업데이트가 적용되었습니다. 곧 재시작됩니다.");
+    } catch {
+      showFeedback("업데이트 요청 중 통신 오류가 발생했습니다.");
+      els.applyServerUpdateBtn.disabled = false;
+      els.applyServerUpdateBtn.textContent = "지금 업데이트";
+    }
+  });
+}
+
 refreshStatus();
 setInterval(refreshStatus, 1200);
+setTimeout(() => checkReleaseUpdates(false), 6000);
+setInterval(() => checkReleaseUpdates(false), 300000);

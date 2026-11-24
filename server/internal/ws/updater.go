@@ -22,8 +22,8 @@ import (
 	"kkomi-timetable/server/internal/eventbus"
 )
 
-// ServerVersion은 현재 서버 바이너리의 릴리즈 버전입니다.
-const ServerVersion = "0.2.0"
+// ServerVersion은 현재 서버 바이너리의 릴리즈 버전입니다. (빌드 시 -ldflags로 덮어쓰기 가능)
+var ServerVersion = "0.2.1-rc.3"
 
 // ClientPatchMeta는 서버에 등록된 최신 클라이언트 패치의 무결성 검증 메타데이터입니다.
 type ClientPatchMeta struct {

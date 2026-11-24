@@ -162,6 +162,9 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/system/client-patch", a.handleClientPatch)
 	mux.HandleFunc("/api/system/client-patch/meta", a.handleClientPatchMeta)
 	mux.HandleFunc("/api/system/server-update", a.handleServerSelfUpdate)
+	mux.HandleFunc("/api/system/update-config", a.handleUpdateConfig)
+	mux.HandleFunc("/api/system/release-check", a.handleReleaseCheck)
+	mux.HandleFunc("/api/system/release-update", a.handleReleaseUpdate)
 	mux.HandleFunc("/api/system/github-release", a.handleGitHubRelease)
 	mux.HandleFunc("/api/system/github-update", a.handleGitHubUpdate)
 

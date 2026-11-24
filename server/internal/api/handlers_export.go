@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/exporter"
@@ -107,8 +108,22 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 		writeCurriculumXLSX(w, "교사명렬표.xlsx", raw, err)
 		return
 	case "loads":
-		raw, err = a.Timetable.ExportTeachingLoadsXLSX()
-		writeCurriculumXLSX(w, "교사별시수표.xlsx", raw, err)
+		subj := strings.TrimSpace(r.URL.Query().Get("subject"))
+		raw, err = a.Timetable.ExportTeachingLoadsXLSX(subj)
+		name := "교사별시수표.xlsx"
+		if subj != "" {
+			name = fmt.Sprintf("%s_시수표.xlsx", subj)
+		}
+		writeCurriculumXLSX(w, name, raw, err)
+		return
+	case "loads-template":
+		subj := strings.TrimSpace(r.URL.Query().Get("subject"))
+		raw, err = a.Timetable.ExportDeptLoadTemplateXLSX(subj)
+		name := "교과협의회_과목별시수배당양식.xlsx"
+		if subj != "" {
+			name = fmt.Sprintf("%s_시수배당양식.xlsx", subj)
+		}
+		writeCurriculumXLSX(w, name, raw, err)
 		return
 	case "base-template":
 		writeBaseTemplateXLSX(w)
@@ -171,6 +186,14 @@ func (a *ServerApp) handleExportPrint(w http.ResponseWriter, r *http.Request) {
 	}
 	var htmlDoc string
 	switch r.URL.Query().Get("kind") {
+	case "dept-loads-template":
+		subj := strings.TrimSpace(r.URL.Query().Get("subject"))
+		doc, hErr := a.Timetable.BuildDeptLoadTemplatePrintHTML(subj)
+		if hErr != nil {
+			writeError(w, http.StatusInternalServerError, hErr.Error())
+			return
+		}
+		htmlDoc = doc
 	case "settlement":
 		htmlDoc = a.buildSettlementPrintHTML(r)
 	case "internal-exam":

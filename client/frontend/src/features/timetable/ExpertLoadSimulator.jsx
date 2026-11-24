@@ -465,6 +465,8 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           </div>
 
           <ExpertLoadSummary
+            serverUrl={serverUrl}
+            user={user}
             plan={currentPlan}
             gradeConfigs={gradeConfigs}
             teacherPaletteMap={teacherPaletteMap}
@@ -473,6 +475,8 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
             setSubmissionNote={setSubmissionNote}
             isAdmin={isAdmin}
             submitting={submitting}
+            onLoadsApplied={onLoadsApplied}
+            onNotify={onNotify}
             onSubmitToAdmin={() => submitPlan(false)}
             onApplyDirectly={() => submitPlan(true)}
           />

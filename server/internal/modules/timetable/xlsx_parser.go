@@ -336,6 +336,13 @@ func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (strin
 		for _, t := range nameMatches {
 			if strings.EqualFold(strings.TrimSpace(t.Subject), subj) {
 				subjMatches = append(subjMatches, t)
+				continue
+			}
+			for _, sub := range t.SubSubjects {
+				if strings.EqualFold(strings.TrimSpace(sub), subj) {
+					subjMatches = append(subjMatches, t)
+					break
+				}
 			}
 		}
 		if len(subjMatches) == 1 {

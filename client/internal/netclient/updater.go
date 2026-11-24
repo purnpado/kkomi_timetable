@@ -219,13 +219,18 @@ func openGitHubClientAsset(httpCli *http.Client) (io.ReadCloser, int64, error) {
 }
 
 func isNewerVersion(remoteVer, currentVer string) bool {
-	parse := func(v string) []int {
+	parse := func(v string) ([]int, string) {
 		s := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(v, "v"), "V"))
-		if idx := strings.IndexAny(s, "-+"); idx >= 0 {
+		if plusIdx := strings.Index(s, "+"); plusIdx >= 0 {
+			s = s[:plusIdx]
+		}
+		pre := ""
+		if idx := strings.Index(s, "-"); idx >= 0 {
+			pre = strings.TrimSpace(strings.ToLower(s[idx+1:]))
 			s = s[:idx]
 		}
 		if s == "" {
-			return nil
+			return nil, pre
 		}
 		parts := strings.Split(s, ".")
 		nums := make([]int, 0, len(parts))
@@ -233,9 +238,10 @@ func isNewerVersion(remoteVer, currentVer string) bool {
 			n, _ := strconv.Atoi(strings.TrimSpace(p))
 			nums = append(nums, n)
 		}
-		return nums
+		return nums, pre
 	}
-	rNums, cNums := parse(remoteVer), parse(currentVer)
+	rNums, rPre := parse(remoteVer)
+	cNums, cPre := parse(currentVer)
 	maxLen := len(rNums)
 	if len(cNums) > maxLen {
 		maxLen = len(cNums)
@@ -250,6 +256,37 @@ func isNewerVersion(remoteVer, currentVer string) bool {
 		}
 		if rv != cv {
 			return rv > cv
+		}
+	}
+	if rPre == cPre {
+		return false
+	}
+	if rPre == "" {
+		return true
+	}
+	if cPre == "" {
+		return false
+	}
+	ap := strings.FieldsFunc(rPre, func(r rune) bool { return r == '.' || r == '-' || r == '_' })
+	bp := strings.FieldsFunc(cPre, func(r rune) bool { return r == '.' || r == '-' || r == '_' })
+	preLen := len(ap)
+	if len(bp) > preLen {
+		preLen = len(bp)
+	}
+	for i := 0; i < preLen; i++ {
+		if i >= len(ap) {
+			return false
+		}
+		if i >= len(bp) {
+			return true
+		}
+		ai, aErr := strconv.Atoi(ap[i])
+		bi, bErr := strconv.Atoi(bp[i])
+		if aErr == nil && bErr == nil && ai != bi {
+			return ai > bi
+		}
+		if ap[i] != bp[i] {
+			return ap[i] > bp[i]
 		}
 	}
 	return false

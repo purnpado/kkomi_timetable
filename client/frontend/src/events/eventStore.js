@@ -83,6 +83,14 @@ export async function applySelfUpdateBridge() {
   return Call.ByName(`${BRIDGE_SERVICE}.ApplySelfUpdate`);
 }
 
+export async function getClientVersionBridge() {
+  try {
+    return await Call.ByName(`${BRIDGE_SERVICE}.GetClientVersion`);
+  } catch {
+    return "";
+  }
+}
+
 export async function printDesktopWindow() {
   try {
     await Call.ByName(`${BRIDGE_SERVICE}.PrintWindow`);

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Download, Plus, Save, Sparkles, Trash2, Upload } from "lucide-react";
+import { Building2, CheckCircle2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher } from "../../events/eventStore";
-import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { FoldCard, HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
+import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
 import ExpertLoadSimulator from "./ExpertLoadSimulator";
 
 const LOAD_SUBJECTS_2022 = getAllSubjects("ALL");
@@ -128,19 +128,6 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
       await fetchCurriculum();
     } catch (err) {
       onNotify("삭제 실패", err.message, true);
-    }
-  };
-
-  const handleImportLoadsXLSX = async (file) => {
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    try {
-      const res = await apiFetch(serverUrl, "/api/timetable/import-loads-xlsx", user.id, { method: "POST", body: form });
-      await fetchCurriculum();
-      onNotify("시수표 엑셀 업로드 완료", `총 ${res.importedCount}개 과목 시수 행이 반영되었습니다.`);
-    } catch (err) {
-      onNotify("시수표 업로드 실패", err.message, true);
     }
   };
 
@@ -325,20 +312,13 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
               <CheckCircle2 size={15} style={{ verticalAlign: "middle", color: "#087f5b" }} /> 학급별 기준 시수 vs 시수표 배당 일치성 검사 (전체 {summary.totalAssigned} / {summary.totalRequired}시간)
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() =>
-                  downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=loads", "교사별시수표.xlsx")
-                    .catch((err) => onNotify("시수표 다운로드 실패", err.message, true))
-                }
-              >
-                <Download size={13} /> 교사별 시수표 엑셀 (.xlsx)
-              </button>
-              <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                <Upload size={13} /> 시수표 엑셀 일괄 업로드
-                <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => handleImportLoadsXLSX(e.target.files?.[0])} />
-              </label>
+              <DeptLoadExcelToolbar
+                serverUrl={serverUrl}
+                user={user}
+                isAdmin={isAdmin}
+                onUploaded={fetchCurriculum}
+                onNotify={onNotify}
+              />
               <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
                 <input type="checkbox" checked={clearBeforeGen} onChange={(e) => setClearBeforeGen(e.target.checked)} />
                 기존(비고정) 초기화

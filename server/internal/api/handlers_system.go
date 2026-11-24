@@ -186,19 +186,57 @@ func (a *ServerApp) handleServerSelfUpdate(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]string{"status": "DB 암호화 백업 완료. 2초 내 서버 무중단 재시작을 진행합니다."})
 }
 
-func (a *ServerApp) handleGitHubRelease(w http.ResponseWriter, r *http.Request) {
+func (a *ServerApp) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		if _, ok := a.requireAuth(w, r); !ok {
+			return
+		}
+		cfg := ws.LoadUpdateSourceConfig(a.Store)
+		writeJSON(w, http.StatusOK, cfg.ToView())
+	case http.MethodPost:
+		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+			return
+		}
+		var req ws.UpdateSourceUpdateReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		saved, err := ws.SaveUpdateSourceConfig(a.Store, req)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, saved.ToView())
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
+	}
+}
+
+func (a *ServerApp) handleReleaseCheck(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requireAuth(w, r); !ok {
 		return
 	}
-	info, err := ws.CheckGitHubLatestRelease()
+	force := r.URL.Query().Get("force") == "1" || r.URL.Query().Get("force") == "true"
+	cfg := ws.LoadUpdateSourceConfig(a.Store).ToView()
+	meta, _ := ws.LoadClientPatchMeta()
+	info, err := ws.CheckActiveChannelRelease(a.Store, a.Bus, force)
+	resp := map[string]interface{}{
+		"config":        cfg,
+		"serverVersion": ws.ServerVersion,
+		"clientPatch":   meta,
+	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		resp["error"] = err.Error()
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
-	writeJSON(w, http.StatusOK, info)
+	resp["release"] = info
+	writeJSON(w, http.StatusOK, resp)
 }
 
-func (a *ServerApp) handleGitHubUpdate(w http.ResponseWriter, r *http.Request) {
+func (a *ServerApp) handleReleaseUpdate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
@@ -211,15 +249,36 @@ func (a *ServerApp) handleGitHubUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.Target == "" {
-		body.Target = "client"
+		body.Target = "all"
 	}
-	info, err := ws.ApplyGitHubReleaseUpdate(body.Target, a.Store, a.Bus, a.OnShutdown)
+	info, err := ws.ApplyActiveChannelUpdate(body.Target, a.Store, a.Bus, a.OnShutdown)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	chName := "Gitea 프리뷰"
+	if info.Provider == "github" {
+		chName = "GitHub"
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"status":  fmt.Sprintf("GitHub 최신 릴리즈(%s) 기반 %s 업데이트를 적용했습니다.", info.TagName, body.Target),
+		"status":  fmt.Sprintf("%s 최신 릴리즈(%s) 기반 %s 업데이트를 적용했습니다.", chName, info.TagName, body.Target),
 		"release": info,
 	})
+}
+
+func (a *ServerApp) handleGitHubRelease(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requireAuth(w, r); !ok {
+		return
+	}
+	force := r.URL.Query().Get("force") == "1" || r.URL.Query().Get("force") == "true"
+	info, err := ws.CheckActiveChannelRelease(a.Store, a.Bus, force)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (a *ServerApp) handleGitHubUpdate(w http.ResponseWriter, r *http.Request) {
+	a.handleReleaseUpdate(w, r)
 }

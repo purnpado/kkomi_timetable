@@ -2,10 +2,13 @@ import React, { useState } from "react";
 import { CheckCircle2, Printer, Send } from "lucide-react";
 import { printDesktopWindow } from "../../events/eventStore";
 import { renderItinerantBadge } from "../admin-remote/TeacherItinerantField";
+import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
 
 // ExpertLoadSummary는 전문가 모드 배정안의 교사별 요약표, 시수 스택 막대그래프,
 // 공정성 진단, 서명란 포함 협의안 인쇄 및 일과계 시수표 제출을 담당합니다.
 export default function ExpertLoadSummary({
+  serverUrl,
+  user,
   plan,
   gradeConfigs,
   teacherPaletteMap,
@@ -14,6 +17,8 @@ export default function ExpertLoadSummary({
   setSubmissionNote,
   isAdmin,
   submitting,
+  onLoadsApplied,
+  onNotify,
   onSubmitToAdmin,
   onApplyDirectly,
 }) {
@@ -151,6 +156,18 @@ export default function ExpertLoadSummary({
             </button>
           )}
         </div>
+        {serverUrl && user && (
+          <div style={{ width: "100%", paddingTop: 8, borderTop: "1px dashed #cbd5e1" }}>
+            <DeptLoadExcelToolbar
+              serverUrl={serverUrl}
+              user={user}
+              subjectFilter={subjectLabel}
+              isAdmin={isAdmin}
+              onUploaded={onLoadsApplied}
+              onNotify={onNotify}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

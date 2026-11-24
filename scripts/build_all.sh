@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PATH="/Users/kkomi/homebrew/bin:/Users/kkomi/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.2.0}"
+VERSION="${VERSION:-0.2.1-rc.3}"
 DO_RELEASE="${RELEASE:-0}"
 if [ "${1:-}" = "--release" ]; then
   DO_RELEASE="1"
@@ -59,8 +59,10 @@ export CGO_CFLAGS="-mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
 export MACOSX_DEPLOYMENT_TARGET="12.0"
 
-go build -tags production -trimpath -ldflags="-w -s" -o "bin/darwin/꼬미시간서버" ./server/cmd/server
-go build -tags production -trimpath -ldflags="-w -s" -o "bin/darwin/꼬미시간" ./client
+VER_LDFLAGS="-X kkomi-timetable/server/internal/ws.ServerVersion=${VERSION} -X kkomi-timetable/client/internal/netclient.ClientVersion=${VERSION}"
+
+go build -tags production -trimpath -ldflags="-w -s ${VER_LDFLAGS}" -o "bin/darwin/꼬미시간서버" ./server/cmd/server
+go build -tags production -trimpath -ldflags="-w -s ${VER_LDFLAGS}" -o "bin/darwin/꼬미시간" ./client
 
 # macOS codesign 호환을 위해 .app 내부 실행 바이너리는 영문 식별자로 유지
 rm -rf "bin/darwin/꼬미시간.app" "bin/darwin/꼬미시간서버.app"
@@ -81,8 +83,8 @@ codesign --force --deep --sign - "bin/darwin/꼬미시간서버.app"
 
 # 4. Windows 교차 빌드 (서버/클라이언트 모두 -H windowsgui Wails v3 네이티브 GUI)
 echo ">>> [4/5] Windows x86_64 실행 파일 크로스 컴파일..."
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "bin/windows/꼬미시간서버.exe" ./server/cmd/server
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "bin/windows/꼬미시간.exe" ./client
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui ${VER_LDFLAGS}" -o "bin/windows/꼬미시간서버.exe" ./server/cmd/server
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui ${VER_LDFLAGS}" -o "bin/windows/꼬미시간.exe" ./client
 
 rm -f client/*.syso server/cmd/server/*.syso
 

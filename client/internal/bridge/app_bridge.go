@@ -75,6 +75,11 @@ func (b *AppBridge) GetServerURL() string {
 	return b.net.ServerURL()
 }
 
+// GetClientVersion은 현재 실행 중인 클라이언트 바이너리 버전을 반환합니다.
+func (b *AppBridge) GetClientVersion() string {
+	return netclient.ClientVersion
+}
+
 // ConnectServer는 서버 주소, 교사 ID 및 세션 토큰을 저장하고 실시간 WebSocket 수신을 시작합니다.
 func (b *AppBridge) ConnectServer(serverURL, teacherID, token string) string {
 	b.net.SetConnection(serverURL, teacherID, token)

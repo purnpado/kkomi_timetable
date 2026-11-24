@@ -109,9 +109,10 @@ type ServerRuntime struct {
 	lastBackup   string
 	httpServer   *http.Server
 	store        *database.Store
-	serverApp    *api.ServerApp
-	cleaned      atomic.Bool
-	shutdownDone chan struct{}
+	serverApp     *api.ServerApp
+	monitorCancel context.CancelFunc
+	cleaned       atomic.Bool
+	shutdownDone  chan struct{}
 }
 
 // NewServerRuntime은 서버 런타임 제어기를 생성하고 로그 수집기를 표준 출력에 연결합니다.
@@ -239,6 +240,12 @@ func (rt *ServerRuntime) Start() error {
 	log.Printf("[서버 상태: 켜짐] DB 구동 모드: %s", openedStore.ModeLabel())
 	log.Printf("업무망 LAN 접속 주소: http://%s:%d", lanIP, rt.cfg.Port)
 
+	monCtx, monCancel := context.WithCancel(context.Background())
+	rt.mu.Lock()
+	rt.monitorCancel = monCancel
+	rt.mu.Unlock()
+	ws.StartAutoUpdateMonitor(monCtx, openedStore, createdApp.Bus)
+
 	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 		rt.setError("HTTP/WebSocket 서버 실행 중 오류가 발생했습니다", err,
 			"네트워크 어댑터 상태 및 보안 프로그램의 포트 차단 여부를 확인해 주세요.")
@@ -257,8 +264,12 @@ func (rt *ServerRuntime) Shutdown() {
 	rt.setPhase("STOPPING", "서버 및 데이터베이스 안전 종료 중", 100)
 
 	rt.mu.RLock()
-	appRef, srvRef, storeRef := rt.serverApp, rt.httpServer, rt.store
+	appRef, srvRef, storeRef, monCancel := rt.serverApp, rt.httpServer, rt.store, rt.monitorCancel
 	rt.mu.RUnlock()
+
+	if monCancel != nil {
+		monCancel()
+	}
 
 	if appRef != nil {
 		appRef.InternalExam.StopScheduler()
@@ -349,6 +360,30 @@ func (rt *ServerRuntime) OpenBaseFolder() error {
 // OpenWebAdmin은 로컬 웹 관리 주소를 기본 브라우저로 엽니다.
 func (rt *ServerRuntime) OpenWebAdmin() error {
 	return openOSPath(fmt.Sprintf("http://127.0.0.1:%d", rt.cfg.Port))
+}
+
+// CheckChannelRelease는 현재 활성 업데이트 채널(Gitea/GitHub)의 최신 릴리즈 정보를 확인합니다.
+func (rt *ServerRuntime) CheckChannelRelease(force bool) (*ws.GitHubReleaseInfo, ws.UpdateSourceConfigView, error) {
+	rt.mu.RLock()
+	storeRef, appRef := rt.store, rt.serverApp
+	rt.mu.RUnlock()
+	if storeRef == nil {
+		return nil, ws.DefaultUpdateSourceConfig().ToView(), fmt.Errorf("데이터베이스 준비 중입니다")
+	}
+	var bus = appRef.Bus
+	info, err := ws.CheckActiveChannelRelease(storeRef, bus, force)
+	return info, ws.LoadUpdateSourceConfig(storeRef).ToView(), err
+}
+
+// ApplyChannelServerUpdate는 컨트롤 센터에서 서버+클라이언트 원클릭 업데이트를 실행합니다.
+func (rt *ServerRuntime) ApplyChannelServerUpdate() (*ws.GitHubReleaseInfo, error) {
+	rt.mu.RLock()
+	storeRef, appRef := rt.store, rt.serverApp
+	rt.mu.RUnlock()
+	if storeRef == nil || appRef == nil {
+		return nil, fmt.Errorf("서버 초기화 완료 후 실행해 주세요")
+	}
+	return ws.ApplyActiveChannelUpdate("all", storeRef, appRef.Bus, rt.Shutdown)
 }
 
 func openOSPath(target string) error {

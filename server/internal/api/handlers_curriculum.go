@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/timetable"
 )
 
 func (a *ServerApp) handleSchoolConfig(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +97,8 @@ func (a *ServerApp) handleImportTeachingLoadsXLSX(w http.ResponseWriter, r *http
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	if _, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin); !ok {
+	actor, ok := a.requireAuth(w, r)
+	if !ok {
 		return
 	}
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
@@ -109,12 +112,56 @@ func (a *ServerApp) handleImportTeachingLoadsXLSX(w http.ResponseWriter, r *http
 	}
 	defer file.Close()
 
-	cnt, err := a.Timetable.ImportTeachingLoadsXLSX(file)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if auth.HasRole(actor, protocol.RoleTimetableAdmin) {
+		rawRep := strings.TrimSpace(r.FormValue("replaceSubject"))
+		if rawRep == "" {
+			rawRep = strings.TrimSpace(r.URL.Query().Get("replaceSubject"))
+		}
+		replaceSubj := rawRep == "1" || strings.EqualFold(rawRep, "true")
+		_, cnt, impErr := a.Timetable.ImportTeachingLoadsXLSXWithOptions(file, timetable.LoadImportOptions{
+			ReplaceBySubject: replaceSubj,
+		})
+		if impErr != nil {
+			writeError(w, http.StatusBadRequest, impErr.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"importedCount":  cnt,
+			"mode":           "APPLIED",
+			"replaceSubject": replaceSubj,
+		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"importedCount": cnt})
+
+	loads, pErr := a.Timetable.ParseTeachingLoadsXLSX(file)
+	if pErr != nil {
+		writeError(w, http.StatusBadRequest, pErr.Error())
+		return
+	}
+	deptName := strings.TrimSpace(r.FormValue("department"))
+	if deptName == "" {
+		deptName = strings.TrimSpace(loads[0].Subject)
+	}
+	if deptName == "" {
+		deptName = strings.TrimSpace(actor.Subject)
+	}
+	sub, sErr := a.Timetable.SubmitDeptLoads(protocol.DeptLoadSubmission{
+		Department:  deptName,
+		GradeScope:  "엑셀 제출",
+		SubmitterID: actor.ID,
+		Submitter:   actor.Name,
+		Note:        "교사 엑셀 양식 직접 업로드 제출",
+		Loads:       loads,
+	})
+	if sErr != nil {
+		writeError(w, http.StatusBadRequest, sErr.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"importedCount": len(loads),
+		"mode":          "SUBMITTED",
+		"submission":    sub,
+	})
 }
 
 func (a *ServerApp) handleImportTeachersXLSX(w http.ResponseWriter, r *http.Request) {

@@ -33,7 +33,7 @@ func (s *Service) ExportTeachersXLSX() ([]byte, error) {
 		"ID", "아이디", "성명", "담당과목", "단축과목명", "직위",
 		"담임학급", "부장여부(Y/N)", "전용교과교실", "연락처", "전입일(YYYY-MM-DD)", "출강요일(1~5)", "면제사유",
 		"교원유형", "수업유무(Y/N)", "결보강대타제외(Y/N)",
-		"순회구분", "타교순회요일(1~5)", "순회시수", "순회학교",
+		"순회구분", "타교순회요일(1~5)", "순회시수", "순회학교", "겸임과목",
 	}
 	for c, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(c+1, 1)
@@ -64,6 +64,7 @@ func (s *Service) ExportTeachersXLSX() ([]byte, error) {
 			strings.Join(outDays, ","),
 			t.ItinerantExternalHours,
 			t.ItinerantSchool,
+			strings.Join(t.SubSubjects, ","),
 		}
 		for c, v := range vals {
 			cell, _ := excelize.CoordinatesToCellName(c+1, rowIdx)
@@ -117,6 +118,7 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 		"itinerantOut":    {"타교순회요일", "순회나감요일", "출강나감요일"},
 		"itinerantHours":  {"순회시수", "타교시수", "본교목표시수"},
 		"itinerantSchool": {"순회학교", "방문교", "원적교"},
+		"subSubjects":     {"겸임과목", "부전공과목", "부전공", "스포츠클럽", "자유학기과목"},
 	})
 	useColMap := len(colMap) >= 2
 	colOr := func(k string, fb int) int {
@@ -150,6 +152,7 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 	_, hasItinOutCol := colMap["itinerantOut"]
 	_, hasItinHrsCol := colMap["itinerantHours"]
 	_, hasItinSchCol := colMap["itinerantSchool"]
+	_, hasSubSubjCol := colMap["subSubjects"]
 
 	for _, row := range grid[headerIdx+1:] {
 		name := gridCell(row, colOr("name", 2))
@@ -219,6 +222,15 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 		if hasItinSchCol {
 			t.ItinerantSchool = strings.TrimSpace(gridCell(row, colMap["itinerantSchool"]))
 		}
+		if hasSubSubjCol {
+			for _, part := range strings.FieldsFunc(gridCell(row, colMap["subSubjects"]), func(r rune) bool {
+				return r == ',' || r == '·' || r == '/' || r == ';'
+			}) {
+				if p := strings.TrimSpace(part); p != "" {
+					t.SubSubjects = append(t.SubSubjects, p)
+				}
+			}
+		}
 		if hasExemptCol {
 			for _, part := range strings.Split(gridCell(row, colMap["exempt"]), ",") {
 				if p := strings.TrimSpace(part); p != "" {
@@ -268,6 +280,9 @@ func (s *Service) ImportTeachersXLSX(r io.Reader) (int, error) {
 			}
 			if !hasItinSchCol && prev.ItinerantSchool != "" {
 				t.ItinerantSchool = prev.ItinerantSchool
+			}
+			if !hasSubSubjCol && len(prev.SubSubjects) > 0 {
+				t.SubSubjects = prev.SubSubjects
 			}
 			if protocol.IsSystemAdminAccount(prev) || strings.EqualFold(prev.Username, "admin") {
 				t.Name, t.Subject, t.Position = prev.Name, prev.Subject, prev.Position

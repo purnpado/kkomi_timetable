@@ -14,12 +14,31 @@ import (
 	"kkomi-timetable/server/internal/database"
 )
 
+// LoadImportOptions는 시수표 엑셀 일괄 업로드 동작 옵션을 정의합니다.
+type LoadImportOptions struct {
+	ReplaceBySubject bool // true면 업로드된 과목들의 기존 마스터 시수 행을 삭제 후 새 데이터로 교체
+}
+
 // ExportTeachingLoadsXLSX는 컴시간 표준 형식의 교사별·학급별 시수표 엑셀(.xlsx)을 =SUM() 수식과 함께 생성합니다.
-func (s *Service) ExportTeachingLoadsXLSX() ([]byte, error) {
+// subjectFilter를 전달하면 해당 과목 시수 행만 필터링하여 내보냅니다.
+func (s *Service) ExportTeachingLoadsXLSX(subjectFilter ...string) ([]byte, error) {
 	cfg, _ := s.GetSchoolConfig()
-	loads, err := s.ListTeachingLoads()
+	allLoads, err := s.ListTeachingLoads()
 	if err != nil {
 		return nil, err
+	}
+	filter := ""
+	if len(subjectFilter) > 0 {
+		filter = strings.TrimSpace(subjectFilter[0])
+	}
+	loads := allLoads
+	if filter != "" {
+		loads = make([]protocol.TeachingLoad, 0, len(allLoads))
+		for _, ld := range allLoads {
+			if strings.EqualFold(strings.TrimSpace(ld.Subject), filter) {
+				loads = append(loads, ld)
+			}
+		}
 	}
 
 	classCols := collectOrderedClasses(cfg, loads)
@@ -79,22 +98,79 @@ func (s *Service) ExportTeachingLoadsXLSX() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ImportTeachingLoadsXLSX는 병합 2단 헤더(1학년/1반)·실학교 엑셀 시수표를 파싱해 전수 검증 후 원자적으로 일괄 저장합니다.
-func (s *Service) ImportTeachingLoadsXLSX(r io.Reader) (int, error) {
+// ParseTeachingLoadsXLSX는 단일·다중 시트(과목별 시트 포함) 엑셀 시수표를 파싱해 검증된 TeachingLoad 슬라이스로 반환합니다.
+func (s *Service) ParseTeachingLoadsXLSX(r io.Reader) ([]protocol.TeachingLoad, error) {
 	f, err := excelize.OpenReader(r)
 	if err != nil {
-		return 0, fmt.Errorf("엑셀 파일 열기 실패: %w", err)
+		return nil, fmt.Errorf("엑셀 파일 열기 실패: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 
-	sheet := f.GetSheetName(0)
-	grid, err := readSheetExpandedGrid(f, sheet)
-	if err != nil || len(grid) < 2 {
-		return 0, errors.New("시수표 데이터 행이 필요합니다")
+	sheetList := f.GetSheetList()
+	if len(sheetList) == 0 {
+		return nil, errors.New("엑셀 시트가 비어 있습니다")
 	}
 
+	teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
+	tMap := make(map[string]protocol.Teacher, len(teachers))
+	for _, t := range teachers {
+		tMap[t.ID] = t
+	}
+
+	mergedByID := make(map[string]protocol.TeachingLoad)
+	var orderedIDs []string
+
+	for _, sheet := range sheetList {
+		if strings.Contains(sheet, "작성안내") || strings.Contains(sheet, "안내") {
+			continue
+		}
+		grid, gErr := readSheetExpandedGrid(f, sheet)
+		if gErr != nil || len(grid) < 2 {
+			continue
+		}
+		loads, pErr := parseTeachingLoadSheetGrid(sheet, grid, len(sheetList), teachers, tMap)
+		if pErr != nil {
+			return nil, pErr
+		}
+		for _, ld := range loads {
+			if prev, exists := mergedByID[ld.ID]; exists {
+				for cls, hrs := range ld.ClassHours {
+					prev.ClassHours[cls] += hrs
+				}
+				sum := 0
+				for _, hrs := range prev.ClassHours {
+					sum += hrs
+				}
+				prev.TotalHours = sum
+				mergedByID[ld.ID] = prev
+			} else {
+				mergedByID[ld.ID] = ld
+				orderedIDs = append(orderedIDs, ld.ID)
+			}
+		}
+	}
+	if len(orderedIDs) == 0 {
+		return nil, errors.New("반영할 유효한 시수표 행이 없습니다")
+	}
+	out := make([]protocol.TeachingLoad, 0, len(orderedIDs))
+	for _, id := range orderedIDs {
+		out = append(out, mergedByID[id])
+	}
+	return out, nil
+}
+
+func parseTeachingLoadSheetGrid(
+	sheet string,
+	grid [][]string,
+	totalSheets int,
+	teachers []protocol.Teacher,
+	tMap map[string]protocol.Teacher,
+) ([]protocol.TeachingLoad, error) {
 	headerIdx := detectHeaderRow(grid, []string{"정식과목명", "과목", "교사명", "담당교사", "학년"}, 2)
 	if headerIdx < 0 {
+		if totalSheets > 1 {
+			return nil, nil
+		}
 		headerIdx = 0
 	}
 	colMap := buildColumnMap(grid[headerIdx], map[string][]string{
@@ -147,23 +223,17 @@ func (s *Service) ImportTeachingLoadsXLSX(r io.Reader) (int, error) {
 		}
 	}
 
-	teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-	tMap := make(map[string]protocol.Teacher, len(teachers))
-	for _, t := range teachers {
-		tMap[t.ID] = t
-	}
-
 	var parsed []protocol.TeachingLoad
 	for rIdx := headerIdx + 1; rIdx < len(grid); rIdx++ {
 		row := grid[rIdx]
-		subject := gridCell(row, colOr("subject", 2))
-		tName := gridCell(row, colOr("teacher", 4))
-		if subject == "" || tName == "" {
+		subject := strings.TrimSpace(gridCell(row, colOr("subject", 2)))
+		tName := strings.TrimSpace(gridCell(row, colOr("teacher", 4)))
+		if subject == "" || tName == "" || strings.HasPrefix(subject, "[") || strings.Contains(subject, "합계") || strings.Contains(subject, "서명") {
 			continue
 		}
 		tid, rErr := resolveTeacherSafe(teachers, tName, subject)
 		if rErr != nil {
-			return 0, fmt.Errorf("%d행 오류: %w", rIdx+1, rErr)
+			return nil, fmt.Errorf("[%s] %d행 오류: %w", sheet, rIdx+1, rErr)
 		}
 
 		classHours := make(map[string]int)
@@ -228,11 +298,41 @@ func (s *Service) ImportTeachingLoadsXLSX(r io.Reader) (int, error) {
 			DedicatedRoom:     room,
 		})
 	}
-	if len(parsed) == 0 {
-		return 0, errors.New("반영할 유효한 시수표 행이 없습니다")
+	return parsed, nil
+}
+
+// ImportTeachingLoadsXLSX는 병합 2단 헤더(1학년/1반)·실학교 엑셀 시수표를 파싱해 전수 검증 후 원자적으로 일괄 저장합니다.
+func (s *Service) ImportTeachingLoadsXLSX(r io.Reader) (int, error) {
+	_, cnt, err := s.ImportTeachingLoadsXLSXWithOptions(r, LoadImportOptions{})
+	return cnt, err
+}
+
+// ImportTeachingLoadsXLSXWithOptions는 다중 시트 시수표 파싱 및 동일 과목 기존 배정 교체 옵션을 적용해 저장합니다.
+func (s *Service) ImportTeachingLoadsXLSXWithOptions(r io.Reader, opts LoadImportOptions) ([]protocol.TeachingLoad, int, error) {
+	parsed, err := s.ParseTeachingLoadsXLSX(r)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var existing []protocol.TeachingLoad
+	if opts.ReplaceBySubject {
+		existing, _ = s.ListTeachingLoads()
+	}
+	subjSet := make(map[string]bool)
+	for _, ld := range parsed {
+		subjSet[strings.ToLower(strings.TrimSpace(ld.Subject))] = true
 	}
 
 	if err := s.store.WithTx(func(tx *database.TxStore) error {
+		if opts.ReplaceBySubject {
+			for _, old := range existing {
+				if subjSet[strings.ToLower(strings.TrimSpace(old.Subject))] {
+					if dErr := tx.DeleteRecord("teaching_loads", old.ID); dErr != nil {
+						return dErr
+					}
+				}
+			}
+		}
 		for _, ld := range parsed {
 			if sErr := tx.SaveRecord("teaching_loads", ld.ID, ld); sErr != nil {
 				return sErr
@@ -240,9 +340,9 @@ func (s *Service) ImportTeachingLoadsXLSX(r io.Reader) (int, error) {
 		}
 		return nil
 	}); err != nil {
-		return 0, err
+		return nil, 0, err
 	}
-	return len(parsed), nil
+	return parsed, len(parsed), nil
 }
 
 func collectOrderedClasses(cfg protocol.SchoolConfig, loads []protocol.TeachingLoad) []string {

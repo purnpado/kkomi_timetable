@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Download } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import {
-  apiFetch, applySelfUpdateBridge, checkInClassNow, clearAuthToken, connectDesktopBridge,
+  apiFetch, checkInClassNow, clearAuthToken, connectDesktopBridge,
   disconnectDesktopBridge, getAuthToken, hasRole, isFacultyTeacher, isWailsRuntime,
   resolveServerUrl, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
   toggleSideDockBridge,
@@ -9,6 +9,7 @@ import {
 import { AppTooltipProvider } from "./components/ui/AppTooltip";
 import SidebarNav from "./components/ui/SidebarNav";
 import TopBar from "./components/ui/TopBar";
+import UpdateNotificationBanner from "./components/ui/UpdateNotificationBanner";
 import ToastHub from "./components/ui/ToastHub";
 import ApprovalModal from "./components/ui/ApprovalModal";
 import CommandPalette from "./components/ui/CommandPalette";
@@ -294,32 +295,13 @@ export default function App() {
             }}
           />
 
-          {updateBanner && (
-            <div className="admin-summary-bar no-print" style={{ background: "#e6fcf5", borderBottomColor: "#63e6be" }}>
-              <div>
-                <Download size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                <b>새 버전({updateBanner.version || "최신"}) 업데이트가 준비되었습니다.</b>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                {isWailsRuntime() && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-green"
-                    onClick={async () => {
-                      try {
-                        await applySelfUpdateBridge();
-                      } catch (err) {
-                        pushToast("업데이트 적용 안내", err?.message || "업데이트 확인 중 오류", true);
-                      }
-                    }}
-                  >
-                    지금 원클릭 패치 적용
-                  </button>
-                )}
-                <button type="button" className="btn btn-sm" onClick={() => setUpdateBanner(null)}>닫기</button>
-              </div>
-            </div>
-          )}
+          <UpdateNotificationBanner
+            serverUrl={serverUrl}
+            user={user}
+            wsUpdateEvent={updateBanner}
+            onDismissWsEvent={() => setUpdateBanner(null)}
+            onNotify={pushToast}
+          />
 
           {isAnyAdmin && (pendingQueue.length > 0 || pendingEventCount > 0) && (
             <div className="admin-summary-bar no-print">

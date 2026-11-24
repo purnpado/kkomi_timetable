@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, CloudDownload, Database, RefreshCw, RotateCcw, Shield, UploadCloud, UserCog, Users } from "lucide-react";
-import { apiFetch, applySelfUpdateBridge, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
+import { AlertTriangle, Database, RotateCcw, UploadCloud, UserCog, Users } from "lucide-react";
+import { apiFetch, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import { StatusDot } from "../../components/ui/SmartVisualKit";
 import TeacherManagerCard from "./TeacherManagerCard";
 import RoleMatrixPanel from "./RoleMatrixPanel";
+import UpdateChannelPanel from "./UpdateChannelPanel";
 
 // AdminRemoteView는 최고관리자(MASTER)의 교사 관리, RBAC 권한 매트릭스·인계,
-// 전체 시스템 초기화, 원격 DB 암호화 백업·복원 및 GitHub 릴리즈 기반 무중단 자가 업데이트를 담당합니다.
+// 전체 시스템 초기화, 원격 DB 암호화 백업·복원 및 Gitea/GitHub 자동 업데이트 채널 관리를 담당합니다.
 export default function AdminRemoteView({ serverUrl, serverVersion = "", user, teachers, schoolConfig, onRefresh, onResetComplete, onNotify }) {
   const [adminTab, setAdminTab] = useState("teachers");
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
@@ -17,8 +17,6 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const [backups, setBackups] = useState([]);
   const [confirmRestoreFile, setConfirmRestoreFile] = useState("");
   const [confirmResetMode, setConfirmResetMode] = useState("");
-  const [ghRelease, setGhRelease] = useState(null);
-  const [ghBusy, setGhBusy] = useState(false);
 
   const loadBackups = async () => {
     try {
@@ -71,50 +69,6 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       }
     } catch (err) {
       onNotify("초기화 실패", err.message, true);
-    }
-  };
-
-  const handleUploadBinary = async (endpoint, file) => {
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    form.append("version", serverVersion || "0.2.0");
-    try {
-      const res = await apiFetch(serverUrl, endpoint, user.id, { method: "POST", body: form });
-      onNotify("바이너리 원격 업데이트 전달", res.status || "패치가 등록되었습니다.", true);
-    } catch (err) {
-      onNotify("업로드 실패", err.message, true);
-    }
-  };
-
-  const handleCheckGitHub = async () => {
-    setGhBusy(true);
-    try {
-      const info = await apiFetch(serverUrl, "/api/system/github-release", user.id);
-      setGhRelease(info);
-      onNotify(
-        "GitHub 릴리즈 확인 완료",
-        info.hasUpdate ? `새 버전 ${info.tagName} 출시됨 (현재 v${info.currentVersion})` : `최신 버전(${info.tagName})을 사용 중입니다.`
-      );
-    } catch (err) {
-      onNotify("GitHub 릴리즈 조회 실패", err.message, true);
-    } finally {
-      setGhBusy(false);
-    }
-  };
-
-  const handleApplyGitHub = async (target) => {
-    setGhBusy(true);
-    try {
-      const res = await apiFetch(serverUrl, "/api/system/github-update", user.id, {
-        method: "POST",
-        body: JSON.stringify({ target }),
-      });
-      onNotify("GitHub 자동 업데이트 적용", res.status || "업데이트가 반영되었습니다.", true);
-    } catch (err) {
-      onNotify("GitHub 자동 업데이트 실패", err.message, true);
-    } finally {
-      setGhBusy(false);
     }
   };
 
@@ -207,56 +161,12 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       </Tabs.Content>
 
       <Tabs.Content value="update">
-        <div className="card">
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>
-            <UploadCloud size={15} style={{ verticalAlign: "middle" }} /> GitHub 릴리즈 & 무중단 자가 업데이트
-          </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 12.5 }}>
-            <div style={{ padding: 10, borderRadius: 8, background: "#f8fafc", border: "1px solid #cbd5e1", display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                <span><b>저장소:</b> github.com/purnpado/kkomi_timetable {serverVersion ? `(현재 v${serverVersion})` : ""}</span>
-                {ghRelease && (
-                  <span className={`badge ${ghRelease.hasUpdate ? "badge-amber" : "badge-green"}`}>
-                    <StatusDot tone={ghRelease.hasUpdate ? "amber" : "green"} label={`최신: ${ghRelease.tagName} ${ghRelease.hasUpdate ? "(업데이트 가능)" : "(최신 상태)"}`} />
-                  </span>
-                )}
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button type="button" className="btn btn-sm btn-primary" disabled={ghBusy} onClick={handleCheckGitHub}>
-                  <CloudDownload size={13} /> GitHub 최신 릴리즈 확인
-                </button>
-                <button type="button" className="btn btn-sm btn-green" disabled={ghBusy} onClick={() => handleApplyGitHub("client")}>
-                  GitHub에서 클라이언트 패치 배포
-                </button>
-                <button type="button" className="btn btn-sm" disabled={ghBusy} onClick={() => handleApplyGitHub("server")}>
-                  GitHub에서 서버 무중단 업데이트
-                </button>
-              </div>
-            </div>
-            <div>
-              <b>수동 1. 메인 서버 교체 (<code>꼬미시간서버.exe</code>)</b>: 업로드 시 자동 DB 백업 후 재시작
-              <input type="file" style={{ display: "block", marginTop: 4 }} onChange={(e) => handleUploadBinary("/api/system/server-update", e.target.files?.[0])} />
-            </div>
-            <div>
-              <b>수동 2. 교사용 클라이언트 패치 배포 (<code>꼬미시간.exe</code>)</b>: 전 교사 PC 자동 패치 알림
-              <input type="file" style={{ display: "block", marginTop: 4 }} onChange={(e) => handleUploadBinary("/api/system/client-patch", e.target.files?.[0])} />
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ alignSelf: "flex-start" }}
-              onClick={async () => {
-                try {
-                  await applySelfUpdateBridge();
-                } catch (err) {
-                  onNotify("클라이언트 패치 확인", err?.message || "서버 및 GitHub에 새 패치가 없습니다.");
-                }
-              }}
-            >
-              <RefreshCw size={13} /> 내 클라이언트 최신 패치 확인 및 적용 (서버/GitHub)
-            </button>
-          </div>
-        </div>
+        <UpdateChannelPanel
+          serverUrl={serverUrl}
+          serverVersion={serverVersion}
+          user={user}
+          onNotify={onNotify}
+        />
       </Tabs.Content>
 
       <ConfirmDialog
