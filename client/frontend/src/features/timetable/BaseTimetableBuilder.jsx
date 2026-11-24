@@ -235,7 +235,7 @@ export default function BaseTimetableBuilder({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} onRefresh={onRefresh} onNotify={onNotify} />
+      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolConfig?.schoolLevel || ""} onRefresh={onRefresh} onNotify={onNotify} />
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -285,7 +285,7 @@ export default function BaseTimetableBuilder({
               초기화 후 재편성
             </label>
             <button type="button" className="btn btn-sm btn-green" onClick={handleAutoGenerate}>
-              <Sparkles size={13} /> 설정 기준 자동 편성
+              <Sparkles size={13} /> 시수표 기준 자동 편성
             </button>
             <button
               type="button"

@@ -106,11 +106,11 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     gradeMaxTeachers: { 1: 3, 2: 3, 3: 3 },
     allowSplit31: true,
     allowSplit22: true,
-    maxGradesPerTeacher: 2,
+    maxGradesPerTeacher: 1,
   });
   const [lockedClasses, setLockedClasses] = useState({});
   const [improvements, setImprovements] = useState({ evenDiff: 0, multiGrade: 0, splitCount: 0 });
-  const [activeMode, setActiveMode] = useState("COMMON_EVAL");
+  const [activeMode, setActiveMode] = useState("MIN_GRADES");
   const [cardDetailMode, setCardDetailMode] = useState(true);
   const [filterTeacherId, setFilterTeacherId] = useState("");
   const [dragKey, setDragKey] = useState("");

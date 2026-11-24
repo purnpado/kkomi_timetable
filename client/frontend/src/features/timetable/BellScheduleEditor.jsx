@@ -24,11 +24,52 @@ const HIGH_PRESET = [
   { period: 7, label: "7교시", startTime: "15:30", endTime: "16:20" },
 ];
 
+function parseMinutes(hhmm) {
+  const [h, m] = String(hhmm || "").split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function formatMinutes(totalMin) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
+
 function calcDurationMinutes(startTime, endTime) {
-  const [sh, sm] = String(startTime || "").split(":").map(Number);
-  const [eh, em] = String(endTime || "").split(":").map(Number);
-  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return 0;
-  return Math.max(0, eh * 60 + em - (sh * 60 + sm));
+  const s = parseMinutes(startTime);
+  const e = parseMinutes(endTime);
+  if (s === null || e === null) return 0;
+  return Math.max(0, e - s);
+}
+
+// 학교급(중학교 45분 / 고등학교 50분) 또는 1교시 길이를 기준으로 수업·쉬는시간(기본 10분)을 산출합니다.
+function resolveLessonAndBreak(rows, schoolLevel) {
+  const levelDur = schoolLevel === "MIDDLE" ? 45 : schoolLevel === "HIGH" ? 50 : 0;
+  const p1 = rows.find((r) => !r.isBreak && r.period === 1);
+  const p2 = rows.find((r) => !r.isBreak && r.period === 2);
+  const p1Dur = p1 ? calcDurationMinutes(p1.startTime, p1.endTime) : 0;
+  const lessonMin = levelDur || (p1Dur >= 30 && p1Dur <= 60 ? p1Dur : 45);
+  const gap = p1 && p2 ? calcDurationMinutes(p1.endTime, p2.startTime) : 10;
+  const breakMin = gap >= 5 && gap <= 25 ? gap : 10;
+  return { lessonMin, breakMin };
+}
+
+// 점심시간 종료 시각에 맞춰 5~8교시 시작·종료 시각을 학교급 수업시간에 따라 연쇄 자동 재계산합니다.
+function recalcPeriodsAfterLunch(rows, lunchEndTime, lessonMin, breakMin) {
+  const start5 = parseMinutes(lunchEndTime);
+  if (start5 === null) return rows;
+  const afternoonPeriods = rows
+    .filter((r) => !r.isBreak && r.period >= 5)
+    .map((r) => r.period)
+    .sort((a, b) => a - b);
+  const nextTimes = {};
+  let cursor = start5;
+  afternoonPeriods.forEach((p, idx) => {
+    if (idx > 0) cursor += breakMin;
+    nextTimes[p] = { startTime: formatMinutes(cursor), endTime: formatMinutes(cursor + lessonMin) };
+    cursor += lessonMin;
+  });
+  return rows.map((r) => (!r.isBreak && nextTimes[r.period] ? { ...r, ...nextTimes[r.period] } : r));
 }
 
 // 기존 DB에 1~7교시만 저장되어 점심시간이 없는 경우에도 4~5교시 사이 기본 점심시간을 자동 보완해 정렬합니다.
@@ -54,16 +95,53 @@ function normalizeBellRows(list) {
   });
 }
 
-// BellScheduleEditor는 정규 시간표 편성 시 1~7교시 및 점심시간 일과시간(시종시간)을 설정·저장하는 편집기입니다.
-export default function BellScheduleEditor({ serverUrl, user, bellSchedule, onRefresh, onNotify }) {
+// BellScheduleEditor는 정규 시간표 편성 시 1~8교시 및 점심시간 일과시간(시종시간)을 설정·저장하는 편집기입니다.
+export default function BellScheduleEditor({ serverUrl, user, bellSchedule, schoolLevel = "", onRefresh, onNotify }) {
   const [rows, setRows] = useState(() => normalizeBellRows(bellSchedule));
+  const [autoSyncAfterLunch, setAutoSyncAfterLunch] = useState(true);
 
   useEffect(() => {
     if (bellSchedule?.length) setRows(normalizeBellRows(bellSchedule));
   }, [bellSchedule]);
 
   const updateRow = (idx, field, val) => {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
+    setRows((prev) => {
+      const target = prev[idx];
+      if (!target) return prev;
+      let next = prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r));
+      if (!autoSyncAfterLunch) return next;
+
+      const isLunch = Boolean(target.isBreak || target.period === 0);
+      const { lessonMin, breakMin } = resolveLessonAndBreak(next, schoolLevel);
+
+      // 점심시간 종료 시각 변경 시 5~8교시를 학교급 프리셋(중 45분 / 고 50분)에 맞춰 자동 재계산
+      if (isLunch && field === "endTime") {
+        next = recalcPeriodsAfterLunch(next, val, lessonMin, breakMin);
+      } else if (isLunch && field === "startTime") {
+        // 점심 시작 시각을 바꾸면 기존 점심 길이(기본 60분)를 유지해 점심 종료와 5~8교시를 함께 이동
+        const oldDur = calcDurationMinutes(target.startTime, target.endTime) || 60;
+        const newStart = parseMinutes(val);
+        if (newStart !== null) {
+          const newEnd = formatMinutes(newStart + oldDur);
+          next = next.map((r, i) => (i === idx ? { ...r, startTime: val, endTime: newEnd } : r));
+          next = recalcPeriodsAfterLunch(next, newEnd, lessonMin, breakMin);
+        }
+      } else if (!isLunch && target.period === 4 && field === "endTime") {
+        // 4교시 종료 시각이 바뀌면 점심시간 시작을 맞추고 5~8교시도 함께 연동
+        const lunchIdx = next.findIndex((r) => r.isBreak || r.period === 0);
+        if (lunchIdx >= 0) {
+          const oldLunch = next[lunchIdx];
+          const oldDur = calcDurationMinutes(oldLunch.startTime, oldLunch.endTime) || 60;
+          const newStart = parseMinutes(val);
+          if (newStart !== null) {
+            const newEnd = formatMinutes(newStart + oldDur);
+            next = next.map((r, i) => (i === lunchIdx ? { ...r, startTime: val, endTime: newEnd } : r));
+            next = recalcPeriodsAfterLunch(next, newEnd, lessonMin, breakMin);
+          }
+        }
+      }
+      return next;
+    });
   };
 
   const maxPeriod = rows.reduce((m, r) => (!r.isBreak && r.period > m ? r.period : m), 0);
@@ -109,7 +187,29 @@ export default function BellScheduleEditor({ serverUrl, user, bellSchedule, onRe
             설정한 시간은 시간표 그리드 좌측 교시표와 수업 중 방해 금지 모드에 실시간 반영됩니다. (점심시간에는 알림이 차단되지 않습니다)
           </div>
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 12,
+              fontWeight: 600,
+              color: autoSyncAfterLunch ? "#087f5b" : "#64748b",
+              background: autoSyncAfterLunch ? "#ebfbee" : "#f1f5f9",
+              border: `1px solid ${autoSyncAfterLunch ? "#8ce99a" : "#cbd5e1"}`,
+              borderRadius: 999,
+              padding: "4px 10px",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={autoSyncAfterLunch}
+              onChange={(e) => setAutoSyncAfterLunch(e.target.checked)}
+            />
+            점심 조정 시 5~8교시 자동 연동 ({resolveLessonAndBreak(rows, schoolLevel).lessonMin}분)
+          </label>
           <button type="button" className="btn btn-sm" onClick={() => setRows(MIDDLE_PRESET.map((r) => ({ ...r })))}>중학교 45분 프리셋</button>
           <button type="button" className="btn btn-sm" onClick={() => setRows(HIGH_PRESET.map((r) => ({ ...r })))}>고등학교 50분 프리셋</button>
           {maxPeriod < 8 && (

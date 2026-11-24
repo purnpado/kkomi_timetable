@@ -29,33 +29,53 @@ func (u allocUnit) Subject() string {
 }
 
 type schedState struct {
-	cfg           protocol.SchoolConfig
-	tMap          map[string]protocol.Teacher
-	constraints   []protocol.TeacherConstraint
-	slotBusy      map[string]bool
-	teacherBusy   map[string]bool
-	roomBusyCount map[string]int
-	dayHasSubj    map[string]int
-	streakMap     map[string]map[int]bool
+	cfg             protocol.SchoolConfig
+	tMap            map[string]protocol.Teacher
+	constraints     []protocol.TeacherConstraint
+	slotBusy        map[string]bool
+	classSlotSubj   map[string]string
+	teacherBusy     map[string]bool
+	teacherDayCount map[string]int
+	roomBusyCount   map[string]int
+	dayHasSubj      map[string]int
+	dayCoreCount    map[string]int
+	dayNonCoreCount map[string]int
+	streakMap       map[string]map[int]bool
 }
 
 func newSchedState(cfg protocol.SchoolConfig, tMap map[string]protocol.Teacher, constraints []protocol.TeacherConstraint) *schedState {
 	return &schedState{
-		cfg:           cfg,
-		tMap:          tMap,
-		constraints:   constraints,
-		slotBusy:      make(map[string]bool),
-		teacherBusy:   make(map[string]bool),
-		roomBusyCount: make(map[string]int),
-		dayHasSubj:    make(map[string]int),
-		streakMap:     make(map[string]map[int]bool),
+		cfg:             cfg,
+		tMap:            tMap,
+		constraints:     constraints,
+		slotBusy:        make(map[string]bool),
+		classSlotSubj:   make(map[string]string),
+		teacherBusy:     make(map[string]bool),
+		teacherDayCount: make(map[string]int),
+		roomBusyCount:   make(map[string]int),
+		dayHasSubj:      make(map[string]int),
+		dayCoreCount:    make(map[string]int),
+		dayNonCoreCount: make(map[string]int),
+		streakMap:       make(map[string]map[int]bool),
 	}
 }
 
 func (st *schedState) mark(c protocol.TimetableCell, add bool) {
-	st.slotBusy[fmt.Sprintf("%s-%d-%d", c.ClassName, c.DayOfWeek, c.Period)] = add
+	slotKey := fmt.Sprintf("%s-%d-%d", c.ClassName, c.DayOfWeek, c.Period)
+	st.slotBusy[slotKey] = add
+	if add {
+		st.classSlotSubj[slotKey] = c.Subject
+	} else {
+		delete(st.classSlotSubj, slotKey)
+	}
 	for _, tid := range protocol.AllCellTeachers(c) {
 		st.teacherBusy[fmt.Sprintf("%s-%d-%d", tid, c.DayOfWeek, c.Period)] = add
+		tdk := fmt.Sprintf("%s-%d", tid, c.DayOfWeek)
+		if add {
+			st.teacherDayCount[tdk]++
+		} else if st.teacherDayCount[tdk] > 0 {
+			st.teacherDayCount[tdk]--
+		}
 		if st.streakMap[tid] == nil {
 			st.streakMap[tid] = make(map[int]bool)
 		}
@@ -74,6 +94,20 @@ func (st *schedState) mark(c protocol.TimetableCell, add bool) {
 		st.dayHasSubj[dk]++
 	} else if st.dayHasSubj[dk] > 0 {
 		st.dayHasSubj[dk]--
+	}
+	cdKey := fmt.Sprintf("%s-%d", c.ClassName, c.DayOfWeek)
+	if isCoreAcademicSubject(c.Subject) {
+		if add {
+			st.dayCoreCount[cdKey]++
+		} else if st.dayCoreCount[cdKey] > 0 {
+			st.dayCoreCount[cdKey]--
+		}
+	} else {
+		if add {
+			st.dayNonCoreCount[cdKey]++
+		} else if st.dayNonCoreCount[cdKey] > 0 {
+			st.dayNonCoreCount[cdKey]--
+		}
 	}
 }
 

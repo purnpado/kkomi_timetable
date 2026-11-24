@@ -95,19 +95,19 @@ export default function TimetablePlanningView({
               {isAdmin ? (
                 <>
                   <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
-                    <BookOpenCheck size={14} /> 시수 배정 · 시수표
-                  </Tabs.Trigger>
-                  <Tabs.Trigger value="constraints" className="radix-tabs-trigger">
-                    <Sliders size={14} /> 공강 · 기피 제약
+                    <BookOpenCheck size={14} /> 1. 시수 배정 · 취합
                   </Tabs.Trigger>
                   <Tabs.Trigger value="workflow" className="radix-tabs-trigger">
-                    <Workflow size={14} /> 전학년 창체 · 협업
+                    <Workflow size={14} /> 2. 전학년 창체 · 협업
+                  </Tabs.Trigger>
+                  <Tabs.Trigger value="constraints" className="radix-tabs-trigger">
+                    <Sliders size={14} /> 3. 공강 · 기피 제약
                   </Tabs.Trigger>
                   <Tabs.Trigger value="builder" className="radix-tabs-trigger">
-                    <Wrench size={14} /> 기초 시간표 작성
+                    <Wrench size={14} /> 4. 자동 편성 · 기초 편집
                   </Tabs.Trigger>
                   <Tabs.Trigger value="scenarios" className="radix-tabs-trigger">
-                    <History size={14} /> A/B/C 시나리오
+                    <History size={14} /> 5. A/B/C 시나리오
                   </Tabs.Trigger>
                 </>
               ) : (

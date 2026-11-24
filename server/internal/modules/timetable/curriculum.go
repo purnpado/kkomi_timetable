@@ -56,6 +56,18 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		keptHours[fmt.Sprintf("%s|%s|%s", c.ClassName, c.Subject, c.TeacherID)]++
 	}
 
+	validClass := make(map[string]bool)
+	if len(cfg.GradeClassCounts) > 0 {
+		for g, cnt := range cfg.GradeClassCounts {
+			for c := 1; c <= cnt; c++ {
+				validClass[fmt.Sprintf("%d-%d", g, c)] = true
+			}
+			for v := 1; v <= cfg.VirtualClassCounts[g]; v++ {
+				validClass[fmt.Sprintf("%d-가상%d", g, v)] = true
+			}
+		}
+	}
+
 	var units []allocUnit
 	for _, ld := range loads {
 		if t, ok := tMap[ld.TeacherID]; ok && (protocol.IsSystemAdminAccount(t) || t.IsParentHonorary) {
@@ -63,6 +75,9 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		}
 		clsKeys := make([]string, 0, len(ld.ClassHours))
 		for cls := range ld.ClassHours {
+			if len(validClass) > 0 && !validClass[cls] {
+				continue
+			}
 			clsKeys = append(clsKeys, cls)
 		}
 		sort.Strings(clsKeys)
@@ -161,7 +176,6 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 
 	var warnings []string
 	var unplaced []allocUnit
-	simDayOffset := 0
 	for _, gKey := range simOrder {
 		memberMap := simQueues[gKey]
 		memberKeys := make([]string, 0, len(memberMap))
@@ -195,27 +209,14 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 					if placedGrp {
 						break
 					}
-					for step := 0; step < 5 && !placedGrp; step++ {
-						day := ((simDayOffset + step) % 5) + 1
-						for p := 1; p <= 8 && !placedGrp; p++ {
-							allOK := true
-							for _, u := range roundUnits {
-								if !st.canPlace(u, day, p, allowDup, allowSoft) {
-									allOK = false
-									break
-								}
-							}
-							if allOK {
-								for _, u := range roundUnits {
-									placeUnitInMem(u, day, p)
-									if allowSoft {
-										warnings = append(warnings, st.softPlacementWarnings(u, day, p)...)
-									}
-								}
-								placedGrp = true
-								simDayOffset = (simDayOffset + 1) % 5
+					if day, p, ok := st.bestGroupPlacement(roundUnits, allowDup, allowSoft); ok {
+						for _, u := range roundUnits {
+							placeUnitInMem(u, day, p)
+							if allowSoft {
+								warnings = append(warnings, st.softPlacementWarnings(u, day, p)...)
 							}
 						}
+						placedGrp = true
 					}
 				}
 			}
@@ -229,8 +230,7 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		}
 	}
 
-	// 2. 일반·연속·전용실 단위 배치
-	dayOffset := 0
+	// 2. 일반·연속·전용실 단위 배치 (품질 스코어링 기반: 비지정 연강 차단 · 주요교과 하루 몰림 방지 · 교사 연강 최소화)
 	for _, u := range normalUnits {
 		placed := false
 		for _, allowSoft := range []bool{false, true} {
@@ -241,21 +241,12 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 				if placed {
 					break
 				}
-				for step := 0; step < 5 && !placed; step++ {
-					day := ((dayOffset + step) % 5) + 1
-					maxP := st.maxPeriod(parseGrade(u.ClassName, u.Load.Grade), day)
-					for p := 1; p <= maxP; p++ {
-						if !st.canPlace(u, day, p, allowDup, allowSoft) {
-							continue
-						}
-						placeUnitInMem(u, day, p)
-						if allowSoft {
-							warnings = append(warnings, st.softPlacementWarnings(u, day, p)...)
-						}
-						placed = true
-						dayOffset = (dayOffset + 1) % 5
-						break
+				if day, p, ok := st.bestPlacement(u, allowDup, allowSoft); ok {
+					placeUnitInMem(u, day, p)
+					if allowSoft {
+						warnings = append(warnings, st.softPlacementWarnings(u, day, p)...)
 					}
+					placed = true
 				}
 			}
 		}

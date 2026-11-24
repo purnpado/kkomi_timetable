@@ -165,7 +165,7 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
         </div>
       </div>
 
-      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} onRefresh={onRefresh} onNotify={onNotify} />
+      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolLevel} onRefresh={onRefresh} onNotify={onNotify} />
     </div>
   );
 }

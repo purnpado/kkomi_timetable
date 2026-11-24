@@ -73,13 +73,7 @@ func (a *ServerApp) handleAutoGenerateBaseTimetable(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	useCur := body.UseCurriculum
-	if !useCur {
-		if loads, lErr := a.Timetable.ListTeachingLoads(); lErr == nil && len(loads) > 0 {
-			useCur = true
-		}
-	}
-	if useCur {
+	if body.UseCurriculum {
 		res, gErr := a.Timetable.AutoGenerateFromCurriculumDetailed(body.ClearExisting)
 		if gErr != nil {
 			writeError(w, http.StatusBadRequest, gErr.Error())

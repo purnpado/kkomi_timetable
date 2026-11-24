@@ -153,14 +153,17 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     }
   });
 
-  const maxGradesGlobal = Number(principles?.maxGradesPerTeacher || 3);
+  const maxGradesGlobal = Number(principles?.maxGradesPerTeacher || 1);
   const allowSplit31 = principles?.allowSplit31 !== false;
   const allowSplit22 = principles?.allowSplit22 !== false;
-  const multiPenaltyWeight = mode === "MIN_GRADES" ? 180 + (improvements?.multiGrade || 0) * 80 : 35 + (improvements?.multiGrade || 0) * 35;
-  const evenWeight = mode === "EVEN_HOURS" ? 28 + (improvements?.evenDiff || 0) * 18 : 14 + (improvements?.evenDiff || 0) * 12;
+  const multiPenaltyWeight =
+    mode === "MIN_GRADES"
+      ? 420 + (improvements?.multiGrade || 0) * 100
+      : 260 + (improvements?.multiGrade || 0) * 60;
+  const evenWeight = mode === "EVEN_HOURS" ? 22 + (improvements?.evenDiff || 0) * 14 : 12 + (improvements?.evenDiff || 0) * 8;
   const altOffset = mode === "ALTERNATIVE" ? 1 : 0;
 
-  // 2. 미고정 반 배정 (전담·필수 선호 + 목표 시수 대비 부족분 + 학년 수 제한)
+  // 2. 미고정 반 배정 (1교사 1학년 집중 전담 최우선 → 잔여 목표 시수 → 선호도)
   const unlocked = slots.filter((sl) => !assignments[sl.key]);
   // COMMON_EVAL 시 시험 출제 최소 시수 학년이 있으면 전담 교사 우선 지정
   const gradeEvalLead = {};
@@ -200,15 +203,37 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
       const pref = t.gradePrefs?.[sl.grade] || "OK";
       const remain = (targets[t.id] || 0) - (teacherHours[t.id] || 0);
       const hasThisGrade = teacherGrades[t.id].has(sl.grade);
-      const nextGradeCount = hasThisGrade ? teacherGrades[t.id].size : teacherGrades[t.id].size + 1;
+      const curGradeCount = teacherGrades[t.id].size;
+      const nextGradeCount = hasThisGrade ? curGradeCount : curGradeCount + 1;
+
       let score = prefScore(pref) * 2 + remain * evenWeight;
-      if (hasThisGrade) score += 65;
-      if (!hasThisGrade && nextGradeCount > maxGradesGlobal) score -= multiPenaltyWeight * (nextGradeCount - maxGradesGlobal);
-      if (!hasThisGrade && t.multiGradePref === "AVOID" && teacherGrades[t.id].size >= 1) score -= multiPenaltyWeight;
+      // 1교사 1학년 집중 전담 원칙:
+      // 1) 이미 이 학년을 맡고 있고 목표 시수에 여유가 있으면 최우선 집중 배정
+      if (hasThisGrade) {
+        score += remain >= sl.hours ? 340 : remain > 0 ? 220 : 80;
+      } else if (curGradeCount === 0) {
+        // 2) 아직 어떤 학년에도 배정되지 않은 교사를 새 학년 전담으로 우선 투입
+        score += 180;
+      } else {
+        // 3) 이미 타 학년에 배정된 교사가 또 다른 학년에 걸치는 것은 강력 감점
+        score -= multiPenaltyWeight;
+        if (nextGradeCount > maxGradesGlobal) {
+          score -= 320 * (nextGradeCount - maxGradesGlobal);
+        }
+        if (t.multiGradePref === "AVOID") {
+          score -= 180;
+        }
+      }
+      // 목표 시수 초과 시 급격히 감점하여 한 교사에게 과도하게 쏠리는 것 방지
+      if (remain <= 0) {
+        score -= (Math.abs(remain) + sl.hours) * 38;
+      } else if (remain < sl.hours) {
+        score -= (sl.hours - remain) * 22;
+      }
       if (!curGradeSet.has(t.id) && curGradeSet.size >= maxGradeTeachers) score -= 400;
-      if (gradeEvalLead[sl.grade]?.teacherId === t.id) score += 110;
+      if (gradeEvalLead[sl.grade]?.teacherId === t.id) score += 95;
       if (t.primaryAllowed === false) score -= 35;
-      if (mode === "ALTERNATIVE") score += ((idx + tIdx) % 3) * 18;
+      if (mode === "ALTERNATIVE") score += ((idx + tIdx) % 3) * 24;
       if (gCfg && t.minHours && teacherHours[t.id] < Number(t.minHours)) score += 30;
       return { t, score };
     });
@@ -258,19 +283,28 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     if (!over || !under || over.delta <= 0 || under.delta >= 0) break;
 
     let improved = false;
-    // 전체 반 통째 이동
-    for (const sl of unlocked) {
+    // 전체 반 통째 이동 (같은 학년 소속/무배정 교사 우선 → 불가 시 걸치기 이동)
+    const moveCandidates = unlocked.filter((sl) => {
       const cur = assignments[sl.key];
-      if (!cur || cur.length !== 1 || cur[0].teacherId !== over.id) continue;
-      if ((tMap[under.id]?.gradePrefs?.[sl.grade] || "OK") === "FORBIDDEN") continue;
-      if (sl.hours <= over.delta - under.delta && Math.abs(over.delta - sl.hours) + Math.abs(under.delta + sl.hours) < Math.abs(over.delta) + Math.abs(under.delta)) {
-        assignments[sl.key] = [{ teacherId: under.id, hours: sl.hours }];
-        teacherHours[over.id] -= sl.hours;
-        teacherHours[under.id] += sl.hours;
-        teacherGrades[under.id].add(sl.grade);
-        improved = true;
-        break;
-      }
+      if (!cur || cur.length !== 1 || cur[0].teacherId !== over.id) return false;
+      if ((tMap[under.id]?.gradePrefs?.[sl.grade] || "OK") === "FORBIDDEN") return false;
+      return (
+        sl.hours <= over.delta - under.delta &&
+        Math.abs(over.delta - sl.hours) + Math.abs(under.delta + sl.hours) < Math.abs(over.delta) + Math.abs(under.delta)
+      );
+    });
+    moveCandidates.sort((a, b) => {
+      const aSame = teacherGrades[under.id].has(a.grade) || teacherGrades[under.id].size === 0 ? 1 : 0;
+      const bSame = teacherGrades[under.id].has(b.grade) || teacherGrades[under.id].size === 0 ? 1 : 0;
+      return bSame - aSame;
+    });
+    if (moveCandidates.length > 0) {
+      const sl = moveCandidates[0];
+      assignments[sl.key] = [{ teacherId: under.id, hours: sl.hours }];
+      teacherHours[over.id] -= sl.hours;
+      teacherHours[under.id] += sl.hours;
+      teacherGrades[under.id].add(sl.grade);
+      improved = true;
     }
     if (improved) continue;
 
