@@ -1,26 +1,37 @@
 import React, { useMemo, useState } from "react";
-import { BookOpenCheck, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BookOpenCheck, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { deriveShortSubject, findSubjectMeta, getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
 import {
   cloneCurriculumPreset,
   FREE_SEMESTER_ACTIVITIES_PRESET,
   getCurriculumGradeTotals,
   getDailyLimitTotals,
+  SCHOOL_AUTONOMOUS_PRESET,
 } from "../../constants/curriculumPresets2022";
+import { getAuthToken } from "../../events/eventStore";
+import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
+import CurriculumImportModal from "./CurriculumImportModal";
 
 // Step3CurriculumMatrixPanel은 3단계(2022 개정 교육과정 편제표 매트릭스·학년별 기준 시수 대조·지필평가 여부) 설정 패널입니다.
-export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onNotify }) {
+export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, onChangeConfig, onNotify }) {
   const schoolLevel = config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH";
   const subjects = config?.curriculumSubjects || [];
   const allLevelSubjects = useMemo(() => getAllSubjects(schoolLevel), [schoolLevel]);
-  const groupNames = useMemo(() => [...getCurriculumGroups(schoolLevel).map((g) => g.group), "창체", "기타"], [schoolLevel]);
+  const groupNames = useMemo(
+    () => [...getCurriculumGroups(schoolLevel).map((g) => g.group), "학교자율시간", "자유학기", "창체", "기타"],
+    [schoolLevel]
+  );
 
   const [newGroup, setNewGroup] = useState("국어");
   const [newSubject, setNewSubject] = useState("");
   const [newHours, setNewHours] = useState({ 1: 4, 2: 4, 3: 4 });
   const [newRoom, setNewRoom] = useState("");
   const [newBlock, setNewBlock] = useState(1);
+  const [importFile, setImportFile] = useState(null);
+  const [importSemester, setImportSemester] = useState(Number(config?.semester) === 2 ? 2 : 1);
+  const [importResult, setImportResult] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const currTotals = useMemo(() => getCurriculumGradeTotals(subjects), [subjects]);
   const dailyTotals = useMemo(() => getDailyLimitTotals(config?.dailyPeriodLimits || {}), [config?.dailyPeriodLimits]);
@@ -76,6 +87,54 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
     onNotify?.("자유학기 4대 활동 추가", `${targetGrade}학년에 자유학기(주제선택·진로탐색·예술·체육·동아리) 과목이 추가되었습니다.`);
   };
 
+  const handleAddSchoolAutonomousTime = () => {
+    const entry = {
+      ...SCHOOL_AUTONOMOUS_PRESET,
+      id: `mid-auto-${Date.now()}`,
+      gradeHours: { ...SCHOOL_AUTONOMOUS_PRESET.gradeHours },
+      gradeHasExam: { ...SCHOOL_AUTONOMOUS_PRESET.gradeHasExam },
+      isFreeSemester: {},
+    };
+    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
+    onNotify?.("학교자율시간 추가", "2022 개정 중학교 학교자율시간 과목이 추가되었습니다. 학교 개설 과목명과 시수를 조정해 주세요.");
+  };
+
+  const uploadCurriculumFile = async (file, sem) => {
+    if (!file || !serverUrl) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getAuthToken();
+      const resp = await fetch(`${serverUrl}/api/timetable/import-curriculum?semester=${sem}`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user?.id || "" },
+        body: form,
+      });
+      const res = await resp.json();
+      if (!resp.ok) throw new Error(res.error || "편제표 파일 분석 실패");
+      setImportFile(file);
+      setImportSemester(sem);
+      setImportResult(res);
+      setImportOpen(true);
+    } catch (err) {
+      onNotify?.("편제표 업로드 실패", err.message, true);
+    }
+  };
+
+  const handleApplyImported = (importedRows, replaceAll, detectedSchoolName) => {
+    const nextSubjects = replaceAll ? importedRows : [...subjects, ...importedRows];
+    const nextCfg = { ...config, curriculumSubjects: nextSubjects };
+    if (detectedSchoolName) {
+      nextCfg.schoolName = detectedSchoolName;
+    }
+    onChangeConfig(nextCfg);
+    setImportOpen(false);
+    onNotify?.(
+      "교육과정 편제표 반영 완료",
+      `${importedRows.length}개 과목이 편제표에 ${replaceAll ? "교체" : "추가"} 반영되었습니다. 상단/하단 저장을 눌러 확정하세요.`
+    );
+  };
+
   const updateRow = (idx, updater) => {
     const next = subjects.map((row, i) => (i === idx ? updater(row) : row));
     onChangeConfig({ ...config, curriculumSubjects: next });
@@ -119,19 +178,42 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <label className="btn btn-sm btn-green" style={{ cursor: "pointer" }}>
+              <Upload size={13} /> 학교 편제표 업로드 (.xlsx·.csv·.pdf)
+              <input
+                type="file"
+                accept=".xlsx,.xlsm,.csv,.pdf"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadCurriculumFile(f, Number(config?.semester) === 2 ? 2 : 1);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=curriculum-template", "교육과정_편제표_업로드양식.xlsx")
+                  .catch((err) => onNotify?.("양식 받기 실패", err.message, true))
+              }
+            >
+              <Download size={13} /> 편제표 양식 (.xlsx)
+            </button>
             <button
               type="button"
               className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`}
               onClick={() => handleLoadPreset("MIDDLE")}
             >
-              <Sparkles size={13} /> 2022 중학교 표준 편제 불러오기
+              <Sparkles size={13} /> 2022 중학교 표준 편제
             </button>
             <button
               type="button"
               className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`}
               onClick={() => handleLoadPreset("HIGH")}
             >
-              <Sparkles size={13} /> 2022 고등학교 표준 편제 불러오기
+              <Sparkles size={13} /> 2022 고등학교 표준 편제
             </button>
           </div>
         </div>
@@ -149,13 +231,18 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
                 />
               ))}
             </div>
-            <button
-              type="button"
-              className="btn btn-sm btn-green"
-              onClick={() => handleAddFreeSemesterActivities([1, 2, 3].find((g) => isGradeFree(g)) || 1)}
-            >
-              <Plus size={13} /> 자유학기 4대 활동(주제·진로·예체·동아리) 추가
-            </button>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-sm" onClick={handleAddSchoolAutonomousTime}>
+                <Plus size={13} /> 학교자율시간 추가
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-green"
+                onClick={() => handleAddFreeSemesterActivities([1, 2, 3].find((g) => isGradeFree(g)) || 1)}
+              >
+                <Plus size={13} /> 자유학기 4대 활동 추가
+              </button>
+            </div>
           </div>
         )}
 
@@ -355,6 +442,14 @@ export default function Step3CurriculumMatrixPanel({ config, onChangeConfig, onN
           </datalist>
         </form>
       </div>
+      <CurriculumImportModal
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        importResult={importResult}
+        semester={importSemester}
+        onReparseSemester={(nextSem) => importFile && uploadCurriculumFile(importFile, nextSem)}
+        onApply={handleApplyImported}
+      />
     </div>
   );
 }

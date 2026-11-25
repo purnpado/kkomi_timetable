@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/exporter"
@@ -83,4 +86,53 @@ func (a *ServerApp) handleImportInternalExamSpecsXLSX(w http.ResponseWriter, r *
 		"importedCount": len(specs),
 		"specs":         specs,
 	})
+}
+
+// handleImportCurriculumFile은 학교별 교육과정 편제표(.xlsx/.csv/.pdf)를 파싱해 미리보기용 편제 목록을 반환합니다.
+func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	if _, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin, protocol.RoleMaster); !ok {
+		return
+	}
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("업로드 파일 파싱 실패: %v", err))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "편제표 파일(file)이 첨부되지 않았습니다")
+		return
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(file, 16<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	sem, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("semester")))
+	if sem != 2 {
+		sem = 1
+	}
+
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	var res exporter.CurriculumImportResult
+	switch ext {
+	case ".pdf":
+		res, err = exporter.ParseCurriculumPDF(raw, sem)
+	case ".csv":
+		res, err = exporter.ParseCurriculumCSV(raw, sem)
+	case ".xlsx", ".xlsm":
+		res, err = exporter.ParseCurriculumXLSX(raw, sem)
+	default:
+		writeError(w, http.StatusBadRequest, "지원하는 편제표 형식은 엑셀(.xlsx), CSV(.csv), PDF(.pdf)입니다")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

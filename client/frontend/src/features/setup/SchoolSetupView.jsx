@@ -168,7 +168,15 @@ export default function SchoolSetupView({
         />
       )}
       {step === 2 && <Step2ClassesRoomsPanel config={config} onChangeConfig={handleConfigChange} />}
-      {step === 3 && <Step3CurriculumMatrixPanel config={config} onChangeConfig={handleConfigChange} onNotify={onNotify} />}
+      {step === 3 && (
+        <Step3CurriculumMatrixPanel
+          serverUrl={serverUrl}
+          user={user}
+          config={config}
+          onChangeConfig={handleConfigChange}
+          onNotify={onNotify}
+        />
+      )}
       {step === 4 && (
         <Step4TeachersRolesPanel
           serverUrl={serverUrl}

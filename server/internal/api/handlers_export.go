@@ -241,6 +241,9 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 	case "internal-exam-template":
 		raw, err = exporter.BuildInternalExamTemplateXLSX()
 		fileName = "교내시험시간표_업로드양식.xlsx"
+	case "curriculum-template":
+		raw, err = exporter.BuildCurriculumTemplateXLSX()
+		fileName = "교육과정_편제표_업로드양식.xlsx"
 	default:
 		reqs, _ := a.Timetable.ListRequests()
 		raw, err = exporter.BuildTimetableChangesXLSX(reqs)

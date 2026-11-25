@@ -79,6 +79,19 @@ export const FREE_SEMESTER_ACTIVITIES_PRESET = [
   { id: "free-club", group: "자유학기", subject: "자유학기(동아리)", shortSubject: "동아", blockHours: 2, defaultHours: 2 },
 ];
 
+// 2022 개정 교육과정 중학교 학교자율시간 기본 프리셋 (학교별 과목·활동명으로 수정 가능)
+export const SCHOOL_AUTONOMOUS_PRESET = {
+  id: "mid-auto-time",
+  group: "학교자율시간",
+  subject: "학교자율시간(선택과목·활동)",
+  shortSubject: "자율",
+  gradeHours: { 1: 0, 2: 2, 3: 0 },
+  gradeHasExam: { 1: false, 2: false, 3: false },
+  isFreeSemester: {},
+  dedicatedRoom: "",
+  blockHours: 1,
+};
+
 export function cloneCurriculumPreset(level = "HIGH") {
   const src = level === "MIDDLE" ? MIDDLE_CURRICULUM_PRESET : HIGH_CURRICULUM_PRESET;
   return src.map((row) => ({
