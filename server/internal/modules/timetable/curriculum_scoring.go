@@ -126,18 +126,19 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 		}
 	}
 
-	// 4. 교사 연속 수업(연강) 최소화 및 요일별 고른 분산
+	// 4. 교사 연속 수업(연강) 정밀 계산: 2연강 이하 우선, 3연강 강력 회피(-2800점)
 	for _, tid := range protocol.AllLoadTeachers(u.Load) {
-		slots := st.streakMap[tid]
-		adjPrev := slots != nil && slots[day*10+(startP-1)]
-		adjNext := slots != nil && slots[day*10+(startP+u.Hours)]
-		if adjPrev && adjNext {
-			score -= 120
-		} else if adjPrev || adjNext {
-			score -= 35
+		streak := projectedTeacherStreak(st.streakMap[tid], day, startP, u.Hours)
+		switch {
+		case streak >= 4:
+			score -= 6000
+		case streak == 3:
+			score -= 2800
+		case streak == 2:
+			score -= 40
 		}
 		tdCount := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
-		score -= tdCount * 14
+		score -= tdCount * 16
 	}
 
 	// 5. 학급·과목별 요일 쏠림 방지용 결정론적 미세 분산
@@ -200,4 +201,160 @@ func (st *schedState) bestGroupPlacement(roundUnits []allocUnit, allowDup, allow
 		return 0, 0, false
 	}
 	return bestDay, bestPeriod, true
+}
+
+// projectedTeacherStreak는 (day, startP..startP+hours-1) 배치 시 해당 교사의 실제 연속 교시 길이를 계산합니다.
+func projectedTeacherStreak(slots map[int]bool, day, startP, hours int) int {
+	left := 0
+	for p := startP - 1; p >= 1; p-- {
+		if slots != nil && slots[day*10+p] {
+			left++
+		} else {
+			break
+		}
+	}
+	right := 0
+	for p := startP + hours; p <= 8; p++ {
+		if slots != nil && slots[day*10+p] {
+			right++
+		} else {
+			break
+		}
+	}
+	return left + hours + right
+}
+
+func countDayTeacher3Plus(slots map[int]bool, day int) int {
+	if slots == nil {
+		return 0
+	}
+	cnt, streak := 0, 0
+	for p := 1; p <= 8; p++ {
+		if slots[day*10+p] {
+			streak++
+		} else {
+			if streak >= 3 {
+				cnt += streak - 2
+			}
+			streak = 0
+		}
+	}
+	if streak >= 3 {
+		cnt += streak - 2
+	}
+	return cnt
+}
+
+// reduceTeacherThreeStreaks는 초기 자동 편성 직후 잔여 교사 3연강을 같은 학급 내 일반 셀 맞교환으로 해소합니다.
+func (st *schedState) reduceTeacherThreeStreaks(created []protocol.TimetableCell) {
+	if len(created) < 2 {
+		return
+	}
+	byClass := make(map[string][]int)
+	for i := range created {
+		c := created[i]
+		if c.IsLocked || c.BlockGroupID != "" || c.ElectiveGroup != "" {
+			continue
+		}
+		byClass[c.ClassName] = append(byClass[c.ClassName], i)
+	}
+
+	canMoveTo := func(c protocol.TimetableCell, newDay, newP int) bool {
+		if newP > st.maxPeriod(c.Grade, newDay) {
+			return false
+		}
+		for _, tid := range protocol.AllCellTeachers(c) {
+			t := st.tMap[tid]
+			if len(t.ItinerantDays) > 0 && !containsInt(t.ItinerantDays, newDay) {
+				return false
+			}
+			if st.teacherBusy[fmt.Sprintf("%s-%d-%d", tid, newDay, newP)] {
+				return false
+			}
+			if hardConstraintReason(tid, newDay, newP, st.constraints, st.tMap) != "" {
+				return false
+			}
+			if softConstraintReason(tid, newDay, newP, st.constraints, st.tMap) != "" {
+				return false
+			}
+		}
+		if protocol.IsSubjectClassroomEnabled(st.cfg) && c.Room != "" && c.Room != c.ClassName+"교실" {
+			rk := fmt.Sprintf("%s-%d-%d", c.Room, newDay, newP)
+			if st.roomBusyCount[rk] >= protocol.RoomMaxConcurrent(st.cfg, c.Room) {
+				return false
+			}
+		}
+		// 비지정 동일 과목 연강 생성 방지
+		prevSubj := st.classSlotSubj[fmt.Sprintf("%s-%d-%d", c.ClassName, newDay, newP-1)]
+		nextSubj := st.classSlotSubj[fmt.Sprintf("%s-%d-%d", c.ClassName, newDay, newP+1)]
+		if prevSubj == c.Subject || nextSubj == c.Subject {
+			return false
+		}
+		return true
+	}
+
+	for pass := 0; pass < 3; pass++ {
+		improved := false
+		for i := range created {
+			a := created[i]
+			if a.IsLocked || a.BlockGroupID != "" || a.ElectiveGroup != "" {
+				continue
+			}
+			if countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) == 0 {
+				continue
+			}
+			for _, j := range byClass[a.ClassName] {
+				if i == j {
+					continue
+				}
+				b := created[j]
+				if b.TeacherID == a.TeacherID || (a.DayOfWeek == b.DayOfWeek && a.Period == b.Period) {
+					continue
+				}
+				before := countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) +
+					countDayTeacher3Plus(st.streakMap[a.TeacherID], b.DayOfWeek) +
+					countDayTeacher3Plus(st.streakMap[b.TeacherID], a.DayOfWeek) +
+					countDayTeacher3Plus(st.streakMap[b.TeacherID], b.DayOfWeek)
+
+				st.mark(a, false)
+				st.mark(b, false)
+				okA := canMoveTo(a, b.DayOfWeek, b.Period)
+				okB := okA && canMoveTo(b, a.DayOfWeek, a.Period)
+				if okB {
+					newA, newB := a, b
+					newA.DayOfWeek, newA.Period = b.DayOfWeek, b.Period
+					newA.ID = fmt.Sprintf("c-%d-%d-%s", newA.DayOfWeek, newA.Period, newA.ClassName)
+					newB.DayOfWeek, newB.Period = a.DayOfWeek, a.Period
+					newB.ID = fmt.Sprintf("c-%d-%d-%s", newB.DayOfWeek, newB.Period, newB.ClassName)
+					st.mark(newA, true)
+					st.mark(newB, true)
+					after := countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) +
+						countDayTeacher3Plus(st.streakMap[a.TeacherID], b.DayOfWeek) +
+						countDayTeacher3Plus(st.streakMap[b.TeacherID], a.DayOfWeek) +
+						countDayTeacher3Plus(st.streakMap[b.TeacherID], b.DayOfWeek)
+					if after < before {
+						created[i], created[j] = newA, newB
+						improved = true
+						break
+					}
+					st.mark(newA, false)
+					st.mark(newB, false)
+				}
+				st.mark(a, true)
+				st.mark(b, true)
+			}
+		}
+		if !improved {
+			break
+		}
+	}
+}
+
+func containsInt(list []int, target int) bool {
+	for _, v := range list {
+		if v == target {
+			return true
+		}
+	}
+	return false
 }

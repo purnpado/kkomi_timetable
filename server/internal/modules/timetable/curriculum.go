@@ -276,6 +276,9 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		warnings = append(warnings, fmt.Sprintf("[미배정] %s반 %s(%s) — %s", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name, diag.PrimaryCause))
 	}
 
+	// 3-B. 초기 배치 직후 잔여 교사 3연강을 같은 학급 내 일반 셀 맞교환으로 해소
+	st.reduceTeacherThreeStreaks(created)
+
 	afterCells := make([]protocol.TimetableCell, 0, len(keptCells)+len(created))
 	afterCells = append(afterCells, keptCells...)
 	afterCells = append(afterCells, created...)
