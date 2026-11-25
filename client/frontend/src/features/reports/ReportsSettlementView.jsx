@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BarChart3, FileSpreadsheet, FileText, Printer, RefreshCw } from "lucide-react";
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import ActionMenu from "../../components/ui/ActionMenu";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
 import { InlineActivityBar, MonthlyTrendBarChart } from "./ReportsCharts";
 
@@ -50,33 +51,47 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, onNot
     );
   };
 
+  const exportItems = [
+    {
+      label: "교무업무 통합 정산표 (.xlsx)",
+      icon: FileSpreadsheet,
+      onSelect: () => handleDownload(`/api/export/xlsx?kind=settlement&${queryParams}`, "교무업무_통합정산표.xlsx"),
+    },
+    {
+      label: "결보강·수업교환 확인서 (.hwpx)",
+      icon: FileText,
+      onSelect: () => handleDownload(`/api/export/hwpx?kind=substitution-cert&teacherId=${encodeURIComponent(certTeacherId)}&${queryParams}`, "결보강_수업교환_확인서.hwpx"),
+    },
+    { separator: true },
+    {
+      label: "고대비 인쇄 / PDF 저장",
+      icon: Printer,
+      onSelect: () => handleDownload(`/api/export/print?kind=settlement&${queryParams}`, "통합정산_인쇄판.html", { openInTab: true }),
+    },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="card" style={{ padding: "14px 16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, display: "flex", alignItems: "center", gap: 6 }}>
-              <BarChart3 size={18} color="#3b5bdb" /> 월별 · 학기별 교무업무 통합 정산 및 공문 출력
+            <h2 style={{ margin: 0, fontSize: 16.5, display: "flex", alignItems: "center", gap: 6 }}>
+              <BarChart3 size={17} color="#3b5bdb" /> 교무업무 통합 정산 · 공문 출력
             </h2>
-            <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 3 }}>
-              {report ? `${report.periodLabel} (${report.generatedAt} 집계 · 계좌/금액 제외 실무 시수 기준)` : "집계 중..."}
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              {report ? `${report.periodLabel} (${report.generatedAt} 집계 · 시수 기준)` : "집계 중..."}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-sm btn-green" onClick={() => handleDownload(`/api/export/xlsx?kind=settlement&${queryParams}`, "교무업무_통합정산표.xlsx")}>
-              <FileSpreadsheet size={14} /> 통합 정산표 (.xlsx)
-            </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <ActionMenu triggerLabel="엑셀·확인서·인쇄" triggerIcon={FileSpreadsheet} items={exportItems} />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => handleDownload(`/api/export/hwpx?kind=settlement&${queryParams}`, "교무업무_통합정산_보고서.hwpx")}>
-              <FileText size={14} /> 정산 보고서 (.hwpx)
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => handleDownload(`/api/export/print?kind=settlement&${queryParams}`, "통합정산_인쇄판.html", { openInTab: true })}>
-              <Printer size={14} /> 고대비 인쇄판
+              <FileText size={13} /> 정산 보고서 (.hwpx)
             </button>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, paddingTop: 12, borderTop: "1px solid #e2e8f0" }}>
-          <select className="select" style={{ width: 150 }} value={mode} onChange={(e) => setMode(e.target.value)}>
+        <div className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10, padding: "7px 10px" }}>
+          <select className="select" style={{ width: 145, padding: "4px 7px" }} value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="ALL">전체 누적 기간</option>
             <option value="MONTH">월별 정산</option>
             <option value="SEMESTER_1">1학기 (3~8월)</option>
@@ -85,52 +100,42 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, onNot
             <option value="CUSTOM">기간 직접 지정</option>
           </select>
           {mode !== "ALL" && mode !== "CUSTOM" && (
-            <input className="input" type="number" min={2020} max={2035} style={{ width: 88 }} value={year} onChange={(e) => setYear(Number(e.target.value))} />
+            <input className="input" type="number" min={2020} max={2035} style={{ width: 82, padding: "4px 7px" }} value={year} onChange={(e) => setYear(Number(e.target.value))} />
           )}
           {mode === "MONTH" && (
-            <select className="select" style={{ width: 88 }} value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
-                <option key={m} value={m}>{m}월</option>
-              ))}
+            <select className="select" style={{ width: 82, padding: "4px 7px" }} value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => <option key={m} value={m}>{m}월</option>)}
             </select>
           )}
           {mode === "CUSTOM" && (
             <>
-              <input className="input" type="date" style={{ width: 142 }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <input className="input" type="date" style={{ width: 136, padding: "4px 7px" }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
               <span>~</span>
-              <input className="input" type="date" style={{ width: 142 }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <input className="input" type="date" style={{ width: 136, padding: "4px 7px" }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </>
           )}
           <button type="button" className="btn btn-sm" onClick={loadReport}>
-            <RefreshCw size={13} /> 새로고침
+            <RefreshCw size={12} /> 새로고침
           </button>
 
           <div style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <select className="select" style={{ width: 155 }} value={certTeacherId} onChange={(e) => setCertTeacherId(e.target.value)}>
+            <span style={{ fontSize: 11.5, color: "#64748b" }}>확인서 대상:</span>
+            <select className="select" style={{ width: 150, padding: "4px 7px" }} value={certTeacherId} onChange={(e) => setCertTeacherId(e.target.value)}>
               <option value="">전 교원 결보강</option>
-              {regularTeachers.map((t) => (
-                <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>
-              ))}
+              {regularTeachers.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>)}
             </select>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => handleDownload(`/api/export/hwpx?kind=substitution-cert&teacherId=${encodeURIComponent(certTeacherId)}&${queryParams}`, "결보강_수업교환_확인서.hwpx")}
-            >
-              <FileText size={13} /> 결보강 확인서 (.hwpx)
-            </button>
           </div>
         </div>
       </div>
 
       {report && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
-            <div className="card"><div style={{ fontSize: 12, color: "#64748b" }}>확정 수업변경</div><div style={{ fontSize: 22, fontWeight: 800, color: "#1d4ed8" }}>{report.totalChanges}건</div></div>
-            <div className="card"><div style={{ fontSize: 12, color: "#64748b" }}>결보강 대타</div><div style={{ fontSize: 22, fontWeight: 800, color: "#0369a1" }}>{report.totalSubstitutes}건</div></div>
-            <div className="card"><div style={{ fontSize: 12, color: "#64748b" }}>교내 시험감독</div><div style={{ fontSize: 22, fontWeight: 800, color: "#b45309" }}>{report.totalInternal}슬롯</div></div>
-            <div className="card"><div style={{ fontSize: 12, color: "#64748b" }}>외부 시험파견</div><div style={{ fontSize: 22, fontWeight: 800, color: "#047857" }}>{report.totalExternal}명</div></div>
-            <div className="card"><div style={{ fontSize: 12, color: "#64748b" }}>확정 학사행사</div><div style={{ fontSize: 22, fontWeight: 800, color: "#6d28d9" }}>{report.totalEvents}건</div></div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10 }}>
+            <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>확정 수업변경</div><div style={{ fontSize: 20, fontWeight: 800, color: "#1d4ed8", fontVariantNumeric: "tabular-nums" }}>{report.totalChanges}건</div></div>
+            <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>결보강 대타</div><div style={{ fontSize: 20, fontWeight: 800, color: "#0369a1", fontVariantNumeric: "tabular-nums" }}>{report.totalSubstitutes}건</div></div>
+            <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>교내 시험감독</div><div style={{ fontSize: 20, fontWeight: 800, color: "#b45309", fontVariantNumeric: "tabular-nums" }}>{report.totalInternal}회</div></div>
+            <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>외부 시험파견</div><div style={{ fontSize: 20, fontWeight: 800, color: "#047857", fontVariantNumeric: "tabular-nums" }}>{report.totalExternal}명</div></div>
+            <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>확정 학사행사</div><div style={{ fontSize: 20, fontWeight: 800, color: "#6d28d9", fontVariantNumeric: "tabular-nums" }}>{report.totalEvents}건</div></div>
           </div>
 
           <div className="card">

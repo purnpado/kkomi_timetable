@@ -3,6 +3,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { CalendarDays, CalendarRange, Download, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer, Upload } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole, printDesktopWindow } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import ActionMenu from "../../components/ui/ActionMenu";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import CalendarEventForm from "./CalendarEventForm";
 import { MonthlyCalendarGrid, StagingQueueTable, WeeklyBriefingTable } from "./CalendarViewsGrid";
@@ -112,66 +113,72 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
     }
   };
 
+  const exportMenuItems = [
+    {
+      label: "주중·월중 학사일정표 (.hwpx)",
+      icon: FileText,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=calendar", "주중월중_학사일정표.hwpx").catch((e) => onNotify("한글 출력 실패", e.message, true)),
+    },
+    {
+      label: "주중·월중 학사일정 (.xlsx)",
+      icon: FileSpreadsheet,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar", "주중월중_학사일정.xlsx").catch((e) => onNotify("엑셀 출력 실패", e.message, true)),
+    },
+    ...(isEventAdmin ? [{
+      label: "학사일정 업로드 양식 (.xlsx)",
+      icon: Download,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar-template", "학사일정_업로드양식.xlsx").catch((e) => onNotify("양식 받기 실패", e.message, true)),
+    }] : []),
+    { separator: true },
+    {
+      label: "교무실 대형 현황판 인쇄 / PDF",
+      icon: Printer,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/print", "교무실_대형현황판.html", { openInTab: true }).catch((e) => onNotify("현황판 열기 실패", e.message, true)),
+    },
+    {
+      label: "현재 화면 인쇄",
+      icon: Printer,
+      onSelect: () => printDesktopWindow(),
+    },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <h2 style={{ margin: 0, fontSize: 17 }}>주중·월중 행사 취합 및 학사일정 연동</h2>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
-              <span className="badge badge-gray">전체 {counts.total}건</span>
-              <span className="badge badge-amber">승인 대기 {counts.staging}건</span>
-              <span className="badge badge-green">확정 반영 {counts.approved}건</span>
-              <span className="badge badge-red">공휴·휴업 {counts.holiday}건</span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <Tabs.Root value={viewMode} onValueChange={setViewMode} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="toolbar-strip no-print">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <Tabs.List className="radix-tabs-list" aria-label="학사일정 보기 전환">
+              <Tabs.Trigger value="month" className="radix-tabs-trigger">
+                <CalendarDays size={14} /> 월간 달력
+              </Tabs.Trigger>
+              <Tabs.Trigger value="week" className="radix-tabs-trigger">
+                <CalendarRange size={14} /> 주간업무표
+              </Tabs.Trigger>
+              <Tabs.Trigger value="staging" className="radix-tabs-trigger">
+                <Inbox size={14} /> 취합 대기함 {counts.staging > 0 ? `(${counts.staging})` : ""}
+              </Tabs.Trigger>
+            </Tabs.List>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
+              <span className="badge badge-gray">전체 {counts.total}</span>
+              {counts.staging > 0 && <span className="badge badge-amber">대기 {counts.staging}</span>}
+              <span className="badge badge-green">확정 {counts.approved}</span>
+              {counts.holiday > 0 && <span className="badge badge-red">휴업 {counts.holiday}</span>}
             </div>
           </div>
-          <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {isEventAdmin && (
-              <>
-                <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar-template", "학사일정_업로드양식.xlsx").catch((e) => onNotify("양식 받기 실패", e.message, true))}>
-                  <Download size={13} /> 업로드 양식 (.xlsx)
-                </button>
-                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <Upload size={13} /> 일정 엑셀 업로드
-                  <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-              </>
-            )}
-            <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=calendar", "주중월중_학사일정표.hwpx").catch((e) => onNotify("한글 출력 실패", e.message, true))}>
-              <FileText size={14} /> 한글 (.hwpx)
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar", "주중월중_학사일정.xlsx").catch((e) => onNotify("엑셀 출력 실패", e.message, true))}>
-              <FileSpreadsheet size={14} /> 엑셀 (.xlsx)
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/print", "교무실_대형현황판.html", { openInTab: true }).catch((e) => onNotify("현황판 열기 실패", e.message, true))}>
-              <Printer size={14} /> 인쇄 / PDF
-            </button>
-            <button type="button" className="btn btn-sm" onClick={printDesktopWindow}>
-              <Printer size={14} /> 현재 화면 인쇄
-            </button>
-          </div>
-        </div>
-      </div>
 
-      <Tabs.Root value={viewMode} onValueChange={setViewMode} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div className="card no-print" style={{ padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <Tabs.List style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <Tabs.Trigger value="month" className={`btn btn-sm ${viewMode === "month" ? "btn-primary" : ""}`}>
-              <CalendarDays size={14} /> 월간 달력
-            </Tabs.Trigger>
-            <Tabs.Trigger value="week" className={`btn btn-sm ${viewMode === "week" ? "btn-primary" : ""}`}>
-              <CalendarRange size={14} /> 주간업무표
-            </Tabs.Trigger>
-            <Tabs.Trigger value="staging" className={`btn btn-sm ${viewMode === "staging" ? "btn-primary" : ""}`}>
-              <Inbox size={14} /> 취합 대기함 {counts.staging > 0 ? `(${counts.staging})` : ""}
-            </Tabs.Trigger>
-          </Tabs.List>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <select className="select" style={{ width: 170 }} value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <select className="select" style={{ width: 138, padding: "5px 8px" }} value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
               {departments.map((d) => <option key={d} value={d}>{d === "ALL" ? "전체 부서" : d}</option>)}
             </select>
+            {isEventAdmin && (
+              <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                <Upload size={13} /> 엑셀 반입
+                <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            )}
+            <ActionMenu triggerLabel="출력·양식" triggerIcon={FileText} items={exportMenuItems} />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => (showForm ? setShowForm(false) : openCreateForm())}>
-              <PlusCircle size={14} /> {showForm ? "입력창 닫기" : "새 행사 등록"}
+              <PlusCircle size={14} /> {showForm ? "입력 닫기" : "새 행사 등록"}
             </button>
           </div>
         </div>

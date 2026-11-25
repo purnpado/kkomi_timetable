@@ -4,7 +4,7 @@ import { apiFetch, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
-import { FoldCard, ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
+import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import ExternalExamRulePanel from "./ExternalExamRulePanel";
 import ExternalExamConfigModal from "./ExternalExamConfigModal";
 
@@ -38,6 +38,7 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
   const [newCategory, setNewCategory] = useState("검정고시");
   const [newDate, setNewDate] = useState("2026-11-26");
   const [newRequired, setNewRequired] = useState(4);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const isExtAdmin = hasRole(user, "EXTERNAL_EXAM_ADMIN");
 
@@ -160,24 +161,24 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
   const categories = schoolConfig?.categories || [{ name: "검정고시" }, { name: "수능감독" }, { name: "임용고사" }];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="card" style={{ padding: "14px 16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17 }}>대외 시험감독 지원 및 다단계 공정 차출</h2>
-            <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 3 }}>
-              종목 가중치·별도 트랙·전입 유예·종목 제외·초과 선발 및 동점 기준 지원 (계좌·수당 입력 불필요)
+            <h2 style={{ margin: 0, fontSize: 16.5 }}>대외 시험감독 지원 · 공정 차출</h2>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+              종목 가중치 · 전입 유예 · 초과 선발 · 동점 기준 자동 산정
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {isExtAdmin && (
               <button type="button" className="btn btn-sm" onClick={() => setConfigOpen(true)}>
-                <Settings2 size={14} /> 학교 내규 · 종목 설정
+                <Settings2 size={13} /> 학교 내규·종목
               </button>
             )}
             {selectedNotice && (
               <ActionMenu
-                triggerLabel="파견명단 출력 (엑셀·한글·PDF)"
+                triggerLabel="파견명단 출력"
                 triggerIcon={FileText}
                 items={[
                   {
@@ -199,10 +200,27 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
                 ]}
               />
             )}
+            {isExtAdmin && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreateOpen((v) => !v)}>
+                <Plus size={13} /> {createOpen ? "등록 닫기" : "새 공고 등록"}
+              </button>
+            )}
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 10, marginTop: 14 }}>
+        {isExtAdmin && createOpen && (
+          <form onSubmit={(e) => { handleCreateNotice(e); setCreateOpen(false); }} className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+            <select className="select" style={{ width: 128, padding: "5px 8px" }} value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+              {categories.map((cat) => <option key={cat.name} value={cat.name}>{cat.name}</option>)}
+            </select>
+            <input className="input" style={{ width: 230, padding: "5px 8px" }} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="공고명 (예: 제1회 검정고시)" />
+            <input className="input" style={{ width: 138, padding: "5px 8px" }} type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+            <input className="input" style={{ width: 68, padding: "5px 8px" }} type="number" min={1} max={50} value={newRequired} onChange={(e) => setNewRequired(e.target.value)} title="차출 인원" />
+            <button type="submit" className="btn btn-sm btn-primary"><Plus size={13} /> 등록</button>
+          </form>
+        )}
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 10, marginTop: 12 }}>
           {notices.map((n) => {
             const dday = dDayBadge(n.examDate);
             const volCount = n.volunteerIds?.length || 0;
@@ -213,14 +231,14 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
                 key={n.id}
                 onClick={() => { setActiveId(n.id); loadCandidates(n.id); }}
                 style={{
-                  padding: 12,
-                  borderRadius: 12,
+                  padding: 11,
+                  borderRadius: 10,
                   border: active ? "2px solid var(--primary)" : "1px solid var(--border)",
                   background: active ? "#f8faff" : "#ffffff",
                   cursor: "pointer",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 8,
+                  gap: 6,
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -233,19 +251,12 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
                   </span>
                 </div>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: 14 }}>{n.title}</div>
-                  <div style={{ fontSize: 12, color: "#64748b", fontVariantNumeric: "tabular-nums", marginTop: 2 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13.5 }}>{n.title}</div>
+                  <div style={{ fontSize: 11.5, color: "#64748b", fontVariantNumeric: "tabular-nums", marginTop: 2 }}>
                     {n.examDate} · {n.location || "관내 시험장"}
                   </div>
                 </div>
-                <ProgressBar
-                  value={volCount}
-                  max={reqCount}
-                  tone={volCount >= reqCount ? "green" : "blue"}
-                  label={`지원 ${volCount} / 필요 ${reqCount}명`}
-                  showPct
-                  height={6}
-                />
+                <ProgressBar value={volCount} max={reqCount} tone={volCount >= reqCount ? "green" : "blue"} label={`지원 ${volCount} / 필요 ${reqCount}명`} showPct height={6} />
                 {isExtAdmin && (
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }} onClick={(e) => e.stopPropagation()}>
                     <button type="button" className="btn btn-sm" title="공고 수정" onClick={() => setEditNotice(n)}><Edit3 size={12} /> 수정</button>
@@ -258,43 +269,31 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
         </div>
       </div>
 
-      {isExtAdmin && (
-        <FoldCard title="신규 대외 시험 공고 등록" badge={`총 ${notices.length}건`} defaultOpen={false}>
-          <form onSubmit={handleCreateNotice} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <select className="select" style={{ width: 135 }} value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
-              {categories.map((cat) => <option key={cat.name} value={cat.name}>{cat.name}</option>)}
-            </select>
-            <input className="input" style={{ width: 240 }} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="신규 대외 시험 공고명 (예: 검정고시)" />
-            <input className="input" style={{ width: 145 }} type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
-            <input className="input" style={{ width: 72 }} type="number" min={1} max={50} value={newRequired} onChange={(e) => setNewRequired(e.target.value)} title="차출 인원" />
-            <button type="submit" className="btn btn-sm btn-primary"><Plus size={14} /> 공고 등록</button>
-          </form>
-        </FoldCard>
-      )}
-
       {selectedNotice && (
-        <div className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className="card" style={{ padding: "14px 16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <button
-                className={`btn ${selectedNotice.volunteerIds?.includes(user.id) ? "btn-green" : "btn-primary"}`}
+                className={`btn btn-sm ${selectedNotice.volunteerIds?.includes(user.id) ? "btn-green" : isExtAdmin ? "" : "btn-primary"}`}
                 onClick={() => handleVolunteer(selectedNotice.id)}
               >
-                <HandHeart size={15} />
-                {selectedNotice.volunteerIds?.includes(user.id) ? "자발적 지원 완료 (클릭 시 취소)" : "이 시험 자발적 감독 지원하기"}
+                <HandHeart size={14} />
+                {selectedNotice.volunteerIds?.includes(user.id) ? "자발적 지원 완료 (취소)" : "자발적 감독 지원하기"}
               </button>
-              <span className="badge badge-blue">필요 인원: {selectedNotice.requiredCount}명 · 선택됨: {checkedIds.length}명</span>
+              <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+                필요 {selectedNotice.requiredCount}명 · 선택 {checkedIds.length}명
+              </span>
             </div>
             {isExtAdmin && (
-              <button className="btn btn-green" onClick={handleConfirm}>
-                <CheckCircle2 size={15} /> 최종 선택 (파견 명단 확정 및 결보강 자동이관)
+              <button className="btn btn-sm btn-primary" onClick={handleConfirm}>
+                <CheckCircle2 size={14} /> 파견 명단 확정 · 결보강 자동이관
               </button>
             )}
           </div>
 
           {isExtAdmin && <ExternalExamRulePanel notice={selectedNotice} onUpdateRules={updateRules} />}
 
-          <table className="table">
+          <table className="table table-compact">
             <thead>
               <tr><th>선택</th><th>순번</th><th>성명 (직위)</th><th>전입일</th><th>누적 · 환산점수</th><th>최근 파견일</th><th>산정 근거 배지</th></tr>
             </thead>

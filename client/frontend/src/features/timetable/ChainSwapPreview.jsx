@@ -139,7 +139,7 @@ export default function ChainSwapPreview({ serverUrl, user, cells, teachersMap, 
 
         {!currentEval ? (
           <div style={{ fontSize: 12.5, color: "#64748b", padding: "10px 0" }}>
-            위 시간표 Canvas에서 수업을 드래그하거나 이동 대상 교시를 선택하면 1~4단계 연쇄 이동 과정을 단계별로 확인할 수 있습니다.
+            위 주간 시간표에서 수업을 끌어다 놓거나 이동 대상 교시를 선택하면 1~4단계 연쇄 이동 과정을 단계별로 확인할 수 있습니다.
           </div>
         ) : currentSteps.length === 0 ? (
           <div className="badge badge-red" style={{ padding: "8px 12px", borderRadius: 8 }}>{currentEval.reason}</div>

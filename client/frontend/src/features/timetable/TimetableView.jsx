@@ -61,7 +61,7 @@ export default function TimetableView({
     let alive = true;
     apiFetch(serverUrl, "/api/timetable/workflow", user.id)
       .then((wf) => { if (alive && wf) setWorkflowState(wf); })
-      .catch(() => {});
+      .catch(() => { });
     return () => { alive = false; };
   }, [serverUrl, user?.id, cells]);
 
