@@ -5,8 +5,10 @@ import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/even
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import AppTooltip from "../../components/ui/AppTooltip";
+import { FoldCard } from "../../components/ui/SmartVisualKit";
 import BellScheduleEditor from "./BellScheduleEditor";
 import BaseCellEditorCard from "./BaseCellEditorCard";
+import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -31,6 +33,7 @@ export default function BaseTimetableBuilder({
   const [newClassInput, setNewClassInput] = useState("");
   const [customClasses, setCustomClasses] = useState([]);
   const [clearBeforeAuto, setClearBeforeAuto] = useState(true);
+  const [autoReport, setAutoReport] = useState(null);
 
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedPeriod, setSelectedPeriod] = useState(1);
@@ -215,10 +218,11 @@ export default function BaseTimetableBuilder({
         method: "POST",
         body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: 0, clearExisting: clearBeforeAuto, useCurriculum: true }),
       });
+      setAutoReport(res || null);
       const unplaced = Number(res?.unplacedCount || 0);
       onNotify(
         "시수표 기준 자동 편성 완료",
-        `총 ${res.createdCount}개 교시가 충돌 없이 자동 배치되었습니다.${unplaced > 0 ? ` (미배정 ${unplaced}건)` : ""}`,
+        `총 ${res.createdCount}개 교시가 충돌 없이 자동 배치되었습니다.${unplaced > 0 ? ` (미배정 ${unplaced}건 — 아래 원인 진단 확인)` : ""}`,
         unplaced > 0
       );
       onRefresh();
@@ -243,8 +247,11 @@ export default function BaseTimetableBuilder({
   const gradeCounts = schoolConfig?.gradeClassCounts || { 1: 2, 2: 2, 3: 2 };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolConfig?.schoolLevel || ""} onRefresh={onRefresh} onNotify={onNotify} />
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <FoldCard title="정규 시간표 일과시간 (24시간제 · 교시·점심시간) 설정" badge={`${bellSchedule?.length || 0}개 구간`} defaultOpen={false}>
+        <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolConfig?.schoolLevel || ""} onRefresh={onRefresh} onNotify={onNotify} />
+      </FoldCard>
+      <CurriculumDiagnosticsBox report={autoReport} />
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

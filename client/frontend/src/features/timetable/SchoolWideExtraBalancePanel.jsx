@@ -17,7 +17,7 @@ export default function SchoolWideExtraBalancePanel({ config, teachers = [], onH
     <FoldCard
       title="전교 과목별 평균 시수 비교 · 교과 외 시수(창체·자유학기·스동) 자동 배분"
       badge={`학교 평균 ${balance.schoolAvgHours.toFixed(1)}시간 · 부족 교과 ${deficitCount}개 · 교과외 ${balance.totalExtraHours}시간`}
-      defaultOpen={balance.totalExtraHours > 0}
+      defaultOpen={false}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
