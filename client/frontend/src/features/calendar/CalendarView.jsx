@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarDays, CalendarRange, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer } from "lucide-react";
-import { apiFetch, hasRole, printDesktopWindow } from "../../events/eventStore";
+import { CalendarDays, CalendarRange, Download, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer, Upload } from "lucide-react";
+import { apiFetch, getAuthToken, hasRole, printDesktopWindow } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import CalendarEventForm from "./CalendarEventForm";
@@ -92,6 +92,26 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
     setShowForm(true);
   };
 
+  const handleImportCalendarXLSX = async (file) => {
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getAuthToken();
+      const resp = await fetch(`${serverUrl}/api/calendar/import-xlsx?autoApprove=${isEventAdmin ? "1" : "0"}`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user.id },
+        body: form,
+      });
+      const res = await resp.json();
+      if (!resp.ok) throw new Error(res.error || "학사일정 엑셀 업로드 실패");
+      onNotify("학사일정 엑셀 반입 완료", `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 등록되었습니다.`);
+      onRefresh();
+    } catch (err) {
+      onNotify("엑셀 반입 실패", err.message, true);
+    }
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="card">
@@ -105,18 +125,29 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
               <span className="badge badge-red">공휴·휴업 {counts.holiday}건</span>
             </div>
           </div>
-          <div className="no-print" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {isEventAdmin && (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar-template", "학사일정_업로드양식.xlsx").catch((e) => onNotify("양식 받기 실패", e.message, true))}>
+                  <Download size={13} /> 업로드 양식 (.xlsx)
+                </button>
+                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                  <Upload size={13} /> 일정 엑셀 업로드
+                  <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              </>
+            )}
             <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=calendar", "주중월중_학사일정표.hwpx").catch((e) => onNotify("한글 출력 실패", e.message, true))}>
-              <FileText size={14} /> 한글 행사표 (.hwpx)
+              <FileText size={14} /> 한글 (.hwpx)
             </button>
             <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar", "주중월중_학사일정.xlsx").catch((e) => onNotify("엑셀 출력 실패", e.message, true))}>
-              <FileSpreadsheet size={14} /> 엑셀 일정 (.xlsx)
+              <FileSpreadsheet size={14} /> 엑셀 (.xlsx)
             </button>
             <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/print", "교무실_대형현황판.html", { openInTab: true }).catch((e) => onNotify("현황판 열기 실패", e.message, true))}>
-              <Printer size={14} /> B4/A3 고대비 현황판
+              <Printer size={14} /> 인쇄 / PDF
             </button>
             <button type="button" className="btn btn-sm" onClick={printDesktopWindow}>
-              <Printer size={14} /> 현재 화면 인쇄/PDF
+              <Printer size={14} /> 현재 화면 인쇄
             </button>
           </div>
         </div>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Edit3, FileSpreadsheet, HandHeart, Plus, Settings2, Trash2 } from "lucide-react";
+import { CheckCircle2, Edit3, FileSpreadsheet, FileText, HandHeart, Plus, Printer, Settings2, Trash2 } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import ActionMenu from "../../components/ui/ActionMenu";
 import { FoldCard, ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import ExternalExamRulePanel from "./ExternalExamRulePanel";
 import ExternalExamConfigModal from "./ExternalExamConfigModal";
@@ -175,16 +176,28 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
               </button>
             )}
             {selectedNotice && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() =>
-                  downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=external&noticeId=${encodeURIComponent(selectedNotice.id)}`, "외부시험감독_파견명단.xlsx")
-                    .catch((err) => onNotify("파견명단 출력 실패", err.message, true))
-                }
-              >
-                <FileSpreadsheet size={14} /> 교육청 파견 명단 (.xlsx)
-              </button>
+              <ActionMenu
+                triggerLabel="파견명단 출력 (엑셀·한글·PDF)"
+                triggerIcon={FileText}
+                items={[
+                  {
+                    label: "교육청 파견 명단 (.xlsx)",
+                    icon: FileSpreadsheet,
+                    onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=external&noticeId=${encodeURIComponent(selectedNotice.id)}`, "외부시험감독_파견명단.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)),
+                  },
+                  {
+                    label: "외부 시험감독 파견 공문 (.hwpx)",
+                    icon: FileText,
+                    onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/hwpx?kind=external&noticeId=${encodeURIComponent(selectedNotice.id)}`, "외부시험감독_파견명단.hwpx").catch((err) => onNotify("한글 출력 실패", err.message, true)),
+                  },
+                  { separator: true },
+                  {
+                    label: "고대비 인쇄 / PDF 저장",
+                    icon: Printer,
+                    onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=external&noticeId=${encodeURIComponent(selectedNotice.id)}`, "외부시험감독_인쇄판.html", { openInTab: true }).catch((err) => onNotify("인쇄 열기 실패", err.message, true)),
+                  },
+                ]}
+              />
             )}
           </div>
         </div>

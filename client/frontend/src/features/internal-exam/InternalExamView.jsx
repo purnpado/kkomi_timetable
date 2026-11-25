@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, Unlock, UserCheck } from "lucide-react";
-import { apiFetch, hasRole } from "../../events/eventStore";
+import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, Unlock, Upload, UserCheck } from "lucide-react";
+import { apiFetch, getAuthToken, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
@@ -145,6 +145,28 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
 
   const unsealedSet = useMemo(() => new Set(config?.unsealedDates || []), [config?.unsealedDates]);
 
+  const handleImportSpecsXLSX = async (file) => {
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getAuthToken();
+      const resp = await fetch(`${serverUrl}/api/internal-exam/import-specs-xlsx`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user.id },
+        body: form,
+      });
+      const res = await resp.json();
+      if (!resp.ok) throw new Error(res.error || "시험시간표 엑셀 반입 실패");
+      if (Array.isArray(res.specs) && res.specs.length > 0) {
+        setSpecs(res.specs);
+        onNotifyRef.current?.("시험시간표 엑셀 반입 완료", `${res.importedCount}개 교시가 편성표에 채워졌습니다. [규칙·다중일 통합 자동 배정]을 눌러 확정하세요.`);
+      }
+    } catch (err) {
+      onNotifyRef.current?.("엑셀 반입 실패", err.message, true);
+    }
+  };
+
   const exportItems = [
     {
       label: "교내 시험감독 배정표 (.hwpx)",
@@ -156,9 +178,14 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
       icon: FileSpreadsheet,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=internal-exam", "교내시험감독_배정_시수표.xlsx").catch((err) => onNotifyRef.current?.("엑셀 실패", err.message, true)),
     },
+    {
+      label: "시험시간표 업로드 양식 (.xlsx)",
+      icon: Download,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=internal-exam-template", "교내시험시간표_업로드양식.xlsx").catch((err) => onNotifyRef.current?.("양식 받기 실패", err.message, true)),
+    },
     { separator: true },
     {
-      label: "고대비 시험감독 인쇄판 열기",
+      label: "고대비 시험감독 인쇄 / PDF 저장",
       icon: Printer,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/print?kind=internal-exam", "시험감독_인쇄판.html", { openInTab: true }).catch((err) => onNotifyRef.current?.("인쇄 실패", err.message, true)),
     },
@@ -198,6 +225,12 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
               </div>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {isExamAdmin && (
+                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                  <Upload size={13} /> 시간표 엑셀 반입
+                  <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportSpecsXLSX(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              )}
               <ActionMenu triggerLabel="배정표·인쇄 출력" triggerIcon={FileText} items={exportItems} />
               <span className={`badge ${config.isSealed ? "badge-amber" : "badge-green"}`}>
                 {config.isSealed ? <Lock size={12} /> : <Unlock size={12} />}

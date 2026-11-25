@@ -66,6 +66,19 @@ func (a *ServerApp) handleExportHWPX(w http.ResponseWriter, r *http.Request) {
 		}
 		data = exporter.BuildInternalExamHWPXData(schoolName, examCfg, slots)
 		fileName = "교내시험감독_배정표.hwpx"
+	case "external":
+		noticeID := r.URL.Query().Get("noticeId")
+		cands, notice, cErr := a.ExternalExam.CalculateCandidates(noticeID)
+		if cErr != nil {
+			writeError(w, http.StatusBadRequest, cErr.Error())
+			return
+		}
+		data = exporter.BuildExternalExamHWPXData(schoolName, *notice, cands)
+		fileName = "외부시험감독_파견명단.hwpx"
+	case "teachers":
+		teachers, _ := a.Auth.ListTeachers()
+		data = exporter.BuildTeachersHWPXData(schoolName, teachers)
+		fileName = "교사명렬표_업무분장.hwpx"
 	default:
 		events, _ := a.Calendar.ListEvents()
 		var rows [][]string
@@ -165,6 +178,12 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 		events, _ := a.Calendar.ListEvents()
 		raw, err = exporter.BuildEventsXLSX(events)
 		fileName = "주중월중_학사일정.xlsx"
+	case "calendar-template":
+		raw, err = exporter.BuildCalendarTemplateXLSX()
+		fileName = "학사일정_업로드양식.xlsx"
+	case "internal-exam-template":
+		raw, err = exporter.BuildInternalExamTemplateXLSX()
+		fileName = "교내시험시간표_업로드양식.xlsx"
 	default:
 		reqs, _ := a.Timetable.ListRequests()
 		raw, err = exporter.BuildTimetableChangesXLSX(reqs)
@@ -215,6 +234,17 @@ func (a *ServerApp) handleExportPrint(w http.ResponseWriter, r *http.Request) {
 		htmlDoc = a.buildSettlementPrintHTML(r)
 	case "internal-exam":
 		htmlDoc = a.buildExamPrintHTML(titlePrefix, isExamAdmin)
+	case "external":
+		noticeID := r.URL.Query().Get("noticeId")
+		cands, notice, cErr := a.ExternalExam.CalculateCandidates(noticeID)
+		if cErr != nil {
+			writeError(w, http.StatusBadRequest, cErr.Error())
+			return
+		}
+		htmlDoc = exporter.BuildExternalExamPrintHTML(titlePrefix, *notice, cands)
+	case "teachers":
+		teachers, _ := a.Auth.ListTeachers()
+		htmlDoc = exporter.BuildTeachersPrintHTML(titlePrefix, teachers)
 	default:
 		events, _ := a.Calendar.ListEvents()
 		var rows [][]string

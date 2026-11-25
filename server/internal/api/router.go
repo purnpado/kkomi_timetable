@@ -135,6 +135,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/internal-exam/swap", a.handleSwapInternalExamSlots)
 	mux.HandleFunc("/api/internal-exam/personal", a.handlePersonalInternalExam)
 	mux.HandleFunc("/api/internal-exam/teacher-policy", a.handleInternalExamTeacherPolicy)
+	mux.HandleFunc("/api/internal-exam/import-specs-xlsx", a.handleImportInternalExamSpecsXLSX)
 
 	// 외부 시험감독 (수능·모평·검정고시 다단계 차출)
 	mux.HandleFunc("/api/external-exam/config", a.handleExternalExamConfig)
@@ -150,6 +151,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/calendar/bells", a.handleBellSchedule)
 	mux.HandleFunc("/api/calendar/conflicts", a.handleCalendarConflicts)
 	mux.HandleFunc("/api/calendar/bell-presets", a.handleCalendarBellPresets)
+	mux.HandleFunc("/api/calendar/import-xlsx", a.handleImportCalendarXLSX)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)

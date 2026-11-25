@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, Sparkles, Upload, UserPlus, X } from "lucide-react";
+import { Download, FileText, Printer, Sparkles, Upload, UserPlus, X } from "lucide-react";
 import {
   apiFetch,
   effectiveTeacherType,
@@ -271,7 +271,27 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
                 .catch((err) => onNotify("명렬표 다운로드 실패", err.message, true))
             }
           >
-            <Download size={13} /> 교사 명렬표 엑셀 (.xlsx)
+            <Download size={13} /> 엑셀 (.xlsx)
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() =>
+              downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=teachers", "교사명렬표_업무분장.hwpx")
+                .catch((err) => onNotify("한글 출력 실패", err.message, true))
+            }
+          >
+            <FileText size={13} /> 한글 (.hwpx)
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() =>
+              downloadAuthenticatedFile(serverUrl, "/api/export/print?kind=teachers", "교사명렬표_인쇄판.html", { openInTab: true })
+                .catch((err) => onNotify("인쇄 열기 실패", err.message, true))
+            }
+          >
+            <Printer size={13} /> 인쇄/PDF
           </button>
           <label className="btn btn-sm" style={{ cursor: "pointer" }}>
             <Upload size={13} /> 명렬표 엑셀 업로드

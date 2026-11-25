@@ -1,0 +1,86 @@
+package api
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+
+	"kkomi-timetable/pkg/protocol"
+	"kkomi-timetable/server/internal/exporter"
+)
+
+func readUploadedXLSXBytes(r *http.Request) ([]byte, error) {
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		return nil, fmt.Errorf("업로드 파일 파싱 실패: %w", err)
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		return nil, fmt.Errorf("엑셀 파일(file)이 첨부되지 않았습니다: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(io.LimitReader(file, 16<<20))
+}
+
+// handleImportCalendarXLSX는 학사일정 엑셀(.xlsx)을 일괄 반입해 주중·월중 행사로 등록합니다.
+func (a *ServerApp) handleImportCalendarXLSX(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleEventAdmin, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	raw, err := readUploadedXLSXBytes(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	events, err := exporter.ParseCalendarEventsXLSX(raw, actor.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	autoApprove := r.URL.Query().Get("autoApprove") == "1" || r.URL.Query().Get("autoApprove") == "true"
+	imported := 0
+	for _, ev := range events {
+		saved, pErr := a.Calendar.ProposeEvent(ev)
+		if pErr != nil {
+			continue
+		}
+		if autoApprove {
+			_, _ = a.Calendar.CommitEvent(saved.ID, actor.Name, true)
+		}
+		imported++
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"importedCount": imported,
+		"totalRows":     len(events),
+		"autoApproved":  autoApprove,
+	})
+}
+
+// handleImportInternalExamSpecsXLSX는 교내 지필고사 시험시간표 엑셀(.xlsx)을 반입해 편성 스펙으로 반환합니다.
+func (a *ServerApp) handleImportInternalExamSpecsXLSX(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	if _, ok := a.requireRole(w, r, protocol.RoleInternalExamAdmin, protocol.RoleMaster); !ok {
+		return
+	}
+	raw, err := readUploadedXLSXBytes(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	specs, err := exporter.ParseInternalExamSpecsXLSX(raw)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"importedCount": len(specs),
+		"specs":         specs,
+	})
+}
