@@ -79,6 +79,31 @@ func (a *ServerApp) handleExportHWPX(w http.ResponseWriter, r *http.Request) {
 		teachers, _ := a.Auth.ListTeachers()
 		data = exporter.BuildTeachersHWPXData(schoolName, teachers)
 		fileName = "교사명렬표_업무분장.hwpx"
+	case "class-timetable":
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		cls := strings.TrimSpace(r.URL.Query().Get("className"))
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		periodLabel := "정규 기본 시간표"
+		if weekStart != "" {
+			periodLabel = fmt.Sprintf("%s 주간", weekStart)
+		}
+		data = exporter.BuildClassTimetableHWPXData(schoolName, periodLabel, cls, cells, teachers)
+		fileName = fmt.Sprintf("%s반_시간표.hwpx", cls)
+	case "teacher-timetable":
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		tid := strings.TrimSpace(r.URL.Query().Get("teacherId"))
+		if tid == "" {
+			tid = actor.ID
+		}
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		periodLabel := "정규 기본 시간표"
+		if weekStart != "" {
+			periodLabel = fmt.Sprintf("%s 주간", weekStart)
+		}
+		data = exporter.BuildTeacherTimetableHWPXData(schoolName, periodLabel, tid, cells, teachers)
+		fileName = "교사개인_시간표.hwpx"
 	default:
 		events, _ := a.Calendar.ListEvents()
 		var rows [][]string
@@ -174,6 +199,38 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 		teachers, _ := a.Auth.ListTeachers()
 		raw, err = exporter.BuildNEISPackXLSX(cfg.SchoolName, cells, teachers)
 		fileName = "나이스_일괄시간표.xlsx"
+	case "class-timetable":
+		cfg, _ := a.Timetable.GetSchoolConfig()
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		cls := strings.TrimSpace(r.URL.Query().Get("className"))
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		periodLabel := "정규 기본 시간표"
+		if weekStart != "" {
+			periodLabel = fmt.Sprintf("%s 주간", weekStart)
+		}
+		raw, err = exporter.BuildClassTimetableXLSX(cfg.SchoolName, periodLabel, cls, cells, teachers)
+		if cls != "" {
+			fileName = fmt.Sprintf("%s반_시간표.xlsx", cls)
+		} else {
+			fileName = "학급별_전체시간표.xlsx"
+		}
+	case "teacher-timetable":
+		cfg, _ := a.Timetable.GetSchoolConfig()
+		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		tid := strings.TrimSpace(r.URL.Query().Get("teacherId"))
+		cells, _ := a.Timetable.ListWeekCells(weekStart)
+		teachers, _ := a.Auth.ListTeachers()
+		periodLabel := "정규 기본 시간표"
+		if weekStart != "" {
+			periodLabel = fmt.Sprintf("%s 주간", weekStart)
+		}
+		raw, err = exporter.BuildTeacherTimetableXLSX(cfg.SchoolName, periodLabel, tid, cells, teachers)
+		if tid != "" {
+			fileName = "교사개인_시간표.xlsx"
+		} else {
+			fileName = "교사별_전체시간표.xlsx"
+		}
 	case "calendar":
 		events, _ := a.Calendar.ListEvents()
 		raw, err = exporter.BuildEventsXLSX(events)
@@ -222,9 +279,39 @@ func (a *ServerApp) handleExportPrint(w http.ResponseWriter, r *http.Request) {
 		htmlDoc = doc
 	case "all-classes", "by-class", "by-teacher", "by-room", "daily-changes":
 		weekStart := strings.TrimSpace(r.URL.Query().Get("weekStart"))
+		className := strings.TrimSpace(r.URL.Query().Get("className"))
+		teacherID := strings.TrimSpace(r.URL.Query().Get("teacherId"))
 		cells, _ := a.Timetable.ListWeekCells(weekStart)
 		teachers, _ := a.Auth.ListTeachers()
 		reqs, _ := a.Timetable.ListRequests()
+		if r.URL.Query().Get("kind") == "by-class" && className != "" {
+			var filtered []protocol.TimetableCell
+			for _, c := range cells {
+				if c.ClassName == className {
+					filtered = append(filtered, c)
+				}
+			}
+			cells = filtered
+		}
+		if r.URL.Query().Get("kind") == "by-teacher" && teacherID != "" {
+			var filteredCells []protocol.TimetableCell
+			for _, c := range cells {
+				for _, tid := range protocol.AllCellTeachers(c) {
+					if tid == teacherID {
+						filteredCells = append(filteredCells, c)
+						break
+					}
+				}
+			}
+			var filteredTeachers []protocol.Teacher
+			for _, t := range teachers {
+				if t.ID == teacherID {
+					filteredTeachers = append(filteredTeachers, t)
+				}
+			}
+			cells = filteredCells
+			teachers = filteredTeachers
+		}
 		periodLabel := "정규 기본 시간표"
 		if weekStart != "" {
 			periodLabel = fmt.Sprintf("%s 주간", weekStart)

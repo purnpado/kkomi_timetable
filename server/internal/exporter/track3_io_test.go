@@ -70,3 +70,32 @@ func TestTrack3ExternalExamAndTeachersHWPXAndPrint(t *testing.T) {
 		t.Fatalf("외부감독 인쇄/PDF HTML 형식이 올바르지 않습니다")
 	}
 }
+
+func TestClassAndTeacherTimetableXLSXAndHWPX(t *testing.T) {
+	teachers := []protocol.Teacher{
+		{ID: "t02", Name: "김국어", Subject: "국어"},
+		{ID: "t03", Name: "이수학", Subject: "수학"},
+	}
+	cells := []protocol.TimetableCell{
+		{ID: "c1", DayOfWeek: 1, Period: 1, ClassName: "1-1", Grade: 1, Subject: "국어", TeacherID: "t02", Room: "1-1교실"},
+		{ID: "c2", DayOfWeek: 2, Period: 3, ClassName: "1-1", Grade: 1, Subject: "수학", TeacherID: "t03", Room: "1-1교실"},
+		{ID: "c3", DayOfWeek: 1, Period: 2, ClassName: "1-2", Grade: 1, Subject: "국어", TeacherID: "t02", Room: "1-2교실"},
+	}
+
+	clsXlsx, err := exporter.BuildClassTimetableXLSX("푸른파도소리중학교", "정규 시간표", "1-1", cells, teachers)
+	if err != nil || len(clsXlsx) < 100 {
+		t.Fatalf("학급별 시간표 엑셀 생성 실패: err=%v len=%d", err, len(clsXlsx))
+	}
+	tchXlsx, err := exporter.BuildTeacherTimetableXLSX("푸른파도소리중학교", "정규 시간표", "t02", cells, teachers)
+	if err != nil || len(tchXlsx) < 100 {
+		t.Fatalf("교사별 시간표 엑셀 생성 실패: err=%v len=%d", err, len(tchXlsx))
+	}
+	clsHwpx, err := exporter.BuildHWPXBytes(exporter.BuildClassTimetableHWPXData("푸른파도소리중학교", "정규 시간표", "1-1", cells, teachers))
+	if err != nil || len(clsHwpx) < 100 {
+		t.Fatalf("학급별 시간표 한글 생성 실패: err=%v len=%d", err, len(clsHwpx))
+	}
+	tchHwpx, err := exporter.BuildHWPXBytes(exporter.BuildTeacherTimetableHWPXData("푸른파도소리중학교", "정규 시간표", "t02", cells, teachers))
+	if err != nil || len(tchHwpx) < 100 {
+		t.Fatalf("교사별 시간표 한글 생성 실패: err=%v len=%d", err, len(tchHwpx))
+	}
+}

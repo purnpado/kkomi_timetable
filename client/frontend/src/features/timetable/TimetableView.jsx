@@ -9,6 +9,7 @@ import AppTooltip from "../../components/ui/AppTooltip";
 import { SwitchToggle } from "../../components/ui/SmartVisualKit";
 import ChainSwapPreview from "./ChainSwapPreview";
 import MasterBoardGridView from "./MasterBoardGridView";
+import { buildTimetableExportMenuItems } from "./timetableExportItems";
 import MultiWeekAbsenceView, { addDaysISO, getMondayISO } from "./MultiWeekAbsenceView";
 import SwapExplorerModal from "./SwapExplorerModal";
 import TimetableRequestAndNEISPanel from "./TimetableRequestAndNEISPanel";
@@ -206,17 +207,9 @@ export default function TimetableView({
   };
 
   const thisMonday = getMondayISO();
-  const weekQs = selectedWeekStart ? `&weekStart=${encodeURIComponent(selectedWeekStart)}` : "";
-  const exportMenuItems = [
-    { label: "결보강·수업교환 대장 (.hwpx)", icon: FileText, onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=timetable", "결보강_수업교환_대장.hwpx").catch((err) => onNotify("문서 출력 실패", err.message, true)) },
-    { label: "나이스 결보강 업로드 (.xlsx)", icon: FileSpreadsheet, onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=timetable", "나이스_결보강대장.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)) },
-    { label: "나이스 전체 시간표 일괄 (.xlsx)", icon: FileSpreadsheet, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=neis-pack${weekQs}`, "나이스_일괄시간표.xlsx").catch((err) => onNotify("엑셀 출력 실패", err.message, true)) },
-    { label: "인쇄 1 · 전체 학급 장판지", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=all-classes${weekQs}`, "전체학급_장판지.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
-    { label: "인쇄 2 · 학급별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-class${weekQs}`, "학급별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
-    { label: "인쇄 3 · 교사별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-teacher${weekQs}`, "교사별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
-    { label: "인쇄 4 · 특별실별 일괄 인쇄", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=by-room${weekQs}`, "특별실별_시간표.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
-    { label: "인쇄 5 · 일일 변동 현황판", icon: Printer, onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=daily-changes${weekQs}`, "일일변동_현황판.html", { openInTab: true }).catch((err) => onNotify("인쇄 실패", err.message, true)) },
-  ];
+  const exportMenuItems = buildTimetableExportMenuItems({
+    serverUrl, user, filterClass, selectedWeekStart, onNotify,
+  });
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
