@@ -272,6 +272,26 @@ export default function DashboardView({ user, summary, teachers = [], requests =
         </div>
       </div>
 
+      {myLessons.length === 0 && !user?.homeroomClass && hasRole(user, "MASTER", "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EVENT_ADMIN") ? (
+        <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 14.5, display: "flex", alignItems: "center", gap: 8 }}>
+              학교 교무 운영 요약
+              <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>교원 {teachersCount}명</span>
+              <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>편성 교시 {cellsCount}셀</span>
+            </div>
+            <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 3 }}>
+              관리자 계정으로 접속 중입니다. 자주 쓰는 운영 화면으로 바로 이동하세요.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate("timetable-planning")}>시간표 편성</button>
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate("timetable")}>결보강 운영</button>
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate("internal-exam")}>교내 시험감독</button>
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate("calendar")}>학사 행사</button>
+          </div>
+        </div>
+      ) : (
       <div className="grid-2">
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -324,6 +344,7 @@ export default function DashboardView({ user, summary, teachers = [], requests =
           )}
         </div>
       </div>
+      )}
 
       <div className="grid-3">
         <div className="card">

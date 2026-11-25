@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, Unlock, Upload, UserCheck } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, SlidersHorizontal, Unlock, Upload, UserCheck } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -31,6 +31,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
   const [newSubId, setNewSubId] = useState("");
   const [confirmUnsealDate, setConfirmUnsealDate] = useState(null); // null | "" (all) | "YYYY-MM-DD"
   const [viewTab, setViewTab] = useState("schedule"); // "schedule" | "swap" | "fairness"
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
@@ -191,61 +192,74 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
     },
   ];
 
+  const examDateRangeLabel = examDates.length > 1
+    ? `${examDates[0]} ~ ${examDates[examDates.length - 1]} · ${examDates.length}일간`
+    : (config?.examDate || "");
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {config && (
-        <div className="card">
+        <div className="card" style={{ padding: "14px 16px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 17 }}>
-                {config.title} (
-                {examDates.length > 1 ? `${examDates[0]} ~ ${examDates[examDates.length - 1]} · ${examDates.length}일간` : config.examDate}
-                )
-              </h2>
-              <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 4, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                <span>핵심 규칙: <b>담임·교과 자동 배제</b> · <b>시·분 구간 겹침 차단</b> · <b>자유학기 자습/정규수업 연동</b></span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <h2 style={{ margin: 0, fontSize: 16.5 }}>
+                  {config.title}{examDateRangeLabel ? ` (${examDateRangeLabel})` : ""}
+                </h2>
+                <span className={`badge ${config.isSealed ? "badge-amber" : "badge-green"}`}>
+                  {config.isSealed ? <Lock size={11} /> : <Unlock size={11} />}
+                  {config.isSealed ? `사전 봉인 (${config.unsealTime})` : "전체 공개"}
+                </span>
                 {fairness && (
-                  <>
-                    <span className={`badge ${fairness.overlapConflictCount === 0 ? "badge-green" : "badge-red"}`}>
-                      시각 겹침 {fairness.overlapConflictCount || 0}건
-                    </span>
-                    {fairness.selfStudySlotCount > 0 && (
-                      <span className="badge badge-blue">자습감독 {fairness.selfStudySlotCount}건</span>
-                    )}
-                    {fairness.regularClassExcluded > 0 && (
-                      <span className="badge badge-gray">정규수업 자동제외 {fairness.regularClassExcluded}건</span>
-                    )}
-                    {fairness.maxFatigue > 0 && (
-                      <span className={`badge ${fairness.fatigueGap <= 1.2 ? "badge-green" : "badge-amber"}`}>
-                        피로도 편차 {fairness.fatigueGap}
-                      </span>
-                    )}
-                  </>
+                  <span className={`badge ${fairness.overlapConflictCount === 0 ? "badge-green" : "badge-red"}`}>
+                    시각 겹침 {fairness.overlapConflictCount || 0}건
+                  </span>
                 )}
+                {fairness?.maxFatigue > 0 && (
+                  <span className={`badge ${fairness.fatigueGap <= 1.2 ? "badge-green" : "badge-amber"}`}>
+                    피로도 편차 {fairness.fatigueGap}
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 12, color: "#64748b", marginTop: 3, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                <span>{config.deputyMode ? "정·부감독 2인" : "정감독 단독"} · 담임·교과 배제 · 시·분 겹침 차단</span>
+                {fairness?.selfStudySlotCount > 0 && <span className="badge badge-blue">자습감독 {fairness.selfStudySlotCount}건</span>}
+                {fairness?.regularClassExcluded > 0 && <span className="badge badge-gray">정규수업 제외 {fairness.regularClassExcluded}건</span>}
               </div>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               {isExamAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={rulesOpen ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+                  onClick={() => setRulesOpen((v) => !v)}
+                >
+                  <SlidersHorizontal size={13} /> 배정 규칙 설정
+                </button>
+              )}
+              {isExamAdmin && (
                 <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <Upload size={13} /> 시간표 엑셀 반입
+                  <Upload size={13} /> 엑셀 반입
                   <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportSpecsXLSX(e.target.files?.[0]); e.target.value = ""; }} />
                 </label>
               )}
-              <ActionMenu triggerLabel="배정표·인쇄 출력" triggerIcon={FileText} items={exportItems} />
-              <span className={`badge ${config.isSealed ? "badge-amber" : "badge-green"}`}>
-                {config.isSealed ? <Lock size={12} /> : <Unlock size={12} />}
-                {config.isSealed ? `사전 봉인 (${config.unsealTime} 공개)` : "전체 공개"}
-              </span>
+              <ActionMenu triggerLabel="출력·인쇄" triggerIcon={FileText} items={exportItems} />
               {isExamAdmin && config.isSealed && (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirmUnsealDate("")}>
-                  <Unlock size={14} /> 전체 고사장 일괄 발표
+                <button type="button" className="btn btn-sm" onClick={() => setConfirmUnsealDate("")}>
+                  <Unlock size={13} /> 고사장 일괄 발표
+                </button>
+              )}
+              {isExamAdmin && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleRegenerate}>
+                  <RefreshCw size={13} /> 자동 배정 실행
                 </button>
               )}
             </div>
           </div>
 
           {isExamAdmin && config.isSealed && examDates.length > 1 && (
-            <div style={{ marginTop: 10, padding: "8px 10px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ marginTop: 10, padding: "7px 10px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "#92400e" }}>일자별 부분 공개:</span>
               {examDates.map((d) =>
                 unsealedSet.has(d) ? (
@@ -261,59 +275,58 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
 
           {isExamAdmin && (
             <>
-              <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #e2e8f0", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-                <select className="select" style={{ width: 210 }} value={config.deputyMode ? "DEPUTY" : "SINGLE"} onChange={(e) => setConfig({ ...config, deputyMode: e.target.value === "DEPUTY" })}>
-                  <option value="SINGLE">운영 방식: 정감독 1인 단독</option>
-                  <option value="DEPUTY">운영 방식: 정·부감독 2인 공동</option>
-                </select>
-                <select className="select" style={{ width: 255 }} value={config.balanceMode || "TOTAL_AND_ROLE"} onChange={(e) => setConfig({ ...config, balanceMode: e.target.value, fatigueBalanceOn: e.target.value === "FATIGUE" ? true : config.fatigueBalanceOn })}>
-                  <option value="TOTAL_AND_ROLE">균등 기준: 1년 총 횟수 + 정·부 교차</option>
-                  <option value="FATIGUE">균등 기준: 피로도 지수 + 연간 횟수</option>
-                  <option value="STRICT_ROLE">균등 기준: 정감독·부감독 각각 균등</option>
-                </select>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-                  <input type="checkbox" checked={Boolean(config.fatigueBalanceOn || config.balanceMode === "FATIGUE")} onChange={(e) => setConfig({ ...config, fatigueBalanceOn: e.target.checked })} />
-                  피로도 지수 균등화
-                </label>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-                  <input type="checkbox" checked={config.honoraryParentOn} onChange={(e) => setConfig({ ...config, honoraryParentOn: e.target.checked })} />
-                  학부모 명예감독 투입
-                </label>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={specs.some((sp) => Array.isArray(sp.classRooms) && sp.classRooms.includes("별도고사실(독감·감염병)"))}
-                    onChange={(e) => {
-                      const tag = "별도고사실(독감·감염병)";
-                      setSpecs((prev) => prev.map((sp) => {
-                        const cur = Array.isArray(sp.classRooms) ? sp.classRooms.filter(Boolean) : [];
-                        return { ...sp, classRooms: e.target.checked ? Array.from(new Set([...cur, tag])) : cur.filter((r) => r !== tag) };
-                      }));
-                    }}
-                  />
-                  별도 고사실 개설
-                </label>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-                  <input type="checkbox" checked={!config.instantRevealMode} onChange={(e) => setConfig({ ...config, instantRevealMode: !e.target.checked, isSealed: !e.target.checked })} />
-                  사전 봉인 후 당일 발표
-                </label>
-                <select className="select" style={{ width: 220 }} value={config.subjectTeacherPolicy || "CORRIDOR_FIRST"} onChange={(e) => setConfig({ ...config, subjectTeacherPolicy: e.target.value })}>
-                  <option value="CORRIDOR_FIRST">담당과목: 복도감독 우선</option>
-                  <option value="HQ_STANDBY">담당과목: 평가본부 대기/공강</option>
-                </select>
-                <select className="select" style={{ width: 215 }} value={config.subjectExcludeMode || "ALL_SUBJECT"} onChange={(e) => setConfig({ ...config, subjectExcludeMode: e.target.value })}>
-                  <option value="ALL_SUBJECT">과목 배제: 동일 교과 전체</option>
-                  <option value="GRADE_ONLY">과목 배제: 해당 학년 담당만</option>
-                  <option value="AUTHORS_ONLY">과목 배제: 출제 교사만</option>
-                </select>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-                  <input type="checkbox" checked={Boolean(config.preventSameRoomRepeat)} onChange={(e) => setConfig({ ...config, preventSameRoomRepeat: e.target.checked })} />
-                  동일 고사실 중복 배정 금지
-                </label>
-                <button className="btn btn-green btn-sm" onClick={handleRegenerate}>
-                  <RefreshCw size={14} /> 규칙·다중일 통합 자동 배정
-                </button>
-              </div>
+              {rulesOpen && (
+                <div className="surface-flat" style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                  <select className="select" style={{ width: 200, padding: "5px 8px" }} value={config.deputyMode ? "DEPUTY" : "SINGLE"} onChange={(e) => setConfig({ ...config, deputyMode: e.target.value === "DEPUTY" })}>
+                    <option value="SINGLE">운영 방식: 정감독 1인 단독</option>
+                    <option value="DEPUTY">운영 방식: 정·부감독 2인 공동</option>
+                  </select>
+                  <select className="select" style={{ width: 235, padding: "5px 8px" }} value={config.balanceMode || "TOTAL_AND_ROLE"} onChange={(e) => setConfig({ ...config, balanceMode: e.target.value, fatigueBalanceOn: e.target.value === "FATIGUE" ? true : config.fatigueBalanceOn })}>
+                    <option value="TOTAL_AND_ROLE">균등 기준: 1년 총 횟수 + 정·부 교차</option>
+                    <option value="FATIGUE">균등 기준: 피로도 지수 + 연간 횟수</option>
+                    <option value="STRICT_ROLE">균등 기준: 정감독·부감독 각각 균등</option>
+                  </select>
+                  <select className="select" style={{ width: 205, padding: "5px 8px" }} value={config.subjectTeacherPolicy || "CORRIDOR_FIRST"} onChange={(e) => setConfig({ ...config, subjectTeacherPolicy: e.target.value })}>
+                    <option value="CORRIDOR_FIRST">담당과목: 복도감독 우선</option>
+                    <option value="HQ_STANDBY">담당과목: 평가본부 대기/공강</option>
+                  </select>
+                  <select className="select" style={{ width: 205, padding: "5px 8px" }} value={config.subjectExcludeMode || "ALL_SUBJECT"} onChange={(e) => setConfig({ ...config, subjectExcludeMode: e.target.value })}>
+                    <option value="ALL_SUBJECT">과목 배제: 동일 교과 전체</option>
+                    <option value="GRADE_ONLY">과목 배제: 해당 학년 담당만</option>
+                    <option value="AUTHORS_ONLY">과목 배제: 출제 교사만</option>
+                  </select>
+                  <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <input type="checkbox" checked={Boolean(config.fatigueBalanceOn || config.balanceMode === "FATIGUE")} onChange={(e) => setConfig({ ...config, fatigueBalanceOn: e.target.checked })} />
+                    피로도 균등화
+                  </label>
+                  <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <input type="checkbox" checked={config.honoraryParentOn} onChange={(e) => setConfig({ ...config, honoraryParentOn: e.target.checked })} />
+                    학부모 명예감독
+                  </label>
+                  <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <input
+                      type="checkbox"
+                      checked={specs.some((sp) => Array.isArray(sp.classRooms) && sp.classRooms.includes("별도고사실(독감·감염병)"))}
+                      onChange={(e) => {
+                        const tag = "별도고사실(독감·감염병)";
+                        setSpecs((prev) => prev.map((sp) => {
+                          const cur = Array.isArray(sp.classRooms) ? sp.classRooms.filter(Boolean) : [];
+                          return { ...sp, classRooms: e.target.checked ? Array.from(new Set([...cur, tag])) : cur.filter((r) => r !== tag) };
+                        }));
+                      }}
+                    />
+                    별도 고사실 일괄 개설
+                  </label>
+                  <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <input type="checkbox" checked={!config.instantRevealMode} onChange={(e) => setConfig({ ...config, instantRevealMode: !e.target.checked, isSealed: !e.target.checked })} />
+                    사전 봉인 후 당일 발표
+                  </label>
+                  <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <input type="checkbox" checked={Boolean(config.preventSameRoomRepeat)} onChange={(e) => setConfig({ ...config, preventSameRoomRepeat: e.target.checked })} />
+                    동일 고사실 중복 금지
+                  </label>
+                </div>
+              )}
               <MultiDayExamEditor config={config} setConfig={setConfig} specs={specs} setSpecs={setSpecs} roomCatalog={roomCatalog} stats={fairness?.stats || []} />
             </>
           )}

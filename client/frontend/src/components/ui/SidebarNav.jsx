@@ -45,6 +45,7 @@ export default function SidebarNav({
   activeTab,
   pendingQueueCount = 0,
   pendingEventCount = 0,
+  updateSlot = null,
   onSelectTab,
   onOpenPassword,
   onLogout,
@@ -114,19 +115,27 @@ export default function SidebarNav({
         );
       })}
 
-      <div style={{ marginTop: "auto", padding: "12px 6px 4px", borderTop: "1px solid rgba(255,255,255,0.12)", fontSize: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13 }}>{formatUserDisplayName(user)}</div>
-          <div style={{ color: "#94a3b8", fontSize: 11, marginTop: 2 }}>
-            {(user.roles || []).map((r) => ROLE_LABELS[r] || r).join(" · ")}
+      <div className="sidebar-footer">
+        {updateSlot}
+        <div style={{ padding: "0 4px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <span style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {formatUserDisplayName(user)}
+            </span>
+            <span style={{ fontSize: 10.5, padding: "2px 6px", borderRadius: 999, background: "rgba(147,197,253,0.16)", color: "#93c5fd", fontWeight: 700, flexShrink: 0 }}>
+              {ROLE_LABELS[(user.roles || [])[0]] || "교사"}
+              {(user.roles || []).length > 1 ? ` +${user.roles.length - 1}` : ""}
+            </span>
           </div>
         </div>
-        <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={onOpenPassword}>
-          <KeyRound size={13} /> 비밀번호 변경
-        </button>
-        <button type="button" className="btn btn-sm" style={{ width: "100%", justifyContent: "center" }} onClick={onLogout}>
-          <LogOut size={13} /> 로그아웃 / 계정 전환
-        </button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button type="button" className="sidebar-ghost-btn" onClick={onOpenPassword}>
+            <KeyRound size={12} /> 비밀번호
+          </button>
+          <button type="button" className="sidebar-ghost-btn" onClick={onLogout}>
+            <LogOut size={12} /> 로그아웃
+          </button>
+        </div>
       </div>
     </aside>
   );

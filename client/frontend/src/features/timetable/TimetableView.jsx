@@ -189,7 +189,7 @@ export default function TimetableView({
           sourceCell: srcCell,
           targetCell: tgtCell || { ...srcCell, id: "", dayOfWeek: targetDay, period: targetPeriod },
           chainSteps: evalRes.chainSteps || [],
-          reason: `[Canvas ${isDateOnly ? "일회성" : "정규"}:${evalRes.mode}] ${evalRes.reason}`,
+          reason: `[시간표 ${isDateOnly ? "일회성" : "정규"}:${evalRes.mode}] ${evalRes.reason}`,
         }),
       });
       onNotify(
@@ -331,97 +331,73 @@ export default function TimetableView({
         </div>
       ) : (
         <>
-          <div className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+          <div className="card" style={{ padding: "14px 16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h2 style={{ margin: 0, fontSize: 17 }}>주간 · 다주간 스마트 시간표 보드 (Canvas)</h2>
-                <select className="select" style={{ width: 150 }} value={filterClass} onChange={(e) => setFilterClass(e.target.value)}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>주간 · 다주간 시간표</h2>
+                <select className="select" style={{ width: 144, padding: "5px 8px", fontWeight: 700 }} value={filterClass} onChange={(e) => setFilterClass(e.target.value)}>
                   {classList.map((c) => (
                     <option key={c} value={c}>{c === "ALL" ? "전체 학급 보기" : `${c}반 시간표`}</option>
                   ))}
                 </select>
                 {isLocked && (
-                  <span className="badge badge-red"><Lock size={11} /> 정규 잠금됨 · 일회성만 허용</span>
+                  <span className="badge badge-red"><Lock size={11} /> 정규 잠금 · 일회성만 허용</span>
                 )}
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {isAdmin && (
                   <div
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "4px 10px",
-                      borderRadius: 8,
-                      background: instantApply ? "#e6fcf5" : "#f8fafc",
-                      border: `1px solid ${instantApply ? "#20c997" : "#cbd5e1"}`,
+                      display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 8,
+                      background: instantApply ? "#e6fcf5" : "#f8fafc", border: `1px solid ${instantApply ? "#20c997" : "#e2e8f0"}`,
                     }}
                   >
-                    <SwitchToggle
-                      checked={instantApply}
-                      onCheckedChange={setInstantApply}
-                      label="일과계 즉시 반영 모드"
-                    />
-                    {instantApply && (
-                      <span className="badge badge-green">
-                        <Zap size={11} /> 드래그 즉시 반영
-                      </span>
-                    )}
+                    <SwitchToggle checked={instantApply} onCheckedChange={setInstantApply} label="즉시 반영" />
+                    {instantApply && <Zap size={12} color="#099268" />}
                   </div>
                 )}
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => setExplorerOpen(true)}>
-                  <Compass size={14} /> 수업 교체 전수 탐색
+                <button type="button" className="btn btn-sm" onClick={() => setExplorerOpen(true)}>
+                  <Compass size={13} /> 교체 탐색
                 </button>
                 {isAdmin && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={onOpenApproval}>
-                    <CheckSquare size={14} /> 대기열 비교 승인 ({pendingCount}건)
+                  <button type="button" className={`btn btn-sm ${pendingCount > 0 ? "btn-primary" : ""}`} onClick={onOpenApproval}>
+                    <CheckSquare size={13} /> 비교 승인 ({pendingCount})
                   </button>
                 )}
                 <ActionMenu triggerLabel="문서 출력" triggerIcon={FileText} items={exportMenuItems} />
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "8px 10px", marginBottom: 8, background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <button type="button" className="btn btn-sm" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, -7))}>
-                  <ChevronLeft size={13} /> 이전 주
+            <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "6px 10px", marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                <button type="button" className="btn btn-sm" style={{ padding: "4px 7px" }} title="이전 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, -7))}>
+                  <ChevronLeft size={13} />
                 </button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === thisMonday ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(thisMonday)}>
-                  이번 주
-                </button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 7) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 7))}>
-                  다음 주 (+1주)
-                </button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 14) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 14))}>
-                  다다음 주 (+2주)
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, 7))}>
-                  다음 주 <ChevronRight size={13} />
+                <button type="button" className={`btn btn-sm ${selectedWeekStart === thisMonday ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(thisMonday)}>이번 주</button>
+                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 7) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 7))}>+1주</button>
+                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 14) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 14))}>+2주</button>
+                <button type="button" className="btn btn-sm" style={{ padding: "4px 7px" }} title="다음 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, 7))}>
+                  <ChevronRight size={13} />
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${selectedWeekStart === "" ? "btn-primary" : ""}`}
-                  onClick={() => {
-                    setSelectedWeekStart("");
-                    if (!isLocked) setChangeScope("");
-                  }}
+                  onClick={() => { setSelectedWeekStart(""); if (!isLocked) setChangeScope(""); }}
                 >
-                  정규 기본 시간표
+                  정규 기본
                 </button>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <select className="select" style={{ width: 185 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
-                  <option value="DATE_ONLY">변경 모드: 일회성(해당 주만)</option>
-                  <option value="" disabled={isLocked}>
-                    {isLocked ? "변경 모드: 정규 수정 (잠금됨)" : "변경 모드: 정규 영구 수정"}
-                  </option>
+                <select className="select" style={{ width: 170, padding: "4px 7px", fontSize: 12 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
+                  <option value="DATE_ONLY">일회성 변경 (해당 주만)</option>
+                  <option value="" disabled={isLocked}>{isLocked ? "정규 수정 (잠금됨)" : "정규 영구 수정"}</option>
                 </select>
-                <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
                   <input type="checkbox" checked={moveWholeBlock} onChange={(e) => setMoveWholeBlock(e.target.checked)} />
-                  선택·연강 통째이동
+                  연강 통째이동
                 </label>
-                <span className="badge badge-blue">
-                  {selectedWeekStart ? `조회 주간: ${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "정규 기본 시간표 (매주 공통)"}
+                <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {selectedWeekStart ? `${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "매주 공통"}
                 </span>
               </div>
             </div>

@@ -71,6 +71,7 @@ const DEFAULT_DAY_SLOTS = [
 // MultiDayExamEditor는 단일일 또는 3~5일 연속 지필고사 시간표·과목·고사실·자습실·출제교사·연강 방지 옵션을 편집합니다.
 export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs, roomCatalog, stats = [] }) {
   const [filterDate, setFilterDate] = useState("ALL");
+  const [gradeModeOpen, setGradeModeOpen] = useState(false);
 
   const uniqueDates = useMemo(() => {
     const set = new Set(config?.examDates || []);
@@ -166,21 +167,37 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
     .map((sp, idx) => ({ sp, idx }))
     .filter(({ sp }) => filterDate === "ALL" || (sp.examDate || config?.examDate) === filterDate);
 
+  const nonExamGradeCount = [1, 2, 3].filter((g) => (config?.gradeModes?.[g] || "EXAM") !== "EXAM").length;
+
   return (
-    <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-        <b style={{ fontSize: 13 }}>
-          <Clock size={14} style={{ verticalAlign: "middle" }} /> 다중일(3~5일)·교시·과목별 시험시간 및 고사실 편성
-        </b>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 12, color: "#475569", display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <CalendarRange size={13} /> 기간 생성:
-          </span>
-          {[1, 3, 4, 5].map((cnt) => (
-            <button key={cnt} type="button" className="btn btn-sm" onClick={() => applyPeriodPreset(cnt)}>
-              {cnt}일 편성
-            </button>
-          ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <b style={{ fontSize: 13 }}><Clock size={14} style={{ verticalAlign: "middle" }} /> 교시·과목·고사실 편성 ({specs.length}건)</b>
+          <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
+            시작일
+            <input className="input" type="date" style={{ width: 132, padding: "3px 6px", fontSize: 12 }} value={config?.examDate || ""} onChange={(e) => setConfig({ ...config, examDate: e.target.value })} />
+          </label>
+          <div style={{ display: "inline-flex", gap: 3 }}>
+            {[1, 3, 4, 5].map((cnt) => (
+              <button key={cnt} type="button" className="btn btn-sm" style={{ padding: "3px 7px", fontSize: 11.5 }} onClick={() => applyPeriodPreset(cnt)}>
+                {cnt}일
+              </button>
+            ))}
+          </div>
+          {crossPeriodOverlapCount > 0 && (
+            <span className="badge badge-amber"><AlertTriangle size={11} /> 시각 겹침 {crossPeriodOverlapCount}쌍 (자동 차단)</span>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={gradeModeOpen || nonExamGradeCount > 0 ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+            onClick={() => setGradeModeOpen((v) => !v)}
+          >
+            <CalendarRange size={12} /> 자유학기·연강 옵션{nonExamGradeCount > 0 ? ` (${nonExamGradeCount})` : ""}
+          </button>
           <button
             type="button"
             className="btn btn-sm"
@@ -195,7 +212,7 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
               ]);
             }}
           >
-            <Plus size={13} /> 선택과목 교시
+            <Plus size={12} /> 선택과목
           </button>
           <button
             type="button"
@@ -207,95 +224,51 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
               ])
             }
           >
-            <Plus size={13} /> 일반 교시
+            <Plus size={12} /> 일반 교시
           </button>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 5 }}>
-          시작일:
-          <input
-            className="input"
-            type="date"
-            style={{ width: 138, padding: "4px 6px" }}
-            value={config?.examDate || ""}
-            onChange={(e) => setConfig({ ...config, examDate: e.target.value })}
-          />
-        </label>
-        <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 5 }}>
-          <input
-            type="checkbox"
-            checked={Boolean(config?.avoidConsecutive)}
-            onChange={(e) => setConfig({ ...config, avoidConsecutive: e.target.checked })}
-          />
-          동일 일자 연강(연속 교시) 감독 방지
-        </label>
-        <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 6 }}>
-          1일 1교사 최대 감독 교시:
-          <input
-            className="input"
-            type="number"
-            min={0}
-            max={7}
-            style={{ width: 60, padding: "4px 6px" }}
-            value={config?.maxDailyPerTeacher ?? 0}
-            onChange={(e) => setConfig({ ...config, maxDailyPerTeacher: Number(e.target.value) })}
-          />
-          <span style={{ fontSize: 11.5, color: "#64748b" }}>(0=무제한)</span>
-        </label>
-        <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 5 }}>
-          교시 이동 여유:
-          <select
-            className="select"
-            style={{ width: 88, padding: "3px 6px", fontSize: 12 }}
-            value={config?.transitionBufferMinutes ?? 0}
-            onChange={(e) => setConfig({ ...config, transitionBufferMinutes: Number(e.target.value) })}
-          >
-            <option value={0}>0분</option>
-            <option value={5}>5분</option>
-            <option value={10}>10분</option>
-          </select>
-        </label>
-        {crossPeriodOverlapCount > 0 && (
-          <span className="badge badge-amber" title="교시 번호는 다르지만 시·분 구간이 겹치는 행입니다. 자동 배정 시 동일 교사 중복을 원천 차단합니다.">
-            <AlertTriangle size={12} /> 교시 간 시각 겹침 {crossPeriodOverlapCount}쌍 (자동 차단)
-          </span>
-        )}
-      </div>
-
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10, padding: "8px 10px", borderRadius: 8, background: "#ffffff", border: "1px solid #e2e8f0" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>학년별 운영(자유학기·무시험):</span>
-        {[1, 2, 3].map((g) => (
-          <label key={g} style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <b>{g}학년</b>
-            <select
-              className="select"
-              style={{ width: 112, padding: "3px 6px", fontSize: 12 }}
-              value={config?.gradeModes?.[g] || "EXAM"}
-              onChange={(e) => setGradeMode(g, e.target.value)}
-            >
-              <option value="EXAM">지필고사</option>
-              <option value="SELF_STUDY">자습감독</option>
-              <option value="REGULAR_CLASS">정규수업 유지</option>
-            </select>
-          </label>
-        ))}
-        <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
-          <input
-            type="checkbox"
-            checked={Boolean(config?.selfStudyHomeroomFirst)}
-            onChange={(e) => setConfig({ ...config, selfStudyHomeroomFirst: e.target.checked })}
-          />
-          자습감독 시 담임 우선
-        </label>
-      </div>
+      {gradeModeOpen && (
+        <div className="surface-flat" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 8 }}>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+              <input type="checkbox" checked={Boolean(config?.avoidConsecutive)} onChange={(e) => setConfig({ ...config, avoidConsecutive: e.target.checked })} />
+              동일 일자 연강 감독 방지
+            </label>
+            <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+              1일 최대 감독:
+              <input className="input" type="number" min={0} max={7} style={{ width: 52, padding: "3px 5px", fontSize: 12 }} value={config?.maxDailyPerTeacher ?? 0} onChange={(e) => setConfig({ ...config, maxDailyPerTeacher: Number(e.target.value) })} />
+              <span style={{ fontSize: 11, color: "#64748b" }}>(0=무제한)</span>
+            </label>
+            <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+              교시 이동 여유:
+              <select className="select" style={{ width: 78, padding: "3px 5px", fontSize: 12 }} value={config?.transitionBufferMinutes ?? 0} onChange={(e) => setConfig({ ...config, transitionBufferMinutes: Number(e.target.value) })}>
+                <option value={0}>0분</option><option value={5}>5분</option><option value={10}>10분</option>
+              </select>
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#334155" }}>학년별 운영:</span>
+            {[1, 2, 3].map((g) => (
+              <label key={g} style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <b>{g}학년</b>
+                <select className="select" style={{ width: 104, padding: "3px 5px", fontSize: 12 }} value={config?.gradeModes?.[g] || "EXAM"} onChange={(e) => setGradeMode(g, e.target.value)}>
+                  <option value="EXAM">지필고사</option><option value="SELF_STUDY">자습감독</option><option value="REGULAR_CLASS">정규수업</option>
+                </select>
+              </label>
+            ))}
+            <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
+              <input type="checkbox" checked={Boolean(config?.selfStudyHomeroomFirst)} onChange={(e) => setConfig({ ...config, selfStudyHomeroomFirst: e.target.checked })} />
+              자습감독 시 담임 우선
+            </label>
+          </div>
+        </div>
+      )}
 
       {uniqueDates.length > 1 && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-          <button type="button" className={`btn btn-sm ${filterDate === "ALL" ? "btn-primary" : ""}`} onClick={() => setFilterDate("ALL")}>
-            전체 ({specs.length})
-          </button>
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6 }}>
+          <button type="button" className={`btn btn-sm ${filterDate === "ALL" ? "btn-primary" : ""}`} onClick={() => setFilterDate("ALL")}>전체 ({specs.length})</button>
           {uniqueDates.map((d, idx) => (
             <button key={d} type="button" className={`btn btn-sm ${filterDate === d ? "btn-primary" : ""}`} onClick={() => setFilterDate(d)}>
               {idx + 1}일차 ({d})
@@ -304,54 +277,38 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
         </div>
       )}
 
-      <table className="table">
+      <table className="table table-compact">
         <thead>
-          <tr><th>시험일자</th><th>교시</th><th>학년</th><th>운영</th><th>시험과목</th><th>시작(24h)</th><th>종료(24h)</th><th>시간(분)</th><th>고사실(쉼표 구분)</th><th>삭제</th></tr>
+          <tr><th>시험일자</th><th>교시</th><th>학년</th><th>운영</th><th>과목</th><th>시작</th><th>종료</th><th>분</th><th>고사실 (쉼표 구분)</th><th></th></tr>
         </thead>
         <tbody>
           {visibleRows.map(({ sp, idx }) => (
             <tr key={idx}>
-              <td><input className="input" type="date" style={{ width: 126 }} value={sp.examDate || config?.examDate || ""} onChange={(e) => updateSpec(idx, "examDate", e.target.value)} /></td>
-              <td><input className="input" type="number" min={1} max={7} style={{ width: 48 }} value={sp.period} onChange={(e) => updateSpec(idx, "period", e.target.value)} /></td>
-              <td><input className="input" type="number" min={1} max={3} style={{ width: 48 }} value={sp.grade} onChange={(e) => updateSpec(idx, "grade", e.target.value)} /></td>
+              <td><input className="input" type="date" style={{ width: 124, padding: "4px 6px", fontSize: 12 }} value={sp.examDate || config?.examDate || ""} onChange={(e) => updateSpec(idx, "examDate", e.target.value)} /></td>
+              <td><input className="input" type="number" min={1} max={7} style={{ width: 44, padding: "4px 5px", fontSize: 12 }} value={sp.period} onChange={(e) => updateSpec(idx, "period", e.target.value)} /></td>
+              <td><input className="input" type="number" min={1} max={3} style={{ width: 44, padding: "4px 5px", fontSize: 12 }} value={sp.grade} onChange={(e) => updateSpec(idx, "grade", e.target.value)} /></td>
               <td>
-                <select
-                  className="select"
-                  style={{ width: 88, padding: "3px 4px", fontSize: 11.5 }}
-                  value={sp.sessionMode || ""}
-                  onChange={(e) => updateSpec(idx, "sessionMode", e.target.value)}
-                >
-                  <option value="">학년기본</option>
-                  <option value="EXAM">시험</option>
-                  <option value="SELF_STUDY">자습감독</option>
-                  <option value="REGULAR_CLASS">정규수업</option>
+                <select className="select" style={{ width: 82, padding: "4px 4px", fontSize: 11.5 }} value={sp.sessionMode || ""} onChange={(e) => updateSpec(idx, "sessionMode", e.target.value)}>
+                  <option value="">학년기본</option><option value="EXAM">시험</option><option value="SELF_STUDY">자습감독</option><option value="REGULAR_CLASS">정규수업</option>
                 </select>
               </td>
-              <td><input className="input" style={{ width: 82 }} value={sp.subject} onChange={(e) => updateSpec(idx, "subject", e.target.value)} /></td>
-              <td><Time24Input style={{ width: 72, padding: "5px 4px", fontSize: 12.5 }} value={sp.startTime || "08:50"} onChange={(v) => updateSpec(idx, "startTime", v)} /></td>
-              <td><Time24Input style={{ width: 72, padding: "5px 4px", fontSize: 12.5 }} value={sp.endTime || "09:35"} onChange={(v) => updateSpec(idx, "endTime", v)} /></td>
+              <td><input className="input" style={{ width: 78, padding: "4px 6px", fontSize: 12 }} value={sp.subject} onChange={(e) => updateSpec(idx, "subject", e.target.value)} /></td>
+              <td><Time24Input style={{ width: 66, padding: "4px 4px", fontSize: 12 }} value={sp.startTime || "08:50"} onChange={(v) => updateSpec(idx, "startTime", v)} /></td>
+              <td><Time24Input style={{ width: 66, padding: "4px 4px", fontSize: 12 }} value={sp.endTime || "09:35"} onChange={(v) => updateSpec(idx, "endTime", v)} /></td>
               <td>
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <input className="input" type="text" inputMode="numeric" style={{ width: 52, textAlign: "center", padding: "4px 4px" }} value={sp.durationMinutes || 45} onChange={(e) => updateSpec(idx, "durationMinutes", e.target.value.replace(/\D/g, ""))} />
-                  <div style={{ display: "flex", gap: 2 }}>
-                    {[30, 45, 50].map((m) => (
-                      <button key={m} type="button" className="btn btn-sm" style={{ fontSize: 10, padding: "1px 4px", height: 18 }} onClick={() => updateSpec(idx, "durationMinutes", m)}>
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <input className="input" type="text" inputMode="numeric" style={{ width: 44, textAlign: "center", padding: "4px 3px", fontSize: 12 }} value={sp.durationMinutes || 45} onChange={(e) => updateSpec(idx, "durationMinutes", e.target.value.replace(/\D/g, ""))} />
               </td>
               <td>
-                <input
-                  className="input"
-                  value={Array.isArray(sp.classRooms) ? sp.classRooms.join(",") : sp.classRooms}
-                  onChange={(e) => updateSpec(idx, "classRooms", e.target.value.split(",").map((s) => s.trim()))}
-                />
-                <div style={{ display: "flex", gap: 4, marginTop: 4, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <input
+                    className="input"
+                    style={{ padding: "4px 7px", fontSize: 12, flex: 1, minWidth: 140 }}
+                    value={Array.isArray(sp.classRooms) ? sp.classRooms.join(",") : sp.classRooms}
+                    onChange={(e) => updateSpec(idx, "classRooms", e.target.value.split(",").map((s) => s.trim()))}
+                  />
                   <select
                     className="select"
-                    style={{ fontSize: 11, padding: "2px 6px", height: 24, maxWidth: 200 }}
+                    style={{ fontSize: 11.5, padding: "4px 6px", width: 118, flexShrink: 0 }}
                     value=""
                     onChange={(e) => {
                       const v = e.target.value;
@@ -360,99 +317,49 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
                       if (v === "__FILL_GRADE__") {
                         const clsList = roomCatalog?.gradeClassRooms?.[Number(sp.grade)] || [];
                         updateSpec(idx, "classRooms", Array.from(new Set([...cur, ...clsList])));
+                      } else if (v === "__INFECT_3__") {
+                        const multi = ["별도고사실 1실(감염병)", "별도고사실 2실(감염병)", "별도고사실 3실(감염병)"];
+                        updateSpec(idx, "classRooms", Array.from(new Set([...cur, ...multi])));
+                      } else if (v === "__STUDY_HALL__") {
+                        const shCur = Array.isArray(sp.studyHallRooms) ? sp.studyHallRooms.filter(Boolean) : [];
+                        const tag = (roomCatalog?.studyHallRooms || ["도서실(공강자습)"])[0];
+                        updateSpec(idx, "studyHallRooms", shCur.includes(tag) ? [] : [tag]);
                       } else {
                         updateSpec(idx, "classRooms", Array.from(new Set([...cur, v])));
                       }
                     }}
                   >
-                    <option value="">+ 고사실 추가...</option>
+                    <option value="">+ 고사실 추가</option>
                     <option value="__FILL_GRADE__">{sp.grade}학년 전체 정규반</option>
+                    <option value="별도고사실(독감·감염병)">+ 별도고사실</option>
+                    <option value="__INFECT_3__">+ 감염병 1·2·3실</option>
+                    <option value="특수학급고사실">+ 특수학급고사실</option>
+                    <option value="__STUDY_HALL__">{(sp.studyHallRooms || []).length > 0 ? "✓ 공강자습실 해제" : "+ 공강자습실"}</option>
                     {(roomCatalog?.electiveRooms || []).length > 0 && (
                       <optgroup label="고교선택과목 · 분반">
-                        {(roomCatalog.electiveRooms || []).map((el) => (
-                          <option key={el.label} value={el.label}>{el.label}</option>
-                        ))}
+                        {(roomCatalog.electiveRooms || []).map((el) => <option key={el.label} value={el.label}>{el.label}</option>)}
                       </optgroup>
                     )}
                     {(roomCatalog?.specialRooms || []).length > 0 && (
                       <optgroup label="교과교실 · 특별실">
-                        {(roomCatalog.specialRooms || []).map((rm) => (
-                          <option key={rm} value={rm}>{rm}</option>
-                        ))}
+                        {(roomCatalog.specialRooms || []).map((rm) => <option key={rm} value={rm}>{rm}</option>)}
                       </optgroup>
                     )}
-                    <optgroup label="특수 · 분리 고사실">
-                      {(roomCatalog?.isolatedRooms || ["별도고사실(독감·감염병)", "특수학급고사실"]).map((ir) => (
-                        <option key={ir} value={ir}>{ir}</option>
-                      ))}
-                    </optgroup>
                   </select>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ fontSize: 11, padding: "2px 6px", height: 24 }}
-                    onClick={() => {
-                      const cur = Array.isArray(sp.classRooms) ? sp.classRooms.filter(Boolean) : [];
-                      const tag = "별도고사실(독감·감염병)";
-                      updateSpec(idx, "classRooms", cur.includes(tag) ? cur.filter((r) => r !== tag) : [...cur, tag]);
-                    }}
-                  >
-                    + 별도고사실
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ fontSize: 11, padding: "2px 6px", height: 24 }}
-                    onClick={() => {
-                      const cur = Array.isArray(sp.classRooms) ? sp.classRooms.filter(Boolean) : [];
-                      const multi = ["별도고사실 1실(감염병)", "별도고사실 2실(감염병)", "별도고사실 3실(감염병)"];
-                      const hasAll = multi.every((m) => cur.includes(m));
-                      updateSpec(idx, "classRooms", hasAll ? cur.filter((r) => !multi.includes(r)) : Array.from(new Set([...cur, ...multi])));
-                    }}
-                  >
-                    + 감염병 1·2·3실
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ fontSize: 11, padding: "2px 6px", height: 24 }}
-                    onClick={() => {
-                      const cur = Array.isArray(sp.classRooms) ? sp.classRooms.filter(Boolean) : [];
-                      const tag = "특수학급고사실";
-                      updateSpec(idx, "classRooms", cur.includes(tag) ? cur.filter((r) => r !== tag) : [...cur, tag]);
-                    }}
-                  >
-                    + 특수학급고사실
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ fontSize: 11, padding: "2px 6px", height: 24 }}
-                    onClick={() => {
-                      const cur = Array.isArray(sp.studyHallRooms) ? sp.studyHallRooms.filter(Boolean) : [];
-                      const tag = (roomCatalog?.studyHallRooms || ["도서실(공강자습)"])[0];
-                      updateSpec(idx, "studyHallRooms", cur.includes(tag) ? [] : [tag]);
-                    }}
-                  >
-                    {(sp.studyHallRooms || []).length > 0 ? "✓ 공강자습실" : "+ 공강자습실"}
-                  </button>
                 </div>
+                {(sp.studyHallRooms || []).length > 0 && (
+                  <span className="badge badge-green" style={{ marginTop: 3, fontSize: 10.5 }}>공강자습: {sp.studyHallRooms.join(", ")}</span>
+                )}
                 {config?.subjectExcludeMode === "AUTHORS_ONLY" && stats.length > 0 && (
                   <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginTop: 4 }}>
                     <span style={{ fontSize: 10.5, color: "#64748b" }}>출제자:</span>
                     {stats.filter((st) => !st.isExempt).map((st) => {
                       const picked = (sp.authorTeacherIds || []).includes(st.teacherId);
                       return (
-                        <button
-                          key={st.teacherId}
-                          type="button"
-                          className={`btn btn-sm ${picked ? "btn-primary" : ""}`}
-                          style={{ fontSize: 10, padding: "1px 5px", height: 20 }}
-                          onClick={() => {
-                            const cur = sp.authorTeacherIds || [];
-                            updateSpec(idx, "authorTeacherIds", picked ? cur.filter((x) => x !== st.teacherId) : [...cur, st.teacherId]);
-                          }}
-                        >
+                        <button key={st.teacherId} type="button" className={`btn btn-sm ${picked ? "btn-primary" : ""}`} style={{ fontSize: 10, padding: "1px 5px", height: 20 }} onClick={() => {
+                          const cur = sp.authorTeacherIds || [];
+                          updateSpec(idx, "authorTeacherIds", picked ? cur.filter((x) => x !== st.teacherId) : [...cur, st.teacherId]);
+                        }}>
                           {st.teacherName}
                         </button>
                       );
@@ -461,7 +368,7 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
                 )}
               </td>
               <td>
-                <button type="button" className="btn btn-sm btn-danger" onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}>
+                <button type="button" className="btn btn-sm btn-danger" style={{ padding: "4px 6px" }} onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}>
                   <Trash2 size={12} />
                 </button>
               </td>

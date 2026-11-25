@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { Download, Lock, Plus, Redo2, Sliders, Sparkles, Trash2, Undo2, Unlock, Upload } from "lucide-react";
+import { Clock, Download, Lock, Plus, Sliders, Sparkles, Trash2, Unlock, Upload } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import AppTooltip from "../../components/ui/AppTooltip";
-import { FoldCard } from "../../components/ui/SmartVisualKit";
 import BellScheduleEditor from "./BellScheduleEditor";
 import BaseCellEditorCard from "./BaseCellEditorCard";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
@@ -34,6 +32,8 @@ export default function BaseTimetableBuilder({
   const [customClasses, setCustomClasses] = useState([]);
   const [clearBeforeAuto, setClearBeforeAuto] = useState(true);
   const [autoReport, setAutoReport] = useState(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedPeriod, setSelectedPeriod] = useState(1);
@@ -247,33 +247,67 @@ export default function BaseTimetableBuilder({
   const gradeCounts = schoolConfig?.gradeClassCounts || { 1: 2, 2: 2, 3: 2 };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <FoldCard title="정규 시간표 일과시간 (24시간제 · 교시·점심시간) 설정" badge={`${bellSchedule?.length || 0}개 구간`} defaultOpen={false}>
-        <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolConfig?.schoolLevel || ""} onRefresh={onRefresh} onNotify={onNotify} />
-      </FoldCard>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <CurriculumDiagnosticsBox report={autoReport} />
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <b>학년·학급 선택:</b>
-            {[1, 2, 3].map((g) => (
-              <button
-                key={g}
-                type="button"
-                className={`btn btn-sm ${grade === g ? "btn-primary" : ""}`}
-                onClick={() => setGrade(g)}
-              >
-                {g}학년 ({gradeCounts[g] ?? 0}반)
-              </button>
-            ))}
-            <select className="select" style={{ width: 120 }} value={className} onChange={(e) => { setClassName(e.target.value); setRoom(`${e.target.value}교실`); }}>
-              {classOptions.length === 0 ? (
-                <option value="">학급 없음</option>
-              ) : (
-                classOptions.map((c) => <option key={c} value={c}>{c}반</option>)
-              )}
-            </select>
-            <input className="input" style={{ width: 110 }} placeholder="새 학급(예:1-4)" value={newClassInput} onChange={(e) => setNewClassInput(e.target.value)} />
+
+      <div className="toolbar-strip no-print">
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {[1, 2, 3].map((g) => (
+            <button
+              key={g}
+              type="button"
+              className={`btn btn-sm ${grade === g ? "btn-primary" : ""}`}
+              onClick={() => setGrade(g)}
+            >
+              {g}학년 ({gradeCounts[g] ?? 0}반)
+            </button>
+          ))}
+          <select className="select" style={{ width: 112, padding: "5px 8px", fontWeight: 700 }} value={className} onChange={(e) => { setClassName(e.target.value); setRoom(`${e.target.value}교실`); }}>
+            {classOptions.length === 0 ? (
+              <option value="">학급 없음</option>
+            ) : (
+              classOptions.map((c) => <option key={c} value={c}>{c}반</option>)
+            )}
+          </select>
+        </div>
+
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={bellOpen ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+            onClick={() => setBellOpen((v) => !v)}
+          >
+            <Clock size={13} /> 일과시간
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={toolsOpen ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+            onClick={() => setToolsOpen((v) => !v)}
+          >
+            <Sliders size={13} /> 엑셀 · 학급 도구
+          </button>
+          <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4, color: "#475569", marginLeft: 4 }}>
+            <input type="checkbox" checked={clearBeforeAuto} onChange={(e) => setClearBeforeAuto(e.target.checked)} />
+            초기화 후 재편성
+          </label>
+          <button type="button" className="btn btn-sm btn-primary" onClick={handleAutoGenerate}>
+            <Sparkles size={13} /> 시수표 기준 자동 편성
+          </button>
+        </div>
+      </div>
+
+      {bellOpen && (
+        <div className="card">
+          <BellScheduleEditor serverUrl={serverUrl} user={user} bellSchedule={bellSchedule} schoolLevel={schoolConfig?.schoolLevel || ""} onRefresh={onRefresh} onNotify={onNotify} />
+        </div>
+      )}
+
+      {toolsOpen && (
+        <div className="surface-flat no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <input className="input" style={{ width: 120, padding: "5px 8px" }} placeholder="새 학급(예:1-4)" value={newClassInput} onChange={(e) => setNewClassInput(e.target.value)} />
             <button
               type="button"
               className="btn btn-sm"
@@ -288,49 +322,27 @@ export default function BaseTimetableBuilder({
             >
               <Plus size={13} /> 학급 추가
             </button>
-          </div>
-
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {onOpenSetup && (
               <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(2)}>
                 학급·교시 기준 변경
               </button>
             )}
-            <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
-              <input type="checkbox" checked={clearBeforeAuto} onChange={(e) => setClearBeforeAuto(e.target.checked)} />
-              초기화 후 재편성
-            </label>
-            <button type="button" className="btn btn-sm btn-green" onClick={handleAutoGenerate}>
-              <Sparkles size={13} /> 시수표 기준 자동 편성
-            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=base-template", "기초시간표_업로드양식.xlsx").catch((err) => onNotify("양식 다운로드 실패", err.message, true))}
             >
-              <Download size={13} /> 엑셀 양식
+              <Download size={13} /> 엑셀 양식 받기
             </button>
             <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-              <Upload size={13} /> 엑셀 업로드
+              <Upload size={13} /> 엑셀 일괄 업로드
               <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => handleImportXLSX(e.target.files?.[0])} />
             </label>
-            {onUndo && (
-              <AppTooltip content="직전 편집 실행취소 (Ctrl+Z)">
-                <button type="button" className="btn btn-sm" disabled={!historyStatus?.canUndo} onClick={onUndo}>
-                  <Undo2 size={13} /> 실행취소
-                </button>
-              </AppTooltip>
-            )}
-            {onRedo && (
-              <AppTooltip content="실행취소 되돌리기 (Ctrl+Y)">
-                <button type="button" className="btn btn-sm" disabled={!historyStatus?.canRedo} onClick={onRedo}>
-                  <Redo2 size={13} /> 다시실행
-                </button>
-              </AppTooltip>
-            )}
           </div>
         </div>
-      </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16 }}>
         <div className="card" style={{ overflowX: "auto" }}>

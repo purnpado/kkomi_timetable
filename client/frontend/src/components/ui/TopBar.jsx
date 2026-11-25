@@ -30,7 +30,7 @@ export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalet
         </span>
         <AppTooltip content="화면 측면에 260px 미니 위젯 모드로 고정합니다">
           <button type="button" className="btn btn-sm" onClick={onEnableDock}>
-            <Columns size={14} /> 사이드 위젯 (260px)
+            <Columns size={14} /> 미니 위젯
           </button>
         </AppTooltip>
       </div>

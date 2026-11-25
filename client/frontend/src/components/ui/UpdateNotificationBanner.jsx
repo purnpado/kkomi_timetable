@@ -26,7 +26,14 @@ function isVerNewer(remoteVer, localVer) {
 }
 
 // UpdateNotificationBanner는 로그인 시 및 실시간 WebSocket 이벤트로 Gitea/GitHub 또는 서버 패치를 자동 감지해 알립니다.
-export default function UpdateNotificationBanner({ serverUrl, user, wsUpdateEvent, onDismissWsEvent, onNotify }) {
+export default function UpdateNotificationBanner({
+  serverUrl,
+  user,
+  wsUpdateEvent,
+  onDismissWsEvent,
+  onNotify,
+  variant = "banner",
+}) {
   const [clientVersion, setClientVersion] = useState("");
   const [checkData, setCheckData] = useState(null);
   const [dismissedTag, setDismissedTag] = useState("");
@@ -94,6 +101,56 @@ export default function UpdateNotificationBanner({ serverUrl, user, wsUpdateEven
       setBusy(false);
     }
   };
+
+  if (variant === "sidebar") {
+    return (
+      <div className="sidebar-update-pill no-print">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 700, color: "#63e6be" }}>
+            <Download size={13} /> 새 버전 {displayVer}
+          </span>
+          <button
+            type="button"
+            title="알림 닫기"
+            style={{ border: 0, background: "transparent", color: "#94a3b8", cursor: "pointer", fontSize: 13, lineHeight: 1, padding: "0 2px" }}
+            onClick={() => {
+              setDismissedTag(targetTag || "dismissed");
+              onDismissWsEvent?.();
+            }}
+          >
+            ×
+          </button>
+        </div>
+        <div style={{ fontSize: 10.5, color: "#cbd5e1" }}>
+          {channelBadge}{localVer ? ` · 현재 v${localVer}` : ""}
+        </div>
+        <div style={{ display: "flex", gap: 5 }}>
+          {(inDesktop || (isMaster && hasRemoteUpdate)) && (
+            <button
+              type="button"
+              className="btn btn-sm btn-green"
+              style={{ flex: 1, justifyContent: "center", padding: "4px 6px", fontSize: 11 }}
+              disabled={busy}
+              onClick={handleOneClickUpdate}
+            >
+              <RefreshCw size={11} /> {busy ? "적용 중..." : "원클릭 업데이트"}
+            </button>
+          )}
+          {remote?.htmlUrl && (
+            <a
+              href={remote.htmlUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="sidebar-ghost-btn"
+              style={{ flex: "0 0 auto", padding: "4px 7px", fontSize: 11, textDecoration: "none" }}
+            >
+              <ExternalLink size={11} />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-summary-bar no-print" style={{ background: "#e6fcf5", borderBottomColor: "#63e6be", gap: 10, flexWrap: "wrap" }}>

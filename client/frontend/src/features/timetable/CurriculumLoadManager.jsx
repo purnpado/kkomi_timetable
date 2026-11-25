@@ -26,6 +26,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
   const [clearBeforeGen, setClearBeforeGen] = useState(true);
   const [autoGenReport, setAutoGenReport] = useState(null);
   const [handedDept, setHandedDept] = useState(null); // { subject, extras, nonce }
+  const [showSchoolWide, setShowSchoolWide] = useState(false);
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const regularTeachers = useMemo(() => {
@@ -160,38 +161,48 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
   if (!config) return <div className="card">학교 기본사항 및 시수표 데이터를 불러오는 중입니다...</div>;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card no-print" style={{ padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <b style={{ fontSize: 13.5 }}>시수 배정 · 시수표 작업 모드</b>
-          <span className="badge badge-blue">교과협의회 배정 → 일과계 취합·시간표 자동 편성</span>
-        </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {isAdmin && onOpenSetup && (
-            <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>학교 초기 설정(편제·학급)</button>
-          )}
-          {isAdmin && onOpenWorkflow && (
-            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>전학년 자율·창체 동시 배정</button>
-          )}
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="toolbar-strip no-print">
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
-            <Sparkles size={13} /> 교과별 시수 자동 배분
+            <Sparkles size={13} /> 교과별 시수 배분
           </button>
           {isAdmin && (
             <button type="button" className={`btn btn-sm ${subMode === "SIMPLE" ? "btn-primary" : ""}`} onClick={() => setSubMode("SIMPLE")}>
-              전체 시수표 직접 입력 ({loads.length}건)
+              전체 시수표 ({loads.length}건)
             </button>
+          )}
+          {isAdmin && subMode === "EXPERT" && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={showSchoolWide ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+              onClick={() => setShowSchoolWide((v) => !v)}
+            >
+              {showSchoolWide ? "전교 평균 시수 비교 닫기" : "전교 평균 시수 비교"}
+            </button>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {isAdmin && onOpenSetup && (
+            <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>편제표·학급 설정</button>
+          )}
+          {isAdmin && onOpenWorkflow && (
+            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>창체·자율 일괄배정</button>
           )}
         </div>
       </div>
 
       {subMode === "EXPERT" || !isAdmin ? (
         <>
-          {isAdmin && (
+          {isAdmin && showSchoolWide && (
             <SchoolWideExtraBalancePanel
               config={config}
               teachers={regularTeachers}
+              defaultOpen
               onHandOffDept={(subject, extras) => {
                 setHandedDept({ subject, extras, nonce: Date.now() });
+                setShowSchoolWide(false);
                 onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 교과 외 시수 ${extras.reduce((s, x) => s + x.hours, 0)}시간이 자동 채워졌습니다.`);
               }}
             />
@@ -219,44 +230,11 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                     return (
                       <tr key={g}>
                         <td><b>{g}학년</b></td>
-                        <td>
-                          <input
-                            className="input"
-                            type="number"
-                            min={1}
-                            max={15}
-                            style={{ width: 54, padding: "4px 6px" }}
-                            value={config.gradeClassCounts?.[g] || 2}
-                            onChange={(e) => setConfig({ ...config, gradeClassCounts: { ...config.gradeClassCounts, [g]: Number(e.target.value) } })}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="input"
-                            type="number"
-                            min={0}
-                            max={10}
-                            style={{ width: 54, padding: "4px 6px" }}
-                            value={config.virtualClassCounts?.[g] || 0}
-                            onChange={(e) => setConfig({ ...config, virtualClassCounts: { ...config.virtualClassCounts, [g]: Number(e.target.value) } })}
-                          />
-                        </td>
+                        <td><input className="input" type="number" min={1} max={15} style={{ width: 54, padding: "4px 6px" }} value={config.gradeClassCounts?.[g] || 2} onChange={(e) => setConfig({ ...config, gradeClassCounts: { ...config.gradeClassCounts, [g]: Number(e.target.value) } })} /></td>
+                        <td><input className="input" type="number" min={0} max={10} style={{ width: 54, padding: "4px 6px" }} value={config.virtualClassCounts?.[g] || 0} onChange={(e) => setConfig({ ...config, virtualClassCounts: { ...config.virtualClassCounts, [g]: Number(e.target.value) } })} /></td>
                         {DAY_LABELS.map((d) => (
                           <td key={d.key}>
-                            <input
-                              className="input"
-                              type="number"
-                              min={0}
-                              max={8}
-                              style={{ width: 46, padding: "4px 5px" }}
-                              value={limits[d.key] ?? 6}
-                              onChange={(e) =>
-                                setConfig({
-                                  ...config,
-                                  dailyPeriodLimits: { ...config.dailyPeriodLimits, [g]: { ...limits, [d.key]: Number(e.target.value) } },
-                                })
-                              }
-                            />
+                            <input className="input" type="number" min={0} max={8} style={{ width: 46, padding: "4px 5px" }} value={limits[d.key] ?? 6} onChange={(e) => setConfig({ ...config, dailyPeriodLimits: { ...config.dailyPeriodLimits, [g]: { ...limits, [d.key]: Number(e.target.value) } } })} />
                           </td>
                         ))}
                         <td><span className="badge badge-blue">{rowSum}시간</span></td>

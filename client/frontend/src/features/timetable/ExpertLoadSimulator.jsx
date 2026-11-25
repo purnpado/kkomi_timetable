@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Lock, RefreshCw, Sparkles, Unlock } from "lucide-react";
+import { Lock, RefreshCw, Sparkles, Unlock, UserPlus } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import { effectiveItinerantType } from "../admin-remote/TeacherItinerantField";
 import {
   convertPlanToTeachingLoads,
@@ -33,43 +34,31 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   const [invitedIds, setInvitedIds] = useState([]);
   const [simultaneousGroup, setSimultaneousGroup] = useState("");
   const [blockHours, setBlockHours] = useState(1);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const matchedCurrItem = useMemo(
     () => curriculumList.find((c) => c.subject === selectedSubject) || null,
     [curriculumList, selectedSubject]
   );
 
-  const [gradeConfigs, setGradeConfigs] = useState(() => [
-    { grade: 1, gradeName: "1학년", subject: selectedSubject, classCount: config?.gradeClassCounts?.[1] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0 },
-    { grade: 2, gradeName: "2학년", subject: selectedSubject, classCount: config?.gradeClassCounts?.[2] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0 },
-    { grade: 3, gradeName: "3학년", subject: selectedSubject, classCount: config?.gradeClassCounts?.[3] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0 },
-  ]);
-
+  const [gradeConfigs, setGradeConfigs] = useState(() => [1, 2, 3].map((g) => ({
+    grade: g, gradeName: `${g}학년`, subject: selectedSubject,
+    classCount: config?.gradeClassCounts?.[g] || 4, hoursPerClass: 4, examMinHours: 0, freeSemester: false, freeReduceHours: 0,
+  })));
   const syncFromCurriculum = (subj, currItem = matchedCurrItem) => {
     setBlockHours(Math.max(1, Number(currItem?.blockHours || 1)));
-    setGradeConfigs((prev) =>
-      prev.map((g) => ({
-        ...g,
-        subject: subj,
-        classCount: config?.gradeClassCounts?.[g.grade] ?? g.classCount,
-        hoursPerClass: currItem ? Number(currItem.gradeHours?.[g.grade] || 0) : g.hoursPerClass,
-        freeSemester: currItem ? Boolean(currItem.isFreeSemester?.[g.grade]) : g.freeSemester,
-      }))
-    );
+    setGradeConfigs((prev) => prev.map((g) => ({
+      ...g, subject: subj, classCount: config?.gradeClassCounts?.[g.grade] ?? g.classCount,
+      hoursPerClass: currItem ? Number(currItem.gradeHours?.[g.grade] || 0) : g.hoursPerClass,
+      freeSemester: currItem ? Boolean(currItem.isFreeSemester?.[g.grade]) : g.freeSemester,
+    })));
   };
-
-  useEffect(() => {
-    syncFromCurriculum(selectedSubject, matchedCurrItem);
-  }, [config?.gradeClassCounts, matchedCurrItem]);
-
+  useEffect(() => { syncFromCurriculum(selectedSubject, matchedCurrItem); }, [config?.gradeClassCounts, matchedCurrItem]);
   const primaryMatchedIds = useMemo(() => {
-    const list = teachers || [];
     const set = new Set();
-    list.forEach((t) => {
+    (teachers || []).forEach((t) => {
       const names = [t.subject, ...(t.subSubjects || [])].map((v) => String(v || "").trim()).filter(Boolean);
-      if (names.some((n) => n.includes(selectedSubject) || selectedSubject.includes(n))) {
-        set.add(t.id);
-      }
+      if (names.some((n) => n.includes(selectedSubject) || selectedSubject.includes(n))) set.add(t.id);
     });
     return set;
   }, [teachers, selectedSubject]);
@@ -161,23 +150,17 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     const parts = currentPlan?.assignments?.[key];
     if (!parts) return;
     setLockedClasses((prev) => {
-      if (prev[key]) {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      }
-      return { ...prev, [key]: parts.map((p) => ({ ...p })) };
+      if (!prev[key]) return { ...prev, [key]: parts.map((p) => ({ ...p })) };
+      const next = { ...prev };
+      delete next[key];
+      return next;
     });
   };
-
   const handleSwapCards = (targetKey) => {
     if (!dragKey || dragKey === targetKey || !currentPlan) return;
     const base = { ...(currentPlan.assignments || {}) };
-    const a = base[dragKey];
-    const b = base[targetKey];
-    if (!a || !b) return;
-    base[dragKey] = b;
-    base[targetKey] = a;
+    if (!base[dragKey] || !base[targetKey]) return;
+    [base[dragKey], base[targetKey]] = [base[targetKey], base[dragKey]];
     setManualEdits(base);
     setDragKey("");
   };
@@ -232,51 +215,67 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     });
     setLockedClasses(nextLocked);
     setManualEdits(null);
-    onNotify("2인 분담 일괄 적용 완료", `${count}개 학급에 ${teacherNameMap[teacherA]?.name || teacherA}(${hoursA}시간) + ${teacherNameMap[teacherB]?.name || teacherB}(${hoursB}시간) 분담이 고정되었습니다.`);
+    onNotify("2인 분담 일괄 적용 완료", `${count}개 학급에 ${teacherNameMap[teacherA]?.name || teacherA}(${hoursA}h) + ${teacherNameMap[teacherB]?.name || teacherB}(${hoursB}h) 분담이 고정되었습니다.`);
   };
-
   const totalSubjectHrs = gradeConfigs.reduce((s, g) => s + Number(g.classCount || 0) * Number(g.hoursPerClass || 0), 0);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="card no-print" style={{ padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="toolbar-strip no-print">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Sparkles size={16} color="#3b5bdb" />
-          <b style={{ fontSize: 14 }}>교과별 시수 자동 배분</b>
-          <select className="select" style={{ width: 135, fontWeight: 700 }} value={selectedSubject} onChange={(e) => handleSubjectChange(e.target.value)}>
+          <Sparkles size={15} color="#3b5bdb" />
+          <select className="select" style={{ width: 128, padding: "5px 8px", fontWeight: 700 }} value={selectedSubject} onChange={(e) => handleSubjectChange(e.target.value)}>
             {subjectCatalog.map((s) => <option key={s} value={s}>{s}과</option>)}
           </select>
-          <select className="select" style={{ width: 140 }} title="연속수업(블록타임) 설정" value={blockHours} onChange={(e) => setBlockHours(Number(e.target.value) || 1)}>
-            <option value={1}>수업 형태: 단시수</option>
-            <option value={2}>블록타임: 2연강</option>
-            <option value={3}>블록타임: 3연강</option>
+          <select className="select" style={{ width: 132, padding: "5px 8px" }} title="연속수업(블록타임) 설정" value={blockHours} onChange={(e) => setBlockHours(Number(e.target.value) || 1)}>
+            <option value={1}>단시수 수업</option>
+            <option value={2}>2연강 블록</option>
+            <option value={3}>3연강 블록</option>
           </select>
-          <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <input type="checkbox" checked={includeAllTeachers} onChange={(e) => setIncludeAllTeachers(e.target.checked)} />
-            전 교원 후보 보기
-          </label>
           <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
-            참여 교사 {teachersConfig.length}명 · 총 수업 {totalSubjectHrs}시간
+            교사 {teachersConfig.length}명 · 총 {totalSubjectHrs}시간
           </span>
           {matchedCurrItem && (
-            <button type="button" className="badge badge-green" style={{ border: 0, cursor: "pointer" }} onClick={() => syncFromCurriculum(selectedSubject, matchedCurrItem)}>
-              편제표 연동 ({[1, 2, 3].map((g) => `${g}학년 ${matchedCurrItem.gradeHours?.[g] || 0}시간`).join(" · ")}) · 다시 불러오기
+            <button type="button" className="btn btn-sm" style={{ padding: "4px 8px", fontSize: 11.5 }} onClick={() => syncFromCurriculum(selectedSubject, matchedCurrItem)}>
+              <RefreshCw size={11} /> 편제표 다시 불러오기
             </button>
           )}
         </div>
-        <div style={{ fontSize: 11.5, color: "#64748b" }}>
-          반 카드를 끌어 다른 반과 맞교환하거나 자물쇠 아이콘으로 반을 고정해 재계산할 수 있습니다.
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
+            <input type="checkbox" checked={includeAllTeachers} onChange={(e) => setIncludeAllTeachers(e.target.checked)} />
+            전 교원 후보
+          </label>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={inviteOpen || invitedIds.length > 0 || simultaneousGroup ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+            onClick={() => setInviteOpen((v) => !v)}
+          >
+            <UserPlus size={13} /> 타교과 초빙·동시수업
+            {(invitedIds.length > 0 || simultaneousGroup) && (
+              <span className="badge badge-blue" style={{ padding: "1px 6px", fontSize: 10.5 }}>
+                {invitedIds.length + (simultaneousGroup ? 1 : 0)}
+              </span>
+            )}
+          </button>
+          <HelpTip
+            label="교과 시수 배분 사용법"
+            text="우측 반 카드를 끌어 다른 반과 맞교환하거나, 카드를 눌러 자물쇠로 고정한 뒤 재계산할 수 있습니다."
+          />
         </div>
       </div>
 
-      <ExpertTeacherInviteBar
-        allTeachers={teachers}
-        matchedIds={primaryMatchedIds}
-        invitedIds={invitedIds}
-        onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))}
-        simultaneousGroup={simultaneousGroup}
-        onChangeSimGroup={setSimultaneousGroup}
-      />
+      {inviteOpen && (
+        <ExpertTeacherInviteBar
+          allTeachers={teachers}
+          matchedIds={primaryMatchedIds}
+          invitedIds={invitedIds}
+          onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))}
+          simultaneousGroup={simultaneousGroup}
+          onChangeSimGroup={setSimultaneousGroup}
+        />
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 410px) minmax(0, 1fr)", gap: 14, alignItems: "start" }}>
         <div className="no-print" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -412,22 +411,24 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           </div>
 
           <div className="card" style={{ padding: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <b style={{ fontSize: 14 }}>반 배정표</b>
-                <button type="button" className={`btn btn-sm ${!cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(false)}>색으로 간단히</button>
-                <button type="button" className={`btn btn-sm ${cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(true)}>이름·고정 편집</button>
-                <button type="button" className={`btn btn-sm ${!filterTeacherId ? "btn-primary" : ""}`} onClick={() => setFilterTeacherId("")}>전체</button>
-                {(currentPlan?.perTeacherStats || []).map((st) => (
-                  <button key={st.teacher.id} type="button" className={`btn btn-sm ${filterTeacherId === st.teacher.id ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => setFilterTeacherId(st.teacher.id)}>
-                    {st.teacher.name} ({st.totalSum}h)
-                  </button>
-                ))}
+                <button type="button" className={`btn btn-sm ${!cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(false)}>간단히</button>
+                <button type="button" className={`btn btn-sm ${cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(true)}>이름·고정</button>
               </div>
               <div className="no-print" style={{ display: "flex", gap: 6 }}>
                 <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({ ...(currentPlan?.assignments || {}) })}>모두 고정</button>
                 <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({})}>고정 풀기 ({Object.keys(lockedClasses).length})</button>
               </div>
+            </div>
+            <div className="no-print" style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+              <button type="button" className={`btn btn-sm ${!filterTeacherId ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setFilterTeacherId("")}>전체</button>
+              {(currentPlan?.perTeacherStats || []).map((st) => (
+                <button key={st.teacher.id} type="button" className={`btn btn-sm ${filterTeacherId === st.teacher.id ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setFilterTeacherId(st.teacher.id)}>
+                  {st.teacher.name} ({st.totalSum}h)
+                </button>
+              ))}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
