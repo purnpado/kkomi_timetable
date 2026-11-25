@@ -138,11 +138,12 @@ func (s *Store) RestoreEncryptedBackup(fileName string) (preBackupPath string, r
 	}
 
 	err = s.WithTx(func(tx *TxStore) error {
-		if _, delErr := tx.Exec(`DELETE FROM kv_records`); delErr != nil {
+		// 체험 서버 피드백 데이터와 설정은 기준 스냅샷 복원 시에도 유실되지 않도록 보존합니다.
+		if _, delErr := tx.Exec(`DELETE FROM kv_records WHERE collection NOT IN ('demo_feedbacks', 'demo_feedback_config')`); delErr != nil {
 			return fmt.Errorf("기존 레코드 정리 실패: %w", delErr)
 		}
 		for _, r := range snapshot {
-			if r.Collection == "" || r.ID == "" {
+			if r.Collection == "" || r.ID == "" || r.Collection == "demo_feedbacks" || r.Collection == "demo_feedback_config" {
 				continue
 			}
 			updatedAt := r.UpdatedAt

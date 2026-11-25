@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, Database, RotateCcw, UploadCloud, UserCog, Users } from "lucide-react";
+import { AlertTriangle, Database, MessageSquareText, RotateCcw, UploadCloud, UserCog, Users } from "lucide-react";
 import { apiFetch, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import TeacherManagerCard from "./TeacherManagerCard";
 import RoleMatrixPanel from "./RoleMatrixPanel";
 import UpdateChannelPanel from "./UpdateChannelPanel";
+import DemoFeedbackAdminPanel from "./DemoFeedbackAdminPanel";
 
 // AdminRemoteView는 최고관리자(MASTER)의 교사 관리, RBAC 권한 매트릭스·인계,
 // 전체 시스템 초기화, 원격 DB 암호화 백업·복원 및 Gitea/GitHub 자동 업데이트 채널 관리를 담당합니다.
@@ -106,6 +107,9 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
           <Tabs.Trigger value="roles" className="radix-tabs-trigger"><UserCog size={14} /> 권한 매트릭스·인계</Tabs.Trigger>
           <Tabs.Trigger value="backup" className="radix-tabs-trigger"><Database size={14} /> 백업·초기화</Tabs.Trigger>
           <Tabs.Trigger value="update" className="radix-tabs-trigger"><UploadCloud size={14} /> 업데이트·배포</Tabs.Trigger>
+          {isSystemRoot && (
+            <Tabs.Trigger value="feedback" className="radix-tabs-trigger"><MessageSquareText size={14} /> 체험 피드백함</Tabs.Trigger>
+          )}
         </Tabs.List>
       </div>
 
@@ -206,6 +210,12 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
           />
         )}
       </Tabs.Content>
+
+      {isSystemRoot && (
+        <Tabs.Content value="feedback">
+          <DemoFeedbackAdminPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
+        </Tabs.Content>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmResetMode)}

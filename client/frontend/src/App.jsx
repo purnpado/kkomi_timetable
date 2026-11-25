@@ -26,6 +26,7 @@ import ExternalExamView from "./features/external-exam/ExternalExamView";
 import CalendarView from "./features/calendar/CalendarView";
 import ReportsSettlementView from "./features/reports/ReportsSettlementView";
 import AdminRemoteView from "./features/admin-remote/AdminRemoteView";
+import DemoFeedbackWidget from "./components/DemoFeedbackWidget";
 
 export default function App() {
   const [serverUrl, setServerUrl] = useState("http://127.0.0.1:18090");
@@ -487,6 +488,7 @@ export default function App() {
             setQueuedAlerts([]);
           }}
         />
+        <DemoFeedbackWidget serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
       </div>
     );
   };

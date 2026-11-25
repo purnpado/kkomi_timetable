@@ -167,6 +167,8 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/system/release-update", a.handleReleaseUpdate)
 	mux.HandleFunc("/api/system/github-release", a.handleGitHubRelease)
 	mux.HandleFunc("/api/system/github-update", a.handleGitHubUpdate)
+	mux.HandleFunc("/api/demo-feedback", a.handleDemoFeedback)
+	mux.HandleFunc("/api/demo-feedback/config", a.handleDemoFeedbackConfig)
 
 	if webFS != nil {
 		fileServer := http.FileServer(http.FS(webFS))
@@ -186,7 +188,7 @@ func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Teacher-ID")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
