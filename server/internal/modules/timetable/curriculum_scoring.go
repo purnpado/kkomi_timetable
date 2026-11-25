@@ -126,7 +126,7 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 		}
 	}
 
-	// 4. 교사 연속 수업(연강) 정밀 계산: 2연강 이하 우선, 3연강 강력 회피(-2800점)
+	// 4. 교사 연속 수업(연강) 정밀 계산 및 월~금 전 요일 균등 분산
 	for _, tid := range protocol.AllLoadTeachers(u.Load) {
 		streak := projectedTeacherStreak(st.streakMap[tid], day, startP, u.Hours)
 		switch {
@@ -138,7 +138,18 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 			score -= 40
 		}
 		tdCount := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
-		score -= tdCount * 16
+		switch {
+		case tdCount == 0:
+			score += 140
+		case tdCount == 1:
+			score += 55
+		case tdCount == 2:
+			score += 0
+		case tdCount == 3:
+			score -= 120
+		default:
+			score -= 380 * (tdCount - 2)
+		}
 	}
 
 	// 5. 학급·과목별 요일 쏠림 방지용 결정론적 미세 분산

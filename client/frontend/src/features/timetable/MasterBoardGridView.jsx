@@ -99,11 +99,16 @@ export default function MasterBoardGridView({
     if (!onEvaluateDrop || !onRequestCommit) return;
     try {
       const evalRes = await onEvaluateDrop(srcCell, targetDay, targetPeriod);
-      if (!evalRes || evalRes.status === "RED") {
+      if (!evalRes || evalRes.signal === "RED" || evalRes.status === "RED") {
         onNotify?.("이동·교환 불가", evalRes?.reason || "동시간대 충돌 또는 제약으로 이동할 수 없습니다.", true);
         return;
       }
-      await onRequestCommit(srcCell, targetDay, targetPeriod, targetCell || null, evalRes);
+      // 전교사 모드에서 빈 교시를 선택한 경우에도 원본 학급의 해당 교시 셀을 정확히 찾아 맞교환 대상으로 전달
+      const resolvedTarget =
+        (boardMode === "CLASS"
+          ? targetCell
+          : (cells || []).find((c) => c.className === srcCell.className && c.dayOfWeek === targetDay && c.period === targetPeriod)) || null;
+      await onRequestCommit(srcCell, resolvedTarget, targetDay, targetPeriod, evalRes);
     } catch (err) {
       onNotify?.("이동·교환 오류", err.message, true);
     }

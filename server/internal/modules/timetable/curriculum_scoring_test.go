@@ -107,4 +107,8 @@ func TestCurriculumScoringStronglyAvoidsTeacherThreeConsecutive(t *testing.T) {
 	if day == 1 && p == 3 {
 		t.Fatalf("2연강 이하 빈자리가 있는데 3연강(월요일 3교시)에 배정되었습니다")
 	}
+	// 월요일(이미 2시간)보다 수업이 0시간인 다른 요일(화~금)에 우선 분산 배정되어야 함
+	if day == 1 {
+		t.Fatalf("빈 요일(화~금)이 있는데 이미 2시간이 찬 월요일에 몰아 배정되었습니다 (day=%d, p=%d)", day, p)
+	}
 }
