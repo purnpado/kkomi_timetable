@@ -3,6 +3,7 @@ package database
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -29,9 +30,13 @@ func (s *Store) ClearCollections(collections ...string) error {
 }
 
 func buildDefaultAdmin(pwHash string) protocol.Teacher {
+	uname := "admin"
+	if d := strings.ToLower(strings.TrimSpace(os.Getenv("KKOMI_PUBLIC_DEMO"))); d == "1" || d == "true" {
+		uname = "purnpadosori"
+	}
 	return protocol.Teacher{
 		ID:                       "t01",
-		Username:                 "admin",
+		Username:                 uname,
 		PasswordHash:             pwHash,
 		MustChangePassword:       true,
 		Name:                     "최고관리자",
@@ -122,12 +127,43 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		return backupPath, nil
 
 	case ResetModeDemoSeed:
+		// 체험 데이터 초기화 시 현재 시스템 절대관리자(purnpadosori/admin)의 비밀번호 해시를 보존합니다.
+		var savedAdminHash string
+		var savedAdminMustChange bool
+		if curTeachers, tErr := LoadCollection[protocol.Teacher](s, "teachers"); tErr == nil {
+			for _, tc := range curTeachers {
+				u := strings.ToLower(strings.TrimSpace(tc.Username))
+				if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
+					savedAdminHash = tc.PasswordHash
+					savedAdminMustChange = tc.MustChangePassword
+					break
+				}
+			}
+		}
+		restoreAdminPassword := func() {
+			_ = upgradeLegacyAdminIfNeeded(s)
+			if savedAdminHash == "" {
+				return
+			}
+			if list, lErr := LoadCollection[protocol.Teacher](s, "teachers"); lErr == nil {
+				for _, tc := range list {
+					u := strings.ToLower(strings.TrimSpace(tc.Username))
+					if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
+						tc.PasswordHash = savedAdminHash
+						tc.MustChangePassword = savedAdminMustChange
+						_ = s.SaveRecord("teachers", tc.ID, tc)
+						break
+					}
+				}
+			}
+		}
+
 		// 체험 서버 기준 스냅샷(backups/demo_golden.kbackup)이 있으면 24학급 풀 데이터셋 상태로 100% 복원
 		if backupDir, bErr := pathutil.BackupDir(); bErr == nil {
 			goldenPath := pathutil.SafeJoin(backupDir, "demo_golden.kbackup")
 			if info, statErr := os.Stat(goldenPath); statErr == nil && !info.IsDir() {
 				if _, _, rErr := s.RestoreEncryptedBackup("demo_golden.kbackup"); rErr == nil {
-					_ = upgradeLegacyAdminIfNeeded(s)
+					restoreAdminPassword()
 					return backupPath, nil
 				}
 			}
@@ -142,6 +178,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		if err := SeedIfEmpty(s); err != nil {
 			return backupPath, err
 		}
+		restoreAdminPassword()
 		return backupPath, nil
 
 	default:

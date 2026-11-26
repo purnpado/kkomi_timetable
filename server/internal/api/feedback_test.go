@@ -65,8 +65,8 @@ func TestDemoFeedbackLifecycleAndBackupPreservation(t *testing.T) {
 		t.Fatalf("공개 데모 모드에서 일반 최고관리자(kim)는 피드백함 조회가 차단되어야 합니다: got %d", codeKim)
 	}
 
-	// 5. 시스템 절대관리자(admin)는 조회·상태 변경·삭제 가능
-	adminTok := loginForToken(t, handler, "admin", "1234")
+	// 5. 시스템 절대관리자(purnpadosori)는 조회·상태 변경·삭제 가능
+	adminTok := loginForToken(t, handler, "purnpadosori", "1234")
 	codeGet, bodyGet := doRecorderReq(t, handler, http.MethodGet, "/api/demo-feedback", adminTok, nil)
 	if codeGet != http.StatusOK {
 		t.Fatalf("절대관리자 피드백함 조회 실패: code=%d body=%s", codeGet, string(bodyGet))
@@ -105,7 +105,7 @@ func TestDemoFeedbackTelegramNotificationAndTestEndpoint(t *testing.T) {
 	defer func() { api.TelegramAPIBase = prevBase }()
 
 	_, handler := newTestServerApp(t)
-	adminTok := loginForToken(t, handler, "admin", "1234")
+	adminTok := loginForToken(t, handler, "purnpadosori", "1234")
 
 	// 1. 텔레그램 설정 저장 (토큰 원문 비노출 검증)
 	codeCfg, bodyCfg := doRecorderReq(t, handler, http.MethodPost, "/api/demo-feedback/config", adminTok, map[string]interface{}{
@@ -146,5 +146,41 @@ func TestDemoFeedbackTelegramNotificationAndTestEndpoint(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(receivedText), []byte("오류 제보")) || !bytes.Contains([]byte(receivedText), []byte("시간표 편성")) {
 		t.Fatalf("텔레그램 본문에 피드백 내용이 포함되어야 합니다: %s", receivedText)
+	}
+}
+
+func TestDemoResetPreservesSystemAdminPassword(t *testing.T) {
+	t.Setenv("KKOMI_PUBLIC_DEMO", "1")
+	app, handler := newTestServerApp(t)
+
+	// 1. 공개 체험 모드에서 절대관리자(purnpadosori) 비밀번호를 임의의 새 비밀번호로 변경
+	adminTok := loginForToken(t, handler, "purnpadosori", "1234")
+	codePw, bodyPw := doRecorderReq(t, handler, http.MethodPost, "/api/auth/change-password", adminTok, map[string]string{
+		"currentPassword": "1234",
+		"newPassword":     "MySecretAdmin#2026",
+	})
+	if codePw != http.StatusOK {
+		t.Fatalf("절대관리자 비밀번호 변경 실패: code=%d body=%s", codePw, string(bodyPw))
+	}
+
+	// 2. 체험 데이터 초기화(DEMO_SEED_RESET) 실행
+	if _, err := app.Store.ResetSystem(database.ResetModeDemoSeed); err != nil {
+		t.Fatalf("체험 데이터 초기화 실패: %v", err)
+	}
+
+	// 3. 기존 초기 비밀번호(1234)로는 로그인 불가, 변경된 비밀번호로만 로그인 성공해야 함
+	codeOld, _ := doRecorderReq(t, handler, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"username": "purnpadosori",
+		"password": "1234",
+	})
+	if codeOld == http.StatusOK {
+		t.Fatalf("체험 데이터 초기화 후 절대관리자 비밀번호가 1234로 되돌아가면 안 됩니다")
+	}
+	codeNew, bodyNew := doRecorderReq(t, handler, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"username": "purnpadosori",
+		"password": "MySecretAdmin#2026",
+	})
+	if codeNew != http.StatusOK {
+		t.Fatalf("체험 데이터 초기화 후 변경된 절대관리자 비밀번호가 유지되어야 합니다: code=%d body=%s", codeNew, string(bodyNew))
 	}
 }

@@ -5,7 +5,7 @@ import { apiFetch } from "../events/eventStore";
 
 const TAB_LABELS = {
   dashboard: "대시보드",
-  setup: "학교 초기 설정",
+  "school-setup": "학교 초기 설정",
   "timetable-planning": "시간표 편성",
   timetable: "결보강 · 시간표 운영",
   "internal-exam": "교내 시험감독",
@@ -105,8 +105,8 @@ export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverV
       </Dialog.Trigger>
 
       <Dialog.Portal>
-        <Dialog.Overlay className="radix-dialog-overlay" />
-        <Dialog.Content className="radix-dialog-content" style={{ maxWidth: 480, width: "92vw" }}>
+        <Dialog.Overlay className="dialog-overlay" />
+        <Dialog.Content className="dialog-content" style={{ maxWidth: 480, width: "92vw" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
             <Dialog.Title style={{ margin: 0, fontSize: 16.5, display: "flex", alignItems: "center", gap: 6 }}>
               <MessageSquarePlus size={18} color="#3b5bdb" /> 꼬미시간 체험 의견·오류 제보

@@ -91,7 +91,7 @@ func SeedIfEmpty(s *Store) error {
 		}
 	}
 
-	return nil
+	return upgradeLegacyAdminIfNeeded(s)
 }
 
 func buildSeedTeachers(pwHash string) []protocol.Teacher {
