@@ -127,6 +127,10 @@ func normalizeSchoolConfig(cfg protocol.SchoolConfig) protocol.SchoolConfig {
 			if item.GradeHours == nil {
 				item.GradeHours = map[int]int{}
 			}
+			if protocol.IsNonGradedSubject(item.Group, item.Subject, item.IsNonGraded) {
+				item.IsNonGraded = true
+				item.GradeHasExam = map[int]bool{1: false, 2: false, 3: false}
+			}
 			if item.BlockHours <= 0 {
 				item.BlockHours = 1
 			}

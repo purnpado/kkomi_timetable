@@ -46,6 +46,7 @@ export default function ExamScheduleMatrix({
   specs,
   setSpecs,
   roomCatalog,
+  stats = [],
   uniqueDates,
   activeDate,
   setActiveDate,
@@ -53,6 +54,16 @@ export default function ExamScheduleMatrix({
 }) {
   const [expandedRoomCell, setExpandedRoomCell] = useState(""); // "p-g"
   const [expandedTimeCell, setExpandedTimeCell] = useState(""); // "p-g"
+
+  const gradeSubjectOptions = useMemo(() => {
+    const byGrade = roomCatalog?.examSubjectsByGrade || {};
+    const hasConfigured = [1, 2, 3].some((g) => Array.isArray(byGrade[g]) && byGrade[g].length > 0);
+    return {
+      1: hasConfigured ? (byGrade[1] || []) : COMMON_EXAM_SUBJECTS,
+      2: hasConfigured ? (byGrade[2] || []) : COMMON_EXAM_SUBJECTS,
+      3: hasConfigured ? (byGrade[3] || []) : COMMON_EXAM_SUBJECTS,
+    };
+  }, [roomCatalog?.examSubjectsByGrade]);
 
   const currentDate = activeDate && uniqueDates.includes(activeDate)
     ? activeDate
@@ -153,9 +164,11 @@ export default function ExamScheduleMatrix({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <datalist id="exam-common-subjects">
-        {COMMON_EXAM_SUBJECTS.map((s) => <option key={s} value={s} />)}
-      </datalist>
+      {[1, 2, 3].map((g) => (
+        <datalist key={g} id={`exam-subjects-g${g}`}>
+          {(gradeSubjectOptions[g] || []).map((s) => <option key={s} value={s} />)}
+        </datalist>
+      ))}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
@@ -234,7 +247,7 @@ export default function ExamScheduleMatrix({
                       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                         <input
                           className="input"
-                          list="exam-common-subjects"
+                          list={`exam-subjects-g${g}`}
                           style={{ flex: 1, padding: "4px 7px", fontSize: 12.5, fontWeight: sp?.subject ? 700 : 400 }}
                           placeholder={effMode === "SELF_STUDY" ? "자습감독" : effMode === "REGULAR_CLASS" ? "정규수업" : `${g}학년 과목 입력`}
                           value={sp?.subject || ""}
@@ -324,9 +337,17 @@ export default function ExamScheduleMatrix({
                             onChange={(e) => {
                               const v = e.target.value;
                               if (!v) return;
-                              if (v === "__FILL__") upsertCell(p, g, { classRooms: defaultRoomsForGrade(g) });
-                              else if (v === "__INFECT_3__") upsertCell(p, g, { classRooms: Array.from(new Set([...rooms, "별도고사실 1실(감염병)", "별도고사실 2실(감염병)", "별도고사실 3실(감염병)"])) });
-                              else upsertCell(p, g, { classRooms: Array.from(new Set([...rooms, v])) });
+                              if (v === "__FILL__") {
+                                upsertCell(p, g, { classRooms: defaultRoomsForGrade(g) });
+                              } else if (v === "__INFECT_3__") {
+                                upsertCell(p, g, { classRooms: Array.from(new Set([...rooms, "별도고사실 1실(감염병)", "별도고사실 2실(감염병)", "별도고사실 3실(감염병)"])) });
+                              } else if (v === "__STUDY_HALL__") {
+                                const shCur = Array.isArray(sp.studyHallRooms) ? sp.studyHallRooms.filter(Boolean) : [];
+                                const tag = (roomCatalog?.studyHallRooms || ["도서실(공강자습)"])[0];
+                                upsertCell(p, g, { studyHallRooms: shCur.includes(tag) ? [] : [tag] });
+                              } else {
+                                upsertCell(p, g, { classRooms: Array.from(new Set([...rooms, v])) });
+                              }
                             }}
                           >
                             <option value="">+ 고사실 추가...</option>
@@ -334,7 +355,43 @@ export default function ExamScheduleMatrix({
                             <option value="별도고사실(독감·감염병)">+ 별도고사실(감염병)</option>
                             <option value="__INFECT_3__">+ 감염병 1·2·3실 일괄</option>
                             <option value="특수학급고사실">+ 특수학급고사실</option>
+                            <option value="__STUDY_HALL__">{(sp.studyHallRooms || []).length > 0 ? "✓ 공강자습실 해제" : "+ 공강자습실"}</option>
+                            {(roomCatalog?.electiveRooms || []).length > 0 && (
+                              <optgroup label="지필 선택과목 · 분반">
+                                {(roomCatalog.electiveRooms || []).map((el) => <option key={el.label} value={el.label}>{el.label}</option>)}
+                              </optgroup>
+                            )}
+                            {(roomCatalog?.specialRooms || []).length > 0 && (
+                              <optgroup label="교과교실 · 특별실">
+                                {(roomCatalog.specialRooms || []).map((rm) => <option key={rm} value={rm}>{rm}</option>)}
+                              </optgroup>
+                            )}
                           </select>
+                          {(sp.studyHallRooms || []).length > 0 && (
+                            <span className="badge badge-green" style={{ fontSize: 10.5, alignSelf: "flex-start" }}>공강자습: {sp.studyHallRooms.join(", ")}</span>
+                          )}
+                          {config?.subjectExcludeMode === "AUTHORS_ONLY" && stats.length > 0 && (
+                            <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginTop: 2 }}>
+                              <span style={{ fontSize: 10.5, color: "#64748b" }}>출제자:</span>
+                              {stats.filter((st) => !st.isExempt).map((st) => {
+                                const picked = (sp.authorTeacherIds || []).includes(st.teacherId);
+                                return (
+                                  <button
+                                    key={st.teacherId}
+                                    type="button"
+                                    className={`btn btn-sm ${picked ? "btn-primary" : ""}`}
+                                    style={{ fontSize: 10, padding: "1px 5px", height: 20 }}
+                                    onClick={() => {
+                                      const cur = sp.authorTeacherIds || [];
+                                      upsertCell(p, g, { authorTeacherIds: picked ? cur.filter((x) => x !== st.teacherId) : [...cur, st.teacherId] });
+                                    }}
+                                  >
+                                    {st.teacherName}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                     </td>

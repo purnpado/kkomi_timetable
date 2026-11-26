@@ -3,6 +3,7 @@ package internal_exam
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -16,19 +17,21 @@ type ElectiveRoomItem struct {
 	GroupName string `json:"groupName"`
 }
 
-// ExamRoomCatalog는 학급 고사실, 교과교실, 고교선택과목 고사실, 분리 고사실 및 공강 자습실 목록입니다.
+// ExamRoomCatalog는 학급 고사실, 교과교실, 고교선택과목 고사실, 분리·자습실 및 학년별 지필평가 과목 목록입니다.
 type ExamRoomCatalog struct {
-	GradeClassRooms map[int][]string   `json:"gradeClassRooms"`
-	SpecialRooms    []string           `json:"specialRooms"`
-	ElectiveRooms   []ElectiveRoomItem `json:"electiveRooms"`
-	IsolatedRooms   []string           `json:"isolatedRooms"`
-	StudyHallRooms  []string           `json:"studyHallRooms"`
+	GradeClassRooms     map[int][]string   `json:"gradeClassRooms"`
+	ExamSubjectsByGrade map[int][]string   `json:"examSubjectsByGrade"`
+	SpecialRooms        []string           `json:"specialRooms"`
+	ElectiveRooms       []ElectiveRoomItem `json:"electiveRooms"`
+	IsolatedRooms       []string           `json:"isolatedRooms"`
+	StudyHallRooms      []string           `json:"studyHallRooms"`
 }
 
-// BuildRoomCatalog는 학교 기본설정·시수표·시간표에서 정규반, 교과교실, 고교선택과목 고사실 및 분리/자습실 목록을 수집합니다.
+// BuildRoomCatalog는 학교 기본설정·편제표·시수표·시간표에서 지필평가 대상 과목과 정규반·선택과목·분리·자습실 목록을 수집합니다.
 func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 	cat := ExamRoomCatalog{
-		GradeClassRooms: map[int][]string{},
+		GradeClassRooms:     map[int][]string{},
+		ExamSubjectsByGrade: map[int][]string{1: {}, 2: {}, 3: {}},
 		IsolatedRooms: []string{
 			"별도고사실 1실(감염병)",
 			"별도고사실 2실(감염병)",
@@ -41,6 +44,10 @@ func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 	cfgs, _ := database.LoadCollection[protocol.SchoolConfig](s.store, "school_configs")
 	specialSet := make(map[string]bool)
 	classSets := map[int]map[string]bool{1: {}, 2: {}, 3: {}}
+	examSubjSets := map[int]map[string]bool{1: {}, 2: {}, 3: {}}
+	currDefinedByGrade := map[int]map[string]bool{1: {}, 2: {}, 3: {}}
+	nonGradedNames := make(map[string]bool)
+
 	for _, sc := range cfgs {
 		for g, cnt := range sc.GradeClassCounts {
 			if classSets[g] == nil {
@@ -55,6 +62,46 @@ func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 				specialSet[rm.Name] = true
 			}
 		}
+		for _, cs := range sc.CurriculumSubjects {
+			subj := strings.TrimSpace(cs.Subject)
+			if subj == "" {
+				continue
+			}
+			if protocol.IsNonGradedSubject(cs.Group, subj, cs.IsNonGraded) {
+				nonGradedNames[subj] = true
+				if cs.ShortSubject != "" {
+					nonGradedNames[strings.TrimSpace(cs.ShortSubject)] = true
+				}
+				continue
+			}
+			for g := 1; g <= 3; g++ {
+				if cs.GradeHours[g] <= 0 {
+					continue
+				}
+				eligible := !cs.IsFreeSemester[g] && cs.GradeHasExam[g]
+				currDefinedByGrade[g][subj] = eligible
+				if cs.ShortSubject != "" {
+					currDefinedByGrade[g][strings.TrimSpace(cs.ShortSubject)] = eligible
+				}
+				if eligible {
+					examSubjSets[g][subj] = true
+				}
+			}
+		}
+	}
+
+	// isWrittenExamSubject는 성적 미산출(창체·자유학기·학교자율시간) 및 수행100%(지필 미실시) 과목을 선택과목 고사실에서 제외합니다.
+	isWrittenExamSubject := func(grade int, rawSubj string) bool {
+		subj := strings.TrimSpace(rawSubj)
+		if subj == "" || protocol.IsNonGradedSubject("", subj, false) || nonGradedNames[subj] {
+			return false
+		}
+		if grade >= 1 && grade <= 3 {
+			if eligible, defined := currDefinedByGrade[grade][subj]; defined {
+				return eligible
+			}
+		}
+		return true
 	}
 
 	electiveSeen := make(map[string]bool)
@@ -66,7 +113,7 @@ func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 		if c.Room != "" && c.Room != c.ClassName+"교실" {
 			specialSet[c.Room] = true
 		}
-		if c.ElectiveGroup != "" || (c.Room != "" && c.Room != c.ClassName+"교실") {
+		if (c.ElectiveGroup != "" || (c.Room != "" && c.Room != c.ClassName+"교실")) && isWrittenExamSubject(c.Grade, c.Subject) {
 			roomHost := c.Room
 			if roomHost == "" {
 				roomHost = c.ClassName
@@ -86,7 +133,7 @@ func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 		if ld.DedicatedRoom != "" {
 			specialSet[ld.DedicatedRoom] = true
 		}
-		if ld.SimultaneousGroup != "" || ld.DedicatedRoom != "" {
+		if (ld.SimultaneousGroup != "" || ld.DedicatedRoom != "") && isWrittenExamSubject(ld.Grade, ld.Subject) {
 			host := ld.DedicatedRoom
 			if host == "" {
 				host = fmt.Sprintf("%d학년분반", ld.Grade)
@@ -106,6 +153,10 @@ func (s *Service) BuildRoomCatalog() ExamRoomCatalog {
 			cat.GradeClassRooms[g] = append(cat.GradeClassRooms[g], cls)
 		}
 		sort.Strings(cat.GradeClassRooms[g])
+		for subj := range examSubjSets[g] {
+			cat.ExamSubjectsByGrade[g] = append(cat.ExamSubjectsByGrade[g], subj)
+		}
+		sort.Strings(cat.ExamSubjectsByGrade[g])
 	}
 	for rm := range specialSet {
 		cat.SpecialRooms = append(cat.SpecialRooms, rm)

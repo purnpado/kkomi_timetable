@@ -6,6 +6,7 @@ import {
   FREE_SEMESTER_ACTIVITIES_PRESET,
   getCurriculumGradeTotals,
   getDailyLimitTotals,
+  isNonGradedSubjectRow,
   SCHOOL_AUTONOMOUS_PRESET,
 } from "../../constants/curriculumPresets2022";
 import { getAuthToken } from "../../events/eventStore";
@@ -69,6 +70,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
           gradeHours: { 1: targetGrade === 1 ? act.defaultHours : 0, 2: targetGrade === 2 ? act.defaultHours : 0, 3: targetGrade === 3 ? act.defaultHours : 0 },
           gradeHasExam: { 1: false, 2: false, 3: false },
           isFreeSemester: { [targetGrade]: true },
+          isNonGraded: true,
           dedicatedRoom: "",
           blockHours: act.blockHours || 1,
         });
@@ -145,9 +147,11 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     const subj = newSubject.trim();
     if (!subj) return;
     const meta = findSubjectMeta(subj);
+    const grp = newGroup.trim() || meta?.group || "기타";
+    const nonGraded = isNonGradedSubjectRow({ group: grp, subject: subj });
     const entry = {
       id: `curr-${Date.now()}`,
-      group: newGroup.trim() || meta?.group || "기타",
+      group: grp,
       subject: subj,
       shortSubject: meta?.shortName || deriveShortSubject(subj),
       gradeHours: {
@@ -155,8 +159,13 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         2: Math.max(0, Number(newHours[2] || 0)),
         3: Math.max(0, Number(newHours[3] || 0)),
       },
-      gradeHasExam: { 1: !isGradeFree(1), 2: !isGradeFree(2), 3: !isGradeFree(3) },
+      gradeHasExam: {
+        1: !nonGraded && !isGradeFree(1),
+        2: !nonGraded && !isGradeFree(2),
+        3: !nonGraded && !isGradeFree(3),
+      },
       isFreeSemester: { 1: isGradeFree(1), 2: isGradeFree(2), 3: isGradeFree(3) },
+      isNonGraded: nonGraded,
       dedicatedRoom: newRoom.trim() || meta?.defaultRoom || "",
       blockHours: Math.max(1, Number(newBlock) || 1),
     };
@@ -275,7 +284,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
       <div className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15 }}>3-2. 교과목 편제표 상세 편집 ({subjects.length}과목)</h3>
-          <span className="badge badge-gray">지필 체크는 2단계 교내 시험감독 개편과 자동 연동됩니다</span>
+          <span className="badge badge-gray">성적산출 · 지필/수행100% 설정이 교내 시험감독 과목 목록과 자동 연동됩니다</span>
         </div>
 
         <div style={{ maxHeight: 360, overflowY: "auto", marginBottom: 12 }}>
@@ -284,11 +293,12 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
               <tr>
                 <th>교과군</th>
                 <th>과목명 (단축)</th>
-                <th style={{ width: 68 }}>1학년</th>
-                <th style={{ width: 68 }}>2학년</th>
-                <th style={{ width: 68 }}>3학년</th>
+                <th style={{ width: 64 }}>1학년</th>
+                <th style={{ width: 64 }}>2학년</th>
+                <th style={{ width: 64 }}>3학년</th>
                 <th>총 시수</th>
-                <th>지필평가 (1·2·3)</th>
+                <th>성적</th>
+                <th>평가 방식 (클릭 전환)</th>
                 <th>특별실 / 연강</th>
                 <th>삭제</th>
               </tr>
@@ -296,7 +306,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             <tbody>
               {subjects.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
+                  <td colSpan={10} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
                     등록된 편제 과목이 없습니다. 상단의 [2022 표준 편제 불러오기]를 누르거나 아래에서 직접 추가하세요.
                   </td>
                 </tr>
@@ -306,6 +316,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
                     (acc, g) => acc + Number(row.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
                     0
                   );
+                  const nonGraded = isNonGradedSubjectRow(row);
                   return (
                     <tr key={row.id || `${row.subject}-${idx}`}>
                       <td style={{ fontSize: 12, color: "#475569" }}>{row.group || "-"}</td>
@@ -320,7 +331,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
                             type="number"
                             min={0}
                             max={12}
-                            style={{ width: 54, padding: "3px 5px", fontSize: 12, fontVariantNumeric: "tabular-nums" }}
+                            style={{ width: 52, padding: "3px 5px", fontSize: 12, fontVariantNumeric: "tabular-nums" }}
                             value={row.gradeHours?.[g] ?? 0}
                             onChange={(e) =>
                               updateRow(idx, (r) => ({
@@ -333,28 +344,56 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
                       ))}
                       <td style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{totalSchoolHrs}h</td>
                       <td>
-                        <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 11.5 }}>
-                          {[1, 2, 3].map((g) => {
-                            const active = Boolean(row.gradeHours?.[g] > 0);
-                            const checked = Boolean(row.gradeHasExam?.[g]);
-                            return (
-                              <label key={g} style={{ display: "inline-flex", alignItems: "center", gap: 2, opacity: active ? 1 : 0.4 }}>
-                                <input
-                                  type="checkbox"
-                                  disabled={!active}
-                                  checked={checked}
-                                  onChange={(e) =>
+                        <button
+                          type="button"
+                          className={`badge ${nonGraded ? "badge-gray" : "badge-blue"}`}
+                          style={{ cursor: "pointer", border: 0, fontSize: 11 }}
+                          title="성적산출 / 미산출 전환 (창체·자유학기·학교자율시간 등)"
+                          onClick={() =>
+                            updateRow(idx, (r) => {
+                              const nextNon = !isNonGradedSubjectRow(r);
+                              return {
+                                ...r,
+                                isNonGraded: nextNon,
+                                gradeHasExam: nextNon ? { 1: false, 2: false, 3: false } : (r.gradeHasExam || {}),
+                              };
+                            })
+                          }
+                        >
+                          {nonGraded ? "미산출" : "산출"}
+                        </button>
+                      </td>
+                      <td>
+                        {nonGraded ? (
+                          <span style={{ fontSize: 11, color: "#94a3b8" }}>지필 제외 (미산출)</span>
+                        ) : (
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                            {[1, 2, 3].map((g) => {
+                              if (!(row.gradeHours?.[g] > 0)) return null;
+                              if (row.isFreeSemester?.[g]) {
+                                return <span key={g} className="badge badge-gray" style={{ fontSize: 10.5 }}>{g}학 자유학기</span>;
+                              }
+                              const hasExam = Boolean(row.gradeHasExam?.[g]);
+                              return (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  className={`badge ${hasExam ? "badge-blue" : "badge-green"}`}
+                                  style={{ cursor: "pointer", border: 0, fontSize: 10.5 }}
+                                  title={hasExam ? "클릭하여 수행100%(지필 미실시)로 전환" : "클릭하여 지필+수행으로 전환"}
+                                  onClick={() =>
                                     updateRow(idx, (r) => ({
                                       ...r,
-                                      gradeHasExam: { ...(r.gradeHasExam || {}), [g]: e.target.checked },
+                                      gradeHasExam: { ...(r.gradeHasExam || {}), [g]: !hasExam },
                                     }))
                                   }
-                                />
-                                {g}
-                              </label>
-                            );
-                          })}
-                        </div>
+                                >
+                                  {g}학 {hasExam ? "지필" : "수행100%"}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div style={{ display: "flex", gap: 4, alignItems: "center" }}>

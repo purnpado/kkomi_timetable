@@ -14,7 +14,7 @@ export const MIDDLE_CURRICULUM_PRESET = [
   { id: "mid-art", group: "예술", subject: "미술", shortSubject: "미술", gradeHours: { 1: 2, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, dedicatedRoom: "미술실", blockHours: 1 },
   { id: "mid-eng", group: "영어", subject: "영어", shortSubject: "영어", gradeHours: { 1: 3, 2: 4, 3: 4 }, gradeHasExam: { 1: false, 2: true, 3: true }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
   { id: "mid-sel", group: "선택", subject: "진로와 직업", shortSubject: "진로", gradeHours: { 1: 1, 2: 1, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
-  { id: "mid-cre", group: "창체", subject: "창체(자치·동아리·진로)", shortSubject: "창체", gradeHours: { 1: 3, 2: 3, 3: 3 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
+  { id: "mid-cre", group: "창체", subject: "창체(자치·동아리·진로)", shortSubject: "창체", gradeHours: { 1: 3, 2: 3, 3: 3 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
 ];
 
 export const HIGH_CURRICULUM_PRESET = [
@@ -34,7 +34,7 @@ export const HIGH_CURRICULUM_PRESET = [
   { id: "high-art", group: "예술", subject: "음악", shortSubject: "음악", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "음악실", blockHours: 1 },
   { id: "high-inf", group: "기술·가정/정보", subject: "정보", shortSubject: "정보", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "컴퓨터실", blockHours: 2 },
   { id: "high-sel", group: "교양", subject: "진로와 직업", shortSubject: "진로", gradeHours: { 1: 0, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "", blockHours: 1 },
-  { id: "high-cre", group: "창체", subject: "창체(자치·동아리·진로)", shortSubject: "창체", gradeHours: { 1: 3, 2: 3, 3: 3 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "", blockHours: 1 },
+  { id: "high-cre", group: "창체", subject: "창체(자치·동아리·진로)", shortSubject: "창체", gradeHours: { 1: 3, 2: 3, 3: 3 }, gradeHasExam: { 1: false, 2: false, 3: false }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
 ];
 
 export const DAILY_LIMIT_PRESETS = {
@@ -73,10 +73,10 @@ export const DAILY_LIMIT_PRESETS = {
 };
 
 export const FREE_SEMESTER_ACTIVITIES_PRESET = [
-  { id: "free-topic", group: "자유학기", subject: "자유학기(주제선택)", shortSubject: "주제", blockHours: 2, defaultHours: 2 },
-  { id: "free-career", group: "자유학기", subject: "자유학기(진로탐색)", shortSubject: "진탐", blockHours: 1, defaultHours: 1 },
-  { id: "free-artpe", group: "자유학기", subject: "자유학기(예술·체육)", shortSubject: "예체", blockHours: 2, defaultHours: 2 },
-  { id: "free-club", group: "자유학기", subject: "자유학기(동아리)", shortSubject: "동아", blockHours: 2, defaultHours: 2 },
+  { id: "free-topic", group: "자유학기", subject: "자유학기(주제선택)", shortSubject: "주제", blockHours: 2, defaultHours: 2, isNonGraded: true },
+  { id: "free-career", group: "자유학기", subject: "자유학기(진로탐색)", shortSubject: "진탐", blockHours: 1, defaultHours: 1, isNonGraded: true },
+  { id: "free-artpe", group: "자유학기", subject: "자유학기(예술·체육)", shortSubject: "예체", blockHours: 2, defaultHours: 2, isNonGraded: true },
+  { id: "free-club", group: "자유학기", subject: "자유학기(동아리)", shortSubject: "동아", blockHours: 2, defaultHours: 2, isNonGraded: true },
 ];
 
 // 2022 개정 교육과정 중학교 학교자율시간 기본 프리셋 (학교별 과목·활동명으로 수정 가능)
@@ -88,6 +88,7 @@ export const SCHOOL_AUTONOMOUS_PRESET = {
   gradeHours: { 1: 0, 2: 2, 3: 0 },
   gradeHasExam: { 1: false, 2: false, 3: false },
   isFreeSemester: {},
+  isNonGraded: true,
   dedicatedRoom: "",
   blockHours: 1,
 };
@@ -125,6 +126,16 @@ export function isCreativeSubject(item) {
   const grp = String(item?.group || "").trim();
   const subj = String(item?.subject || "").trim();
   return grp.includes("창체") || subj.startsWith("창체");
+}
+
+// 성적 미산출 과목(창체·자유학기·학교자율시간·스포츠클럽 등) 여부를 판별합니다.
+export function isNonGradedSubjectRow(item) {
+  if (item?.isNonGraded) return true;
+  const txt = `${item?.group || ""} ${item?.subject || ""}`;
+  return [
+    "창체", "창의적", "자유학기", "동아리", "스포츠클럽",
+    "학교자율", "자율시간", "자율활동", "진로활동", "봉사활동", "주제선택", "진로탐색",
+  ].some((kw) => txt.includes(kw));
 }
 
 // 5단계 학교 초기 설정 진행률과 미입력·불일치 경고를 계산합니다.

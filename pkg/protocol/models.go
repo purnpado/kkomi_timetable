@@ -115,17 +115,35 @@ type SpecialRoom struct {
 	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 동시 수용 학급수 (기본 1, 예: 체육관 2학급)
 }
 
-// CurriculumSubject는 학교 교육과정 편제표의 단일 과목 및 학년별 주당 시수·지필평가 여부 정의입니다.
+// CurriculumSubject는 학교 교육과정 편제표의 단일 과목 및 학년별 주당 시수·성적산출·지필평가 여부 정의입니다.
 type CurriculumSubject struct {
 	ID             string       `json:"id"`
 	Group          string       `json:"group"`                    // 교과군명 (국어·수학·영어·사회·과학·체육·예술·선택 등)
 	Subject        string       `json:"subject"`                  // 과목명
 	ShortSubject   string       `json:"shortSubject,omitempty"`   // 2자 단축 과목명
 	GradeHours     map[int]int  `json:"gradeHours"`               // 학년(1~3) -> 반당 주당 시수
-	GradeHasExam   map[int]bool `json:"gradeHasExam,omitempty"`   // 학년(1~3) -> 지필평가 실시 여부
+	GradeHasExam   map[int]bool `json:"gradeHasExam,omitempty"`   // 학년(1~3) -> 지필평가 실시 여부 (false면 수행100% 또는 미산출)
 	IsFreeSemester map[int]bool `json:"isFreeSemester,omitempty"` // 학년(1~3) -> 자유학기제(지필 미실시) 여부
+	IsNonGraded    bool         `json:"isNonGraded,omitempty"`    // 성적 미산출 과목 여부 (창체·자유학기·학교자율시간·스포츠클럽 등)
 	DedicatedRoom  string       `json:"dedicatedRoom,omitempty"`  // 지정 특별실
 	BlockHours     int          `json:"blockHours,omitempty"`     // 기본 연속수업 시수 (기본 1)
+}
+
+// IsNonGradedSubject는 과목이 성적 미산출(창체·자유학기·학교자율시간·스포츠클럽 등)에 해당하는지 판별합니다.
+func IsNonGradedSubject(group, subject string, explicitFlag bool) bool {
+	if explicitFlag {
+		return true
+	}
+	combined := strings.TrimSpace(group) + " " + strings.TrimSpace(subject)
+	for _, kw := range []string{
+		"창체", "창의적", "자유학기", "동아리", "스포츠클럽",
+		"학교자율", "자율시간", "자율활동", "진로활동", "봉사활동", "주제선택", "진로탐색",
+	} {
+		if strings.Contains(combined, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // SchoolConfig는 학교 기본사항(학교명·학교급·학급수·요일별 기준 시수·교과교실·교육과정 편제표) 설정입니다.

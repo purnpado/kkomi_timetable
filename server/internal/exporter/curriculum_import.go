@@ -347,7 +347,12 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		if isAutonomous {
 			normGroup = "학교자율시간"
 		}
-		examMap := map[int]bool{1: hasExam && gh[1] > 0, 2: hasExam && gh[2] > 0, 3: hasExam && gh[3] > 0}
+		isNonGraded := protocol.IsNonGradedSubject(normGroup, subj, isFree || isAutonomous)
+		examMap := map[int]bool{
+			1: !isNonGraded && hasExam && gh[1] > 0,
+			2: !isNonGraded && hasExam && gh[2] > 0,
+			3: !isNonGraded && hasExam && gh[3] > 0,
+		}
 		subjects = append(subjects, protocol.CurriculumSubject{
 			ID:           fmt.Sprintf("imp-%d", len(subjects)+1),
 			Group:        normGroup,
@@ -355,6 +360,7 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 			ShortSubject: shortSubjLabel(subj),
 			GradeHours:   gh,
 			GradeHasExam: examMap,
+			IsNonGraded:  isNonGraded,
 			BlockHours:   1,
 		})
 	}
@@ -379,6 +385,7 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 				ShortSubject: "창체",
 				GradeHours:   creH,
 				GradeHasExam: map[int]bool{1: false, 2: false, 3: false},
+				IsNonGraded:  true,
 				BlockHours:   1,
 			})
 		}
