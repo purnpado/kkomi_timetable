@@ -64,7 +64,11 @@ export default function SidebarNav({
   return (
     <aside className="sidebar no-print">
       <div className="brand-box">
-        <div className="brand-logo"><CalendarDays size={20} color="#ffffff" /></div>
+        <img
+          src="/logo.webp"
+          alt="꼬미시간 로고"
+          style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+        />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {schoolCfg.schoolName || "꼬미시간"}
