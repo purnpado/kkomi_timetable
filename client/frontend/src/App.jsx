@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList } from "lucide-react";
 import {
   apiFetch, checkInClassNow, clearAuthToken, connectDesktopBridge,
@@ -18,15 +18,16 @@ import SideDockWidget from "./components/ui/SideDockWidget";
 import PasswordChangeModal from "./components/ui/PasswordChangeModal";
 import LoginView from "./features/login/LoginView";
 import DashboardView from "./features/dashboard/DashboardView";
-import SchoolSetupView from "./features/setup/SchoolSetupView";
-import TimetablePlanningView from "./features/timetable/TimetablePlanningView";
-import TimetableView from "./features/timetable/TimetableView";
-import InternalExamView from "./features/internal-exam/InternalExamView";
-import ExternalExamView from "./features/external-exam/ExternalExamView";
-import CalendarView from "./features/calendar/CalendarView";
-import ReportsSettlementView from "./features/reports/ReportsSettlementView";
-import AdminRemoteView from "./features/admin-remote/AdminRemoteView";
 import DemoFeedbackWidget from "./components/DemoFeedbackWidget";
+
+const SchoolSetupView = lazy(() => import("./features/setup/SchoolSetupView"));
+const TimetablePlanningView = lazy(() => import("./features/timetable/TimetablePlanningView"));
+const TimetableView = lazy(() => import("./features/timetable/TimetableView"));
+const InternalExamView = lazy(() => import("./features/internal-exam/InternalExamView"));
+const ExternalExamView = lazy(() => import("./features/external-exam/ExternalExamView"));
+const CalendarView = lazy(() => import("./features/calendar/CalendarView"));
+const ReportsSettlementView = lazy(() => import("./features/reports/ReportsSettlementView"));
+const AdminRemoteView = lazy(() => import("./features/admin-remote/AdminRemoteView"));
 
 export default function App() {
   const [serverUrl, setServerUrl] = useState("http://127.0.0.1:18090");
@@ -207,11 +208,7 @@ export default function App() {
   }, [user?.id, serverUrl]);
 
   const handleLogout = async () => {
-    try {
-      await apiFetch(serverUrl, "/api/auth/logout", user?.id || "", { method: "POST" });
-    } catch {
-      // ignore logout error
-    }
+    try { await apiFetch(serverUrl, "/api/auth/logout", user?.id || "", { method: "POST" }); } catch { /* ignore */ }
     resetClientSession();
   };
 
@@ -255,14 +252,9 @@ export default function App() {
   };
 
   const handleNavigate = (tab, options = {}) => {
-    if (options.setupStep >= 1 && options.setupStep <= 4) {
-      setSetupStep(options.setupStep);
-    }
-    if (tab === "timetable-planning") {
-      setPlanningSubTab(options.subTab || "");
-    } else if (tab === "timetable") {
-      setTimetableSubTab(options.subTab || "");
-    }
+    if (options.setupStep >= 1 && options.setupStep <= 4) setSetupStep(options.setupStep);
+    if (tab === "timetable-planning") setPlanningSubTab(options.subTab || "");
+    else if (tab === "timetable") setTimetableSubTab(options.subTab || "");
     setActiveTab(tab);
   };
 
@@ -364,6 +356,7 @@ export default function App() {
           )}
 
           <main className="content-scroll">
+            <Suspense fallback={<div className="card" style={{ padding: 24, color: "#64748b" }}>화면을 불러오는 중입니다...</div>}>
             {activeTab === "school-setup" && hasRole(user, "MASTER", "TIMETABLE_ADMIN") && (
               <SchoolSetupView
                 serverUrl={serverUrl}
@@ -446,6 +439,7 @@ export default function App() {
                 onNotify={pushToast}
               />
             )}
+            </Suspense>
           </main>
         </div>
 
