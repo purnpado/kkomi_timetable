@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -22,6 +23,9 @@ const (
 	demoFeedbackCooldown         = 30 * time.Second
 )
 
+// TelegramAPIBase는 테스트에서 모의 서버로 교체할 수 있는 텔레그램 Bot API 기본 주소입니다.
+var TelegramAPIBase = "https://api.telegram.org"
+
 // DemoFeedbackItem은 공개 체험 서버에서 접수된 사용자 의견·오류 제보 항목입니다.
 type DemoFeedbackItem struct {
 	ID            string `json:"id"`
@@ -36,14 +40,25 @@ type DemoFeedbackItem struct {
 	ActorName     string `json:"actorName,omitempty"`     // 체험 로그인 계정명
 	Status        string `json:"status"`                  // NEW | REVIEWING | DONE
 	AdminNote     string `json:"adminNote,omitempty"`     // 절대관리자 처리 메모
-	GiteaIssueURL string `json:"giteaIssueUrl,omitempty"` // 자동 등록된 Gitea 이슈 주소
+	TelegramSent  bool   `json:"telegramSent,omitempty"`  // 텔레그램 실시간 전달 성공 여부
+	TelegramError string `json:"telegramError,omitempty"` // 텔레그램 전달 실패 사유(선택)
 	CreatedAt     string `json:"createdAt"`
 	UpdatedAt     string `json:"updatedAt,omitempty"`
 }
 
-// DemoFeedbackConfig는 체험 피드백함의 Gitea 이슈 자동 등록 연동 설정입니다.
+// DemoFeedbackConfig는 체험 피드백함의 텔레그램 봇 실시간 알림 연동 설정입니다.
 type DemoFeedbackConfig struct {
-	GiteaIssueAutoCreate bool `json:"giteaIssueAutoCreate"`
+	TelegramEnabled  bool   `json:"telegramEnabled"`
+	TelegramBotToken string `json:"telegramBotToken,omitempty"`
+	TelegramChatID   string `json:"telegramChatId,omitempty"`
+}
+
+// DemoFeedbackConfigView는 봇 토큰 원문을 외부에 노출하지 않는 안전한 응답 구조체입니다.
+type DemoFeedbackConfigView struct {
+	TelegramEnabled  bool   `json:"telegramEnabled"`
+	TelegramChatID   string `json:"telegramChatId"`
+	HasTelegramToken bool   `json:"hasTelegramToken"`
+	TokenSource      string `json:"tokenSource"` // "saved" | "env" | ""
 }
 
 var feedbackRateState struct {
@@ -92,11 +107,40 @@ func checkAndMarkFeedbackCooldown(ip string) (bool, int) {
 }
 
 func (a *ServerApp) loadDemoFeedbackConfig() DemoFeedbackConfig {
-	cfg := DemoFeedbackConfig{}
 	if saved, err := database.LoadRecord[DemoFeedbackConfig](a.Store, demoFeedbackConfigCollection, "default"); err == nil && saved != nil {
-		cfg = *saved
+		return *saved
 	}
-	return cfg
+	// 저장된 설정이 없을 때 환경변수(KKOMI_TELEGRAM_BOT_TOKEN, KKOMI_TELEGRAM_CHAT_ID)가 모두 있으면 자동 활성화
+	envTok := strings.TrimSpace(os.Getenv("KKOMI_TELEGRAM_BOT_TOKEN"))
+	envChat := strings.TrimSpace(os.Getenv("KKOMI_TELEGRAM_CHAT_ID"))
+	return DemoFeedbackConfig{
+		TelegramEnabled: envTok != "" && envChat != "",
+	}
+}
+
+func resolveEffectiveTelegram(cfg DemoFeedbackConfig) (token string, chatID string, source string) {
+	token = strings.TrimSpace(cfg.TelegramBotToken)
+	if token != "" {
+		source = "saved"
+	} else if envTok := strings.TrimSpace(os.Getenv("KKOMI_TELEGRAM_BOT_TOKEN")); envTok != "" {
+		token = envTok
+		source = "env"
+	}
+	chatID = strings.TrimSpace(cfg.TelegramChatID)
+	if chatID == "" {
+		chatID = strings.TrimSpace(os.Getenv("KKOMI_TELEGRAM_CHAT_ID"))
+	}
+	return token, chatID, source
+}
+
+func buildFeedbackConfigView(cfg DemoFeedbackConfig) DemoFeedbackConfigView {
+	tok, chatID, src := resolveEffectiveTelegram(cfg)
+	return DemoFeedbackConfigView{
+		TelegramEnabled:  cfg.TelegramEnabled,
+		TelegramChatID:   chatID,
+		HasTelegramToken: tok != "",
+		TokenSource:      src,
+	}
 }
 
 func (a *ServerApp) requireFeedbackAdmin(w http.ResponseWriter, r *http.Request) (*protocol.Teacher, bool) {
@@ -124,56 +168,96 @@ func categoryKoreanLabel(cat string) string {
 	}
 }
 
-func (a *ServerApp) createGiteaIssueForFeedback(item DemoFeedbackItem) string {
-	srcCfg := ws.LoadUpdateSourceConfig(a.Store)
-	token, _ := ws.ResolveEffectiveToken(srcCfg)
-	if token == "" || srcCfg.GiteaBaseURL == "" || srcCfg.GiteaRepo == "" {
-		return ""
+func schoolLevelKoreanLabel(lv string) string {
+	switch strings.ToUpper(strings.TrimSpace(lv)) {
+	case "MIDDLE":
+		return "중학교"
+	case "HIGH":
+		return "고등학교"
+	case "OTHER":
+		return "기타"
+	default:
+		return "미지정"
 	}
-	catLabel := categoryKoreanLabel(item.Category)
-	titleText := fmt.Sprintf("[체험 피드백·%s] %s", catLabel, strings.TrimSpace(item.PageLabel))
-	if strings.TrimSpace(item.PageLabel) == "" {
-		titleText = fmt.Sprintf("[체험 피드백·%s] 사용자 의견 접수", catLabel)
+}
+
+func sendTelegramText(token, chatID, text string) error {
+	if token == "" || chatID == "" {
+		return fmt.Errorf("텔레그램 봇 토큰 또는 채팅 ID가 설정되지 않았습니다")
 	}
-	bodyText := fmt.Sprintf(
-		"### 체험 사이트 피드백 자동 등록\n- **유형:** %s\n- **화면:** %s (%s)\n- **버전:** %s\n- **학교급:** %s\n- **작성자:** %s\n- **연락처:** %s\n- **접수 시각:** %s\n\n---\n%s\n",
-		catLabel,
-		item.PageLabel,
-		item.PageTab,
-		item.AppVersion,
-		item.SchoolLevel,
-		item.Nickname,
-		item.Contact,
-		item.CreatedAt,
-		item.Message,
-	)
-	payload, _ := json.Marshal(map[string]string{
-		"title": titleText,
-		"body":  bodyText,
+	payload, _ := json.Marshal(map[string]interface{}{
+		"chat_id":                  chatID,
+		"text":                     text,
+		"disable_web_page_preview": true,
 	})
-	endpoint := fmt.Sprintf("%s/api/v1/repos/%s/issues", strings.TrimRight(srcCfg.GiteaBaseURL, "/"), strings.Trim(srcCfg.GiteaRepo, "/"))
+	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", strings.TrimRight(TelegramAPIBase, "/"), token)
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return ""
+		return err
 	}
-	req.Header.Set("Authorization", "token "+token)
 	req.Header.Set("Content-Type", "application/json")
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return ""
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return ""
+	var apiResp struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
 	}
-	var res struct {
-		HTMLURL string `json:"html_url"`
+	_ = json.NewDecoder(resp.Body).Decode(&apiResp)
+	if resp.StatusCode != http.StatusOK || !apiResp.OK {
+		if apiResp.Description != "" {
+			return fmt.Errorf("텔레그램 응답 오류(%d): %s", resp.StatusCode, apiResp.Description)
+		}
+		return fmt.Errorf("텔레그램 전송 실패(HTTP %d)", resp.StatusCode)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&res); err == nil {
-		return strings.TrimSpace(res.HTMLURL)
+	return nil
+}
+
+func (a *ServerApp) sendTelegramFeedback(cfg DemoFeedbackConfig, item DemoFeedbackItem) (bool, string) {
+	if !cfg.TelegramEnabled {
+		return false, ""
 	}
-	return ""
+	tok, chatID, _ := resolveEffectiveTelegram(cfg)
+	if tok == "" || chatID == "" {
+		return false, "텔레그램 봇 토큰 또는 채팅 ID 미설정"
+	}
+	catLabel := categoryKoreanLabel(item.Category)
+	writer := strings.TrimSpace(item.Nickname)
+	if writer == "" {
+		writer = strings.TrimSpace(item.ActorName)
+	}
+	if writer == "" {
+		writer = "익명 체험자"
+	}
+	contactPart := ""
+	if strings.TrimSpace(item.Contact) != "" {
+		contactPart = fmt.Sprintf(" / 연락처: %s", strings.TrimSpace(item.Contact))
+	}
+	pageInfo := strings.TrimSpace(item.PageLabel)
+	if pageInfo == "" {
+		pageInfo = strings.TrimSpace(item.PageTab)
+	}
+	if pageInfo == "" {
+		pageInfo = "일반 화면"
+	}
+	text := fmt.Sprintf(
+		"[꼬미시간 체험 피드백 · %s]\n• 화면: %s\n• 버전: v%s | 학교급: %s\n• 작성자: %s%s\n• 시각: %s\n\n%s",
+		catLabel,
+		pageInfo,
+		item.AppVersion,
+		schoolLevelKoreanLabel(item.SchoolLevel),
+		writer,
+		contactPart,
+		item.CreatedAt,
+		item.Message,
+	)
+	if err := sendTelegramText(tok, chatID, text); err != nil {
+		return false, err.Error()
+	}
+	return true, ""
 }
 
 func (a *ServerApp) handleDemoFeedback(w http.ResponseWriter, r *http.Request) {
@@ -231,10 +315,10 @@ func (a *ServerApp) handleDemoFeedback(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:   nowStr,
 		}
 		fbCfg := a.loadDemoFeedbackConfig()
-		if fbCfg.GiteaIssueAutoCreate {
-			if issueURL := a.createGiteaIssueForFeedback(item); issueURL != "" {
-				item.GiteaIssueURL = issueURL
-			}
+		if sent, errMsg := a.sendTelegramFeedback(fbCfg, item); sent {
+			item.TelegramSent = true
+		} else if errMsg != "" {
+			item.TelegramError = errMsg
 		}
 		if err := a.Store.SaveRecord(demoFeedbackCollection, item.ID, item); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -258,15 +342,11 @@ func (a *ServerApp) handleDemoFeedback(w http.ResponseWriter, r *http.Request) {
 		for _, it := range items {
 			counts[it.Status]++
 		}
-		srcCfg := ws.LoadUpdateSourceConfig(a.Store)
-		tok, src := ws.ResolveEffectiveToken(srcCfg)
+		cfgView := buildFeedbackConfigView(a.loadDemoFeedbackConfig())
 		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"items":         items,
-			"counts":        counts,
-			"config":        a.loadDemoFeedbackConfig(),
-			"hasGiteaToken": tok != "",
-			"tokenSource":   src,
-			"giteaRepo":     srcCfg.GiteaRepo,
+			"items":  items,
+			"counts": counts,
+			"config": cfgView,
 		})
 
 	case http.MethodPatch:
@@ -327,14 +407,45 @@ func (a *ServerApp) handleDemoFeedbackConfig(w http.ResponseWriter, r *http.Requ
 	if _, ok := a.requireFeedbackAdmin(w, r); !ok {
 		return
 	}
-	var cfg DemoFeedbackConfig
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+	var req struct {
+		TelegramEnabled  bool   `json:"telegramEnabled"`
+		TelegramBotToken string `json:"telegramBotToken"`
+		TelegramChatID   string `json:"telegramChatId"`
+		ClearBotToken    bool   `json:"clearBotToken"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := a.Store.SaveRecord(demoFeedbackConfigCollection, "default", cfg); err != nil {
+	cur := a.loadDemoFeedbackConfig()
+	cur.TelegramEnabled = req.TelegramEnabled
+	cur.TelegramChatID = strings.TrimSpace(req.TelegramChatID)
+	if req.ClearBotToken {
+		cur.TelegramBotToken = ""
+	} else if tok := strings.TrimSpace(req.TelegramBotToken); tok != "" {
+		cur.TelegramBotToken = tok
+	}
+	if err := a.Store.SaveRecord(demoFeedbackConfigCollection, "default", cur); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, cfg)
+	writeJSON(w, http.StatusOK, buildFeedbackConfigView(cur))
+}
+
+func (a *ServerApp) handleDemoFeedbackTelegramTest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	if _, ok := a.requireFeedbackAdmin(w, r); !ok {
+		return
+	}
+	cfg := a.loadDemoFeedbackConfig()
+	tok, chatID, _ := resolveEffectiveTelegram(cfg)
+	msg := fmt.Sprintf("[꼬미시간] 텔레그램 피드백 알림 연동 테스트 메시지입니다.\n• 서버 버전: v%s\n• 발송 시각: %s", ws.ServerVersion, time.Now().Format("2006-01-02 15:04:05"))
+	if err := sendTelegramText(tok, chatID, msg); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "텔레그램 테스트 메시지를 발송했습니다."})
 }

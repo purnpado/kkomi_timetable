@@ -86,3 +86,65 @@ func TestDemoFeedbackLifecycleAndBackupPreservation(t *testing.T) {
 		t.Fatalf("피드백 삭제 실패: code=%d body=%s", codeDel, string(bodyDel))
 	}
 }
+
+func TestDemoFeedbackTelegramNotificationAndTestEndpoint(t *testing.T) {
+	t.Setenv("KKOMI_PUBLIC_DEMO", "1")
+	var receivedChatID, receivedText string
+	mockTG := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		receivedChatID, _ = body["chat_id"].(string)
+		receivedText, _ = body["text"].(string)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+	}))
+	defer mockTG.Close()
+
+	prevBase := api.TelegramAPIBase
+	api.TelegramAPIBase = mockTG.URL
+	defer func() { api.TelegramAPIBase = prevBase }()
+
+	_, handler := newTestServerApp(t)
+	adminTok := loginForToken(t, handler, "admin", "1234")
+
+	// 1. 텔레그램 설정 저장 (토큰 원문 비노출 검증)
+	codeCfg, bodyCfg := doRecorderReq(t, handler, http.MethodPost, "/api/demo-feedback/config", adminTok, map[string]interface{}{
+		"telegramEnabled":  true,
+		"telegramBotToken": "123456:SECRET_TEST_TOKEN",
+		"telegramChatId":   "987654321",
+	})
+	if codeCfg != http.StatusOK {
+		t.Fatalf("텔레그램 설정 저장 실패: code=%d body=%s", codeCfg, string(bodyCfg))
+	}
+	if bytes.Contains(bodyCfg, []byte("SECRET_TEST_TOKEN")) {
+		t.Fatalf("응답에 텔레그램 봇 토큰 원문이 노출되면 안 됩니다: %s", string(bodyCfg))
+	}
+
+	// 2. 테스트 발송 API 검증
+	codeTest, bodyTest := doRecorderReq(t, handler, http.MethodPost, "/api/demo-feedback/telegram-test", adminTok, nil)
+	if codeTest != http.StatusOK {
+		t.Fatalf("텔레그램 테스트 발송 실패: code=%d body=%s", codeTest, string(bodyTest))
+	}
+	if receivedChatID != "987654321" || receivedText == "" {
+		t.Fatalf("텔레그램 테스트 메시지 내용 불일치: chat=%s text=%s", receivedChatID, receivedText)
+	}
+
+	// 3. 피드백 접수 시 텔레그램 실시간 전달 검증
+	receivedText = ""
+	postBody := `{"category":"BUG","schoolLevel":"HIGH","nickname":"일과계","message":"시간표 편성 화면이 훨씬 깔끔해졌습니다!","pageTab":"timetable-planning","pageLabel":"시간표 편성"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/demo-feedback", bytes.NewBufferString(postBody))
+	req.RemoteAddr = "203.0.113.55:50011"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("피드백 제출 실패: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var item api.DemoFeedbackItem
+	_ = json.Unmarshal(rec.Body.Bytes(), &item)
+	if !item.TelegramSent {
+		t.Fatalf("텔레그램 전송 성공 플래그가 true여야 합니다: %+v", item)
+	}
+	if !bytes.Contains([]byte(receivedText), []byte("오류 제보")) || !bytes.Contains([]byte(receivedText), []byte("시간표 편성")) {
+		t.Fatalf("텔레그램 본문에 피드백 내용이 포함되어야 합니다: %s", receivedText)
+	}
+}

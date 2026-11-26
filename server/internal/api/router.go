@@ -172,6 +172,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/system/github-update", a.handleGitHubUpdate)
 	mux.HandleFunc("/api/demo-feedback", a.handleDemoFeedback)
 	mux.HandleFunc("/api/demo-feedback/config", a.handleDemoFeedbackConfig)
+	mux.HandleFunc("/api/demo-feedback/telegram-test", a.handleDemoFeedbackTelegramTest)
 
 	if webFS != nil {
 		fileServer := http.FileServer(http.FS(webFS))

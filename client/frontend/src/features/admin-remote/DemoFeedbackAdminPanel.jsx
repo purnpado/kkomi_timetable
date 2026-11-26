@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ExternalLink, MessageSquareText, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, MessageSquareText, RefreshCw, Send, Settings2, Trash2 } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
 const CAT_BADGE = {
@@ -21,13 +21,21 @@ const LEVEL_LABEL = {
   OTHER: "기타",
 };
 
-// DemoFeedbackAdminPanel은 절대관리자 전용 체험 피드백함 및 Gitea 이슈 자동 등록 설정 패널입니다.
+// DemoFeedbackAdminPanel은 절대관리자 전용 체험 피드백함 및 텔레그램 봇 실시간 알림 설정 패널입니다.
 export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
   const [items, setItems] = useState([]);
   const [counts, setCounts] = useState({ TOTAL: 0, NEW: 0, REVIEWING: 0, DONE: 0 });
-  const [config, setConfig] = useState({ giteaIssueAutoCreate: false });
-  const [hasGiteaToken, setHasGiteaToken] = useState(false);
-  const [giteaRepo, setGiteaRepo] = useState("");
+  const [config, setConfig] = useState({
+    telegramEnabled: false,
+    telegramChatId: "",
+    hasTelegramToken: false,
+    tokenSource: "",
+  });
+  const [tgOpen, setTgOpen] = useState(false);
+  const [botTokenInput, setBotTokenInput] = useState("");
+  const [chatIdInput, setChatIdInput] = useState("");
+  const [savingCfg, setSavingCfg] = useState(false);
+  const [testingTg, setTestingTg] = useState(false);
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [noteDrafts, setNoteDrafts] = useState({});
   const [loading, setLoading] = useState(false);
@@ -37,11 +45,11 @@ export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
     try {
       const res = await apiFetch(serverUrl, "/api/demo-feedback", user.id);
       const list = res.items || [];
+      const cfg = res.config || { telegramEnabled: false, telegramChatId: "", hasTelegramToken: false, tokenSource: "" };
       setItems(list);
       setCounts(res.counts || { TOTAL: list.length, NEW: 0, REVIEWING: 0, DONE: 0 });
-      setConfig(res.config || { giteaIssueAutoCreate: false });
-      setHasGiteaToken(Boolean(res.hasGiteaToken));
-      setGiteaRepo(res.giteaRepo || "");
+      setConfig(cfg);
+      setChatIdInput(cfg.telegramChatId || "");
       const drafts = {};
       list.forEach((it) => { drafts[it.id] = it.adminNote || ""; });
       setNoteDrafts(drafts);
@@ -56,16 +64,42 @@ export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
     loadFeedbacks();
   }, [loadFeedbacks]);
 
-  const toggleGiteaAutoIssue = async (checked) => {
+  const saveTelegramConfig = async (overrides = {}) => {
+    setSavingCfg(true);
     try {
+      const payload = {
+        telegramEnabled: overrides.telegramEnabled ?? config.telegramEnabled,
+        telegramChatId: overrides.telegramChatId ?? chatIdInput,
+        telegramBotToken: overrides.telegramBotToken ?? botTokenInput,
+        clearBotToken: Boolean(overrides.clearBotToken),
+      };
       const saved = await apiFetch(serverUrl, "/api/demo-feedback/config", user.id, {
         method: "POST",
-        body: JSON.stringify({ giteaIssueAutoCreate: checked }),
+        body: JSON.stringify(payload),
       });
       setConfig(saved);
-      onNotify?.("피드백 연동 설정 저장", checked ? "새 피드백 접수 시 Gitea 이슈가 자동 등록됩니다." : "Gitea 이슈 자동 등록을 껐습니다.");
+      setBotTokenInput("");
+      setChatIdInput(saved.telegramChatId || "");
+      onNotify?.(
+        "텔레그램 알림 설정 저장",
+        saved.telegramEnabled ? "새 피드백이 접수되면 텔레그램으로 즉시 전달됩니다." : "텔레그램 실시간 전달을 껐습니다."
+      );
     } catch (err) {
       onNotify?.("설정 저장 실패", err.message, true);
+    } finally {
+      setSavingCfg(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTg(true);
+    try {
+      await apiFetch(serverUrl, "/api/demo-feedback/telegram-test", user.id, { method: "POST" });
+      onNotify?.("텔레그램 테스트 발송 성공", "지정된 텔레그램 채팅방으로 테스트 메시지를 전송했습니다.");
+    } catch (err) {
+      onNotify?.("텔레그램 테스트 실패", err.message, true);
+    } finally {
+      setTestingTg(false);
     }
   };
 
@@ -95,51 +129,101 @@ export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
   };
 
   const visibleItems = filterStatus === "ALL" ? items : items.filter((it) => it.status === filterStatus);
+  const tgConnected = config.hasTelegramToken && Boolean(config.telegramChatId);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="card">
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="card" style={{ padding: "14px 16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
-              <MessageSquareText size={16} color="#3b5bdb" /> 체험 사이트 피드백함 (스냅샷 복원 시 영구 보존)
-            </h3>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
+                <MessageSquareText size={16} color="#3b5bdb" /> 체험 사이트 피드백함
+              </h3>
+              <span className={`badge ${tgConnected ? "badge-green" : "badge-amber"}`}>
+                {tgConnected
+                  ? `텔레그램 연결됨 (${config.tokenSource === "env" ? "환경변수" : "저장됨"})`
+                  : "텔레그램 미설정"}
+              </span>
+            </div>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              기준 스냅샷 복원이나 체험 데이터 초기화를 실행해도 접수된 피드백은 삭제되지 않고 안전하게 보관됩니다.
+              스냅샷 복원·초기화 시에도 피드백은 영구 보존되며, 접수 즉시 텔레그램으로 전달할 수 있습니다.
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <label
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 12,
-                fontWeight: 700,
-                padding: "4px 10px",
-                borderRadius: 999,
-                background: config.giteaIssueAutoCreate ? "#ebfbee" : "#f1f5f9",
-                border: `1px solid ${config.giteaIssueAutoCreate ? "#8ce99a" : "#cbd5e1"}`,
-                cursor: "pointer",
+                display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700,
+                padding: "4px 10px", borderRadius: 999, cursor: "pointer",
+                background: config.telegramEnabled ? "#ebfbee" : "#f1f5f9",
+                border: `1px solid ${config.telegramEnabled ? "#8ce99a" : "#cbd5e1"}`,
               }}
             >
               <input
                 type="checkbox"
-                checked={Boolean(config.giteaIssueAutoCreate)}
-                onChange={(e) => toggleGiteaAutoIssue(e.target.checked)}
+                checked={Boolean(config.telegramEnabled)}
+                disabled={savingCfg}
+                onChange={(e) => saveTelegramConfig({ telegramEnabled: e.target.checked })}
               />
-              Gitea 이슈 자동 등록
+              텔레그램 실시간 전달
             </label>
-            <span className={`badge ${hasGiteaToken ? "badge-green" : "badge-amber"}`}>
-              {hasGiteaToken ? `Gitea 토큰 연결됨 (${giteaRepo})` : "Gitea 토큰 미설정 (업데이트 탭에서 등록)"}
-            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={tgOpen ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
+              onClick={() => setTgOpen((v) => !v)}
+            >
+              <Settings2 size={13} /> 텔레그램 설정
+            </button>
             <button type="button" className="btn btn-sm" onClick={loadFeedbacks} disabled={loading}>
               <RefreshCw size={13} /> 새로고침
             </button>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+        {tgOpen && (
+          <div className="surface-flat" style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <input
+                className="input"
+                type="password"
+                style={{ flex: 1, minWidth: 220, padding: "6px 8px", fontSize: 12.5 }}
+                placeholder={config.hasTelegramToken ? "봇 토큰 저장됨 (변경 시에만 새 토큰 입력)" : "텔레그램 봇 토큰 (BotFather 발급)"}
+                value={botTokenInput}
+                onChange={(e) => setBotTokenInput(e.target.value)}
+              />
+              <input
+                className="input"
+                style={{ width: 190, padding: "6px 8px", fontSize: 12.5 }}
+                placeholder="수신 채팅 ID (예: 123456789)"
+                value={chatIdInput}
+                onChange={(e) => setChatIdInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={savingCfg}
+                onClick={() => saveTelegramConfig()}
+              >
+                설정 저장
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={testingTg || !tgConnected}
+                onClick={handleTestTelegram}
+              >
+                <Send size={12} /> {testingTg ? "발송 중..." : "테스트 발송"}
+              </button>
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748b" }}>
+              서버 환경변수(<code>KKOMI_TELEGRAM_BOT_TOKEN</code>, <code>KKOMI_TELEGRAM_CHAT_ID</code>)로도 자동 연동되며, 저장된 토큰 원문은 화면에 다시 표시되지 않습니다.
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
           {[
             { id: "ALL", label: `전체 ${counts.TOTAL || 0}` },
             { id: "NEW", label: `신규 접수 ${counts.NEW || 0}` },
@@ -173,17 +257,18 @@ export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
                   <span className="badge badge-gray">{it.pageLabel || it.pageTab || "일반"}</span>
                   {it.schoolLevel && <span className="badge badge-gray">{LEVEL_LABEL[it.schoolLevel] || it.schoolLevel}</span>}
                   {it.appVersion && <span className="badge badge-blue">v{it.appVersion}</span>}
+                  {it.telegramSent && (
+                    <span className="badge badge-green"><CheckCircle2 size={11} /> 텔레그램 전달됨</span>
+                  )}
+                  {!it.telegramSent && it.telegramError && (
+                    <span className="badge badge-red" title={it.telegramError}>텔레그램 전송 실패</span>
+                  )}
                   <span style={{ fontSize: 12, color: "#475569" }}>
                     <b>{it.nickname || it.actorName || "익명 체험자"}</b>
                     {it.contact ? ` · ${it.contact}` : ""} · {it.createdAt}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  {it.giteaIssueUrl && (
-                    <a href={it.giteaIssueUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
-                      <ExternalLink size={12} /> Gitea 이슈
-                    </a>
-                  )}
                   <select
                     className="select"
                     style={{ width: 106, padding: "3px 6px", fontSize: 12 }}
@@ -208,7 +293,7 @@ export default function DemoFeedbackAdminPanel({ serverUrl, user, onNotify }) {
                 <input
                   className="input"
                   style={{ flex: 1, fontSize: 12.5, padding: "5px 8px" }}
-                  placeholder="관리자 처리 메모 입력 (예: v0.2.1-rc.7 반영 예정)"
+                  placeholder="관리자 처리 메모 입력 (예: 다음 버전 반영 예정)"
                   value={noteDrafts[it.id] ?? ""}
                   onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [it.id]: e.target.value }))}
                 />
