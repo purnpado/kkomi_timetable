@@ -70,7 +70,9 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
 
   const handleRegenerate = async () => {
     try {
-      const normalizedSpecs = specs.map((sp) => ({
+      const normalizedSpecs = specs
+        .filter((sp) => String(sp.subject || "").trim() !== "" || sp.sessionMode === "SELF_STUDY" || sp.sessionMode === "REGULAR_CLASS")
+        .map((sp) => ({
         ...sp,
         examDate: sp.examDate || config?.examDate || "",
         period: Number(sp.period),

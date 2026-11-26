@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, CalendarRange, Clock, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarRange, Clock, LayoutGrid, List, Plus, Trash2 } from "lucide-react";
 import Time24Input from "../../components/Time24Input";
+import ExamScheduleMatrix from "./ExamScheduleMatrix";
 
 function parseHHMM(hhmm) {
   const [h, m] = String(hhmm || "").split(":").map(Number);
@@ -72,6 +73,8 @@ const DEFAULT_DAY_SLOTS = [
 export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs, roomCatalog, stats = [] }) {
   const [filterDate, setFilterDate] = useState("ALL");
   const [gradeModeOpen, setGradeModeOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState("MATRIX"); // MATRIX | LIST
+  const [matrixDate, setMatrixDate] = useState("");
 
   const uniqueDates = useMemo(() => {
     const set = new Set(config?.examDates || []);
@@ -87,38 +90,42 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
     const dates = buildWeekdayDates(startISO, daysCount);
     if (dates.length === 0) return;
 
-    const template = [];
-    const seenPeriods = new Set();
-    specs.forEach((sp) => {
-      if (!seenPeriods.has(sp.period)) {
-        seenPeriods.add(sp.period);
-        template.push({
-          period: sp.period,
-          grade: sp.grade,
-          subject: sp.subject,
-          startTime: sp.startTime || "08:50",
-          endTime: sp.endTime || "09:35",
-          durationMinutes: sp.durationMinutes || 45,
-          classRooms: Array.isArray(sp.classRooms) ? [...sp.classRooms] : ["1-1", "1-2"],
-        });
-      }
-    });
-    const baseTemplate = template.length > 0 ? template : DEFAULT_DAY_SLOTS;
-    const subjectsByDay = [
-      ["국어", "수학", "영어"],
-      ["사회", "과학", "역사"],
-      ["한국사", "통합과학", "도덕"],
-      ["정보", "기술가정", "한문"],
-      ["심화수학", "물리", "화학"],
+    const periodTimes = [
+      { period: 1, startTime: "08:50", endTime: "09:35", durationMinutes: 45 },
+      { period: 2, startTime: "09:50", endTime: "10:35", durationMinutes: 45 },
+      { period: 3, startTime: "10:50", endTime: "11:35", durationMinutes: 45 },
+    ];
+    const subjectsByDayGrade = [
+      { 1: ["국어", "사회", "과학"], 2: ["수학", "역사", "영어"], 3: ["영어", "국어", "수학"] },
+      { 1: ["수학", "영어", "도덕"], 2: ["국어", "과학", "기술·가정"], 3: ["사회", "과학", "역사"] },
+      { 1: ["영어", "정보", ""], 2: ["사회", "도덕", ""], 3: ["도덕", "정보", ""] },
+      { 1: ["기술·가정", "한문", ""], 2: ["정보", "한문", ""], 3: ["기술·가정", "한문", ""] },
+      { 1: ["선택1", "선택2", ""], 2: ["선택1", "선택2", ""], 3: ["선택1", "선택2", ""] },
     ];
 
     const nextSpecs = [];
     dates.forEach((d, dayIdx) => {
-      baseTemplate.forEach((tpl, pIdx) => {
-        const subj = daysCount === 1
-          ? tpl.subject
-          : (subjectsByDay[dayIdx % subjectsByDay.length][pIdx % 3] || tpl.subject);
-        nextSpecs.push({ ...tpl, examDate: d, subject: subj, classRooms: [...tpl.classRooms] });
+      const dayMap = subjectsByDayGrade[dayIdx % subjectsByDayGrade.length];
+      periodTimes.forEach((pt, pIdx) => {
+        [1, 2, 3].forEach((g) => {
+          const gMode = config?.gradeModes?.[g] || "EXAM";
+          const subj = gMode === "SELF_STUDY" ? "자습" : gMode === "REGULAR_CLASS" ? "정규수업" : (dayMap[g]?.[pIdx] || "");
+          if (!subj) return;
+          const rooms = roomCatalog?.gradeClassRooms?.[g]?.length > 0
+            ? [...roomCatalog.gradeClassRooms[g]]
+            : [`${g}-1`, `${g}-2`];
+          nextSpecs.push({
+            examDate: d,
+            period: pt.period,
+            grade: g,
+            subject: subj,
+            sessionMode: gMode === "EXAM" ? "" : gMode,
+            startTime: pt.startTime,
+            endTime: pt.endTime,
+            durationMinutes: pt.durationMinutes,
+            classRooms: rooms,
+          });
+        });
       });
     });
 
@@ -130,6 +137,19 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
     }));
     setSpecs(nextSpecs);
     setFilterDate("ALL");
+    setMatrixDate(dates[0]);
+  };
+
+  const handleAddExamDay = () => {
+    const last = uniqueDates[uniqueDates.length - 1] || config?.examDate || new Date().toISOString().slice(0, 10);
+    const base = new Date(`${last}T00:00:00`);
+    if (Number.isNaN(base.getTime())) return;
+    base.setDate(base.getDate() + 1);
+    while (base.getDay() === 0 || base.getDay() === 6) base.setDate(base.getDate() + 1);
+    const nextISO = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`;
+    const nextDates = Array.from(new Set([...uniqueDates, nextISO])).sort();
+    setConfig((prev) => ({ ...prev, examDate: prev.examDate || nextDates[0], examDates: nextDates }));
+    setMatrixDate(nextISO);
   };
 
   const updateSpec = (targetIdx, field, val) => {
@@ -190,6 +210,24 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
           )}
         </div>
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ display: "inline-flex", gap: 2, padding: 2, borderRadius: 8, background: "#f1f5f9", border: "1px solid var(--border)" }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${editorMode === "MATRIX" ? "btn-primary" : ""}`}
+              style={{ padding: "3px 8px", fontSize: 11.5, border: 0 }}
+              onClick={() => setEditorMode("MATRIX")}
+            >
+              <LayoutGrid size={12} /> 요일·학년 시간표
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${editorMode === "LIST" ? "btn-primary" : ""}`}
+              style={{ padding: "3px 8px", fontSize: 11.5, border: 0 }}
+              onClick={() => setEditorMode("LIST")}
+            >
+              <List size={12} /> 상세 목록
+            </button>
+          </div>
           <button
             type="button"
             className="btn btn-sm"
@@ -198,34 +236,38 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
           >
             <CalendarRange size={12} /> 자유학기·연강 옵션{nonExamGradeCount > 0 ? ` (${nonExamGradeCount})` : ""}
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              const electives = roomCatalog?.electiveRooms || [];
-              const firstG = electives[0]?.grade || 2;
-              const roomList = electives.length > 0 ? electives.slice(0, 3).map((e) => e.label) : ["세미나실A(심화수학)", "수학전용1실(심화수학)"];
-              const subjList = electives.length > 0 ? Array.from(new Set(electives.slice(0, 3).map((e) => e.subject))).join(", ") : "심화수학";
-              setSpecs((prev) => [
-                ...prev,
-                { examDate: activeAddDate, period: prev.length + 1, grade: firstG, subject: subjList, startTime: "13:10", endTime: "14:00", durationMinutes: 50, classRooms: roomList },
-              ]);
-            }}
-          >
-            <Plus size={12} /> 선택과목
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() =>
-              setSpecs((prev) => [
-                ...prev,
-                { examDate: activeAddDate, period: prev.length + 1, grade: 1, subject: "과학", startTime: "11:45", endTime: "12:25", durationMinutes: 40, classRooms: ["1-1", "1-2"] },
-              ])
-            }
-          >
-            <Plus size={12} /> 일반 교시
-          </button>
+          {editorMode === "LIST" && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const electives = roomCatalog?.electiveRooms || [];
+                  const firstG = electives[0]?.grade || 2;
+                  const roomList = electives.length > 0 ? electives.slice(0, 3).map((e) => e.label) : ["세미나실A(심화수학)", "수학전용1실(심화수학)"];
+                  const subjList = electives.length > 0 ? Array.from(new Set(electives.slice(0, 3).map((e) => e.subject))).join(", ") : "심화수학";
+                  setSpecs((prev) => [
+                    ...prev,
+                    { examDate: activeAddDate, period: prev.length + 1, grade: firstG, subject: subjList, startTime: "13:10", endTime: "14:00", durationMinutes: 50, classRooms: roomList },
+                  ]);
+                }}
+              >
+                <Plus size={12} /> 선택과목
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  setSpecs((prev) => [
+                    ...prev,
+                    { examDate: activeAddDate, period: prev.length + 1, grade: 1, subject: "과학", startTime: "11:45", endTime: "12:25", durationMinutes: 40, classRooms: ["1-1", "1-2"] },
+                  ])
+                }
+              >
+                <Plus size={12} /> 일반 교시
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -266,6 +308,20 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
         </div>
       )}
 
+      {editorMode === "MATRIX" ? (
+        <ExamScheduleMatrix
+          config={config}
+          setConfig={setConfig}
+          specs={specs}
+          setSpecs={setSpecs}
+          roomCatalog={roomCatalog}
+          uniqueDates={uniqueDates.length > 0 ? uniqueDates : [config?.examDate || new Date().toISOString().slice(0, 10)]}
+          activeDate={matrixDate}
+          setActiveDate={setMatrixDate}
+          onAddExamDay={handleAddExamDay}
+        />
+      ) : (
+      <>
       {uniqueDates.length > 1 && (
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6 }}>
           <button type="button" className={`btn btn-sm ${filterDate === "ALL" ? "btn-primary" : ""}`} onClick={() => setFilterDate("ALL")}>전체 ({specs.length})</button>
@@ -376,6 +432,8 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
           ))}
         </tbody>
       </table>
+      </>
+      )}
     </div>
   );
 }
