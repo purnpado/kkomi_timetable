@@ -283,7 +283,7 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 				curGroup = gTxt
 			}
 		}
-		subj := get(dc.subjectCol)
+		subj := strings.TrimLeft(get(dc.subjectCol), "/·•- ")
 		if subj == "" {
 			// 창체 소계·자유학기 행처럼 과목 열이 비고 앞선 열(교과/영역 열)에 이름이 있는 경우 역순 탐색
 			for c := dc.subjectCol - 1; c >= 0; c-- {
@@ -300,7 +300,7 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		if subj == "" || subj == "0" || subj == "-" {
 			continue
 		}
-		if strings.Contains(subj, "교과 소계") || strings.Contains(subj, "합계") || strings.Contains(subj, "이수과목") || strings.Contains(subj, "저작권") || subj == "소계" {
+		if strings.Contains(subj, "교과 소계") || strings.Contains(subj, "합계") || strings.Contains(subj, "이수과목") || strings.Contains(subj, "제외됨") || strings.Contains(subj, "저작권") || subj == "소계" {
 			continue
 		}
 
@@ -322,8 +322,10 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 			}
 			continue
 		}
-		if strings.Contains(subj, "자율") && strings.Contains(subj, "활동") ||
-			strings.Contains(subj, "동아리활동") || strings.Contains(subj, "봉사활동") || strings.Contains(subj, "진로활동") {
+		fullRowLabel := get(dc.groupCol) + " " + subj
+		if (strings.Contains(fullRowLabel, "자율") && strings.Contains(fullRowLabel, "활동")) ||
+			strings.Contains(fullRowLabel, "자치활동") ||
+			strings.Contains(fullRowLabel, "동아리활동") || strings.Contains(fullRowLabel, "봉사활동") || strings.Contains(fullRowLabel, "진로활동") {
 			// 개별 창체 세부 행(25(2), 9(3) 등)은 창체 소계에서 통합 처리
 			continue
 		}
@@ -431,7 +433,8 @@ func classifyImportedSubject(rawGroup, subj string) (group string, isAutonomous 
 	if strings.Contains(s, "스포츠") || strings.Contains(s, "창체") {
 		return "창체", false, false, false
 	}
-	if strings.Contains(g, "학교자율") || strings.Contains(s, "학교자율") || strings.Contains(s, "자율시간") {
+	if strings.Contains(g, "학교자율") || strings.Contains(s, "학교자율") || strings.Contains(s, "자율시간") ||
+		strings.Contains(s, "인공지능") || strings.Contains(s, "프로그래밍") || strings.Contains(s, "미래사회") {
 		return "학교자율시간", true, false, false
 	}
 	standardNonAuto := []string{
