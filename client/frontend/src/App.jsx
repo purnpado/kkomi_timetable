@@ -410,6 +410,7 @@ export default function App() {
                 cells={cells}
                 teachers={teachers}
                 requests={requests}
+                events={events}
                 bellSchedule={summary?.bellSchedule || []}
                 schoolConfig={summary?.schoolConfig}
                 requestedSubTab={timetableSubTab}

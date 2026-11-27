@@ -186,7 +186,22 @@ export default function DashboardView({ user, summary, teachers = [], requests =
                     <StatusDot tone={isCur ? "amber" : isDone ? "green" : "gray"} />
                   </div>
                   <div style={{ color: "#64748b", fontSize: 10.5 }}>{b.startTime}~{b.endTime}</div>
-                  {lesson && <div style={{ color: "#1e3a8a", fontWeight: 700, marginTop: 2 }}>{lesson.className} · {lesson.subject}</div>}
+                  {lesson && (() => {
+                    const isCre = ["창체", "창의적", "자율", "자치", "동아리", "진로", "봉사", "스포츠"].some((kw) => String(lesson.subject || "").includes(kw));
+                    const topicEv = isCre
+                      ? todayEvents.find((ev) => {
+                          const sp = Number(ev.startPeriod || 0);
+                          const ep = Number(ev.endPeriod || sp);
+                          return sp === 0 || (b.period >= sp && b.period <= ep);
+                        })
+                      : null;
+                    return (
+                      <div style={{ color: "#1e3a8a", fontWeight: 700, marginTop: 2 }}>
+                        {lesson.className} · {lesson.subject}
+                        {topicEv && <div style={{ color: "#087f5b", fontSize: 10.5, fontWeight: 700, marginTop: 1 }}>주제: {topicEv.title}</div>}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

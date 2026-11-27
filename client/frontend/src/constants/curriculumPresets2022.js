@@ -14,8 +14,7 @@ export const MIDDLE_CURRICULUM_PRESET = [
   { id: "mid-art", group: "예술", subject: "미술", shortSubject: "미술", gradeHours: { 1: 2, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, dedicatedRoom: "미술실", blockHours: 1 },
   { id: "mid-eng", group: "영어", subject: "영어", shortSubject: "영어", gradeHours: { 1: 3, 2: 4, 3: 4 }, gradeHasExam: { 1: false, 2: true, 3: true }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
   { id: "mid-sel", group: "선택", subject: "진로와 직업", shortSubject: "진로", gradeHours: { 1: 1, 2: 1, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
-  { id: "mid-cre-auto", group: "창체", subject: "자율·자치활동", shortSubject: "자율", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
-  { id: "mid-cre-club", group: "창체", subject: "동아리활동", shortSubject: "동아리", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
+  { id: "mid-cre", group: "창체", subject: "창의적 체험활동", shortSubject: "창체", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
   { id: "mid-cre-sport", group: "창체", subject: "학교스포츠클럽", shortSubject: "스포츠", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isFreeSemester: { 1: true }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
 ];
 
@@ -36,9 +35,7 @@ export const HIGH_CURRICULUM_PRESET = [
   { id: "high-art", group: "예술", subject: "음악", shortSubject: "음악", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "음악실", blockHours: 1 },
   { id: "high-inf", group: "기술·가정/정보", subject: "정보", shortSubject: "정보", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "컴퓨터실", blockHours: 2 },
   { id: "high-sel", group: "교양", subject: "진로와 직업", shortSubject: "진로", gradeHours: { 1: 0, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, dedicatedRoom: "", blockHours: 1 },
-  { id: "high-cre-auto", group: "창체", subject: "자율·자치활동", shortSubject: "자율", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
-  { id: "high-cre-club", group: "창체", subject: "동아리활동", shortSubject: "동아리", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
-  { id: "high-cre-career", group: "창체", subject: "진로활동", shortSubject: "진로", gradeHours: { 1: 1, 2: 1, 3: 1 }, gradeHasExam: { 1: false, 2: false, 3: false }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
+  { id: "high-cre", group: "창체", subject: "창의적 체험활동", shortSubject: "창체", gradeHours: { 1: 3, 2: 3, 3: 3 }, gradeHasExam: { 1: false, 2: false, 3: false }, isNonGraded: true, dedicatedRoom: "", blockHours: 1 },
 ];
 
 export const DAILY_LIMIT_PRESETS = {
@@ -83,12 +80,13 @@ export const FREE_SEMESTER_ACTIVITIES_PRESET = [
   { id: "free-club", group: "자유학기", subject: "자유학기(동아리)", shortSubject: "동아리", blockHours: 2, defaultHours: 2, isNonGraded: true },
 ];
 
-// 2022 개정 교육과정 창체 4영역 원클릭 추가 프리셋 (단축명: 자율 · 동아리 · 진로 · 스포츠)
+// 2022 개정 교육과정 창체(통합/세부) · 스포츠클럽 원클릭 추가 프리셋
 export const CREATIVE_ACTIVITY_PRESETS = [
+  { id: "cre-all", group: "창체", subject: "창의적 체험활동", shortSubject: "창체", gradeHours: { 1: 2, 2: 2, 3: 2 }, isNonGraded: true, blockHours: 1 },
+  { id: "cre-sport", group: "창체", subject: "학교스포츠클럽", shortSubject: "스포츠", gradeHours: { 1: 1, 2: 1, 3: 1 }, isNonGraded: true, blockHours: 1 },
   { id: "cre-auto", group: "창체", subject: "자율·자치활동", shortSubject: "자율", gradeHours: { 1: 1, 2: 1, 3: 1 }, isNonGraded: true, blockHours: 1 },
   { id: "cre-club", group: "창체", subject: "동아리활동", shortSubject: "동아리", gradeHours: { 1: 1, 2: 1, 3: 1 }, isNonGraded: true, blockHours: 1 },
   { id: "cre-career", group: "창체", subject: "진로활동", shortSubject: "진로", gradeHours: { 1: 1, 2: 1, 3: 1 }, isNonGraded: true, blockHours: 1 },
-  { id: "cre-sport", group: "창체", subject: "학교스포츠클럽", shortSubject: "스포츠", gradeHours: { 1: 1, 2: 1, 3: 1 }, isNonGraded: true, blockHours: 1 },
 ];
 
 // 2022 개정 교육과정 중학교 학교자율시간 기본 프리셋 (학교별 과목·활동명으로 수정 가능)

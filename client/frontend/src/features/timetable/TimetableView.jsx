@@ -28,6 +28,7 @@ export default function TimetableView({
   cells,
   teachers,
   requests,
+  events = [],
   bellSchedule,
   schoolConfig,
   requestedSubTab = "",
@@ -414,6 +415,7 @@ export default function TimetableView({
               teachersMap={teachersMap}
               bellSchedule={bellSchedule}
               schoolConfig={schoolConfig}
+              weekEvents={events}
               filterClass={filterClass}
               weekStart={selectedWeekStart}
               onSelectCell={(c) => { setSelectedCellId(c.id); setSourceId(c.id); }}

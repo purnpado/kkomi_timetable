@@ -183,6 +183,26 @@ export default function CalendarEventForm({
         <button type="button" className="btn btn-sm" onClick={onCancel}><X size={14} /> 닫기</button>
       </div>
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="surface-flat" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "6px 10px" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>창체·범교과 주제 빠른 채우기:</span>
+          {[
+            { title: "학급자치활동", dept: "생활인권부" },
+            { title: "학교폭력예방교육(범교과)", dept: "생활인권부" },
+            { title: "진로탐색활동", dept: "진로진학부" },
+            { title: "봉사·환경정화활동", dept: "창의체험부" },
+            { title: "안전·성교육(범교과)", dept: "안전생활부" },
+          ].map((preset) => (
+            <button
+              key={preset.title}
+              type="button"
+              className="btn btn-sm"
+              style={{ fontSize: 11.5, padding: "3px 8px" }}
+              onClick={() => setForm((p) => ({ ...p, title: preset.title, department: preset.dept, linkType: "SIMPLE_NOTICE", targetGrades: [1, 2, 3] }))}
+            >
+              + {preset.title}
+            </button>
+          ))}
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10 }}>
           <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="행사명 (예: 1학년 현장체험학습)" required />
           <input className="input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="주관 부서" />

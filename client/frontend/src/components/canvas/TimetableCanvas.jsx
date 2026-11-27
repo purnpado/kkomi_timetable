@@ -23,13 +23,46 @@ function formatHeaderMD(weekStart, dayIdx) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+function formatDateISO(weekStart, dayIdx) {
+  if (!weekStart) return "";
+  const d = new Date(`${weekStart}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
+  d.setDate(d.getDate() + dayIdx);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function isCreativeLesson(subject = "") {
+  return ["창체", "창의적", "자율", "자치", "동아리", "진로", "봉사", "스포츠"].some((kw) => String(subject).includes(kw));
+}
+
+function findCreativeTopicForCell(weekEvents, dateISO, period, cell) {
+  if (!dateISO || !cell || !isCreativeLesson(cell.subject)) return "";
+  const grade = Number(cell.grade || String(cell.className || "").split("-")[0] || 0);
+  const match = (weekEvents || []).find((ev) => {
+    if (!ev || ev.status === "REJECTED") return false;
+    const startD = ev.eventDate || "";
+    const endD = ev.endDate || startD;
+    if (!startD || dateISO < startD || dateISO > endD) return false;
+    const sp = Number(ev.startPeriod || 0);
+    const ep = Number(ev.endPeriod || sp);
+    if (sp > 0 && (period < sp || period > ep)) return false;
+    const classes = ev.targetClasses || [];
+    const grades = ev.targetGrades || [];
+    if (classes.length > 0 && !classes.includes(cell.className)) return false;
+    if (grades.length > 0 && grade > 0 && !grades.includes(grade)) return false;
+    return true;
+  });
+  return match?.title || "";
+}
+
 // TimetableCanvas는 HTML5 Canvas 60fps Pointer Events 기반 HiDPI 시간표 그리드입니다.
-// 비동기 신호등 판정 중에도 블록이 마우스를 지연 없이 즉시 추적하며, 7~8교시 및 비수업(X) 교시를 반영합니다.
+// 비동기 신호등 판정 중에도 블록이 마우스를 지연 없이 즉시 추적하며, 7~8교시·비수업(X) 및 주차별 창체·범교과 주제를 반영합니다.
 export default function TimetableCanvas({
   cells,
   teachersMap,
   bellSchedule = [],
   schoolConfig = null,
+  weekEvents = [],
   filterClass,
   weekStart = "",
   onSelectCell,
@@ -197,10 +230,15 @@ export default function TimetableCanvas({
             : `${cell.className} · ${tName}${isSpecialRoom ? ` (${cell.room})` : ""}`;
           const subMaxChars = Math.max(16, Math.floor((colW - 18) / 7.5));
           ctx.fillText(subLine.slice(0, subMaxChars), x + 10, y + 36);
+          const creativeTopic = !cell.blockedBy ? findCreativeTopicForCell(weekEvents, formatDateISO(weekStart, dIdx), p, cell) : "";
           if (cell.changeNote) {
             ctx.fillStyle = "#b86e00";
             ctx.font = "bold 10px Pretendard, sans-serif";
             ctx.fillText(cell.changeNote.slice(0, subMaxChars + 3), x + 10, y + 50);
+          } else if (creativeTopic) {
+            ctx.fillStyle = "#087f5b";
+            ctx.font = "bold 10.5px Pretendard, sans-serif";
+            ctx.fillText(`주제: ${creativeTopic}`.slice(0, subMaxChars + 3), x + 10, y + 50);
           } else if (cell.coTeacherId || (cell.coTeacherIds && cell.coTeacherIds.length > 0) || cell.electiveGroup || cell.blockGroupID) {
             ctx.fillStyle = "#5f3dc4";
             ctx.font = "10.5px Pretendard, sans-serif";
@@ -232,7 +270,7 @@ export default function TimetableCanvas({
       ctx.fillText(`${dragState.sourceCell.subject} (${dragState.sourceCell.className})`, dragState.x, dragState.y + 4);
       ctx.restore();
     }
-  }, [visibleCells, periods, activeGrade, schoolConfig, hoverInfo, dragState, teachersMap, bellSchedule, weekStart, canvasWidth, canvasHeight]);
+  }, [visibleCells, periods, activeGrade, schoolConfig, weekEvents, hoverInfo, dragState, teachersMap, bellSchedule, weekStart, canvasWidth, canvasHeight]);
 
   const coordToSlot = (clientX, clientY) => {
     const rect = canvasRef.current.getBoundingClientRect();
