@@ -110,10 +110,10 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
       });
       const res = await resp.json();
       if (!resp.ok) throw new Error(res.error || "학사일정 엑셀 업로드 실패");
-      onNotify("학사일정 엑셀 반입 완료", `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 등록되었습니다.`);
+      onNotify("학사일정 엑셀 업로드 완료", `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 등록되었습니다.`);
       onRefresh();
     } catch (err) {
-      onNotify("엑셀 반입 실패", err.message, true);
+      onNotify("엑셀 업로드 실패", err.message, true);
     }
   };
 
@@ -214,11 +214,11 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
             {isEventAdmin && (
               <>
                 <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <Upload size={13} /> 엑셀 반입
+                  <Upload size={13} /> 엑셀 업로드
                   <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
                 </label>
                 <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <FileText size={13} /> 한글(.hwpx) 반입
+                  <FileText size={13} /> 한글(.hwpx) 업로드
                   <input type="file" accept=".hwpx" style={{ display: "none" }} onChange={(e) => { handleParseCalendarHWPX(e.target.files?.[0]); e.target.value = ""; }} />
                 </label>
               </>

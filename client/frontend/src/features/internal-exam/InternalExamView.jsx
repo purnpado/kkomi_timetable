@@ -161,13 +161,13 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
         body: form,
       });
       const res = await resp.json();
-      if (!resp.ok) throw new Error(res.error || "시험시간표 엑셀 반입 실패");
+      if (!resp.ok) throw new Error(res.error || "시험시간표 엑셀 업로드 실패");
       if (Array.isArray(res.specs) && res.specs.length > 0) {
         setSpecs(res.specs);
-        onNotifyRef.current?.("시험시간표 엑셀 반입 완료", `${res.importedCount}개 교시가 편성표에 채워졌습니다. [규칙·다중일 통합 자동 배정]을 눌러 확정하세요.`);
+        onNotifyRef.current?.("시험시간표 엑셀 업로드 완료", `${res.importedCount}개 교시가 편성표에 채워졌습니다. [규칙·다중일 통합 자동 배정]을 눌러 확정하세요.`);
       }
     } catch (err) {
-      onNotifyRef.current?.("엑셀 반입 실패", err.message, true);
+      onNotifyRef.current?.("엑셀 업로드 실패", err.message, true);
     }
   };
 
@@ -256,7 +256,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
               )}
               {isExamAdmin && (
                 <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <Upload size={13} /> 엑셀 반입
+                  <Upload size={13} /> 엑셀 업로드
                   <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportSpecsXLSX(e.target.files?.[0]); e.target.value = ""; }} />
                 </label>
               )}
