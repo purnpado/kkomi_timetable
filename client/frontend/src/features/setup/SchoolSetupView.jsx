@@ -127,12 +127,14 @@ export default function SchoolSetupView({
         <div className="setup-stepper">
           {progress.steps.map((st) => {
             const active = st.stepNo === step;
-            const tone = st.status === "done" ? "green" : active ? "blue" : st.status === "in_progress" ? "amber" : "gray";
+            const done = st.status === "done";
+            const tone = done ? "green" : active ? "blue" : st.status === "in_progress" ? "amber" : "gray";
             return (
               <button
                 key={st.id}
                 type="button"
-                className={`setup-step-btn ${active ? "active" : ""} ${st.status === "done" ? "done" : ""}`}
+                className={`setup-step-btn ${active ? "active" : ""} ${done ? "done" : ""}`}
+                aria-current={active ? "step" : undefined}
                 onClick={() => {
                   if (st.stepNo === 5) {
                     onNavigate?.("timetable-planning", { subTab: "curriculum" });
@@ -142,10 +144,12 @@ export default function SchoolSetupView({
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, width: "100%" }}>
-                  <span style={{ fontWeight: 800, fontSize: 12.5 }}>{st.stepNo}. {st.shortTitle}</span>
-                  <StatusDot tone={tone} />
+                  <span style={{ fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" }}>
+                    {st.stepNo}. {st.shortTitle}
+                  </span>
+                  {done ? <CheckCircle2 size={14} color="#099268" aria-label="완료" /> : <StatusDot tone={tone} />}
                 </div>
-                <div style={{ fontSize: 11, color: "#475569", marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
+                <div style={{ fontSize: 11.5, color: "#475569", marginTop: 4, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {st.badgeText}
                 </div>
               </button>
@@ -188,8 +192,8 @@ export default function SchoolSetupView({
         />
       )}
 
-      <div className="card no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        <div style={{ display: "flex", gap: 8 }}>
+      <div className="setup-sticky-bar no-print">
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button type="button" className="btn btn-sm" disabled={step <= 1} onClick={() => setStep((s) => Math.max(1, s - 1))}>
             <ArrowLeft size={13} /> 이전 단계
           </button>
@@ -198,6 +202,7 @@ export default function SchoolSetupView({
               <Save size={13} /> {saving ? "저장 중..." : "현재 설정 저장"}
             </button>
           )}
+          {dirty && <span className="badge badge-amber">저장되지 않은 변경 있음</span>}
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

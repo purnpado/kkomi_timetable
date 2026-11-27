@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Building2, Layers, Plus } from "lucide-react";
-import { DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
+import { Building2, Layers, Plus, Trash2 } from "lucide-react";
+import { DAILY_LIMIT_PRESETS, getCurriculumGradeTotals, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { isFacultyTeacher } from "../../events/eventStore";
-import { HelpTip, SwitchToggle } from "../../components/ui/SmartVisualKit";
+import { HelpTip, NumberStepper, SwitchToggle } from "../../components/ui/SmartVisualKit";
 
 const DAY_LABELS = [
   { key: 1, label: "월" },
@@ -12,13 +12,19 @@ const DAY_LABELS = [
   { key: 5, label: "금" },
 ];
 
-// Step2ClassesRoomsPanel은 2단계(학년별 학급수 · 가상 선택반 · 요일별 기준시수 · 특별실) 설정 패널입니다.
+// Step2ClassesRoomsPanel은 2단계(학년별 학급수 · 요일별 기준시수 · 특별실)를 1단 여유 배치와 스테퍼 입력기로 제공합니다.
 export default function Step2ClassesRoomsPanel({ config, teachers = [], onChangeConfig }) {
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomSubj, setNewRoomSubj] = useState("과학");
   const [newRoomMax, setNewRoomMax] = useState(1);
 
+  const hasVirtualAny = [1, 2, 3].some((g) => Number(config?.virtualClassCounts?.[g] || 0) > 0);
+  const [showVirtualCol, setShowVirtualCol] = useState(config?.schoolLevel === "HIGH" || hasVirtualAny);
+
   const facultyList = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
+  const dailyTotals = getDailyLimitTotals(config?.dailyPeriodLimits || {});
+  const currTotals = useMemo(() => getCurriculumGradeTotals(config?.curriculumSubjects || []), [config?.curriculumSubjects]);
+  const totalClasses = [1, 2, 3].reduce((acc, g) => acc + Number(config?.gradeClassCounts?.[g] || 0), 0);
 
   const updateSpecialRoom = (rmId, patch) => {
     onChangeConfig({
@@ -26,9 +32,6 @@ export default function Step2ClassesRoomsPanel({ config, teachers = [], onChange
       specialRooms: (config.specialRooms || []).map((r) => (r.id === rmId ? { ...r, ...patch } : r)),
     });
   };
-
-  const dailyTotals = getDailyLimitTotals(config?.dailyPeriodLimits || {});
-  const totalClasses = [1, 2, 3].reduce((acc, g) => acc + Number(config?.gradeClassCounts?.[g] || 0), 0);
 
   const applyDailyPreset = (presetKey) => {
     const preset = DAILY_LIMIT_PRESETS[presetKey];
@@ -43,118 +46,172 @@ export default function Step2ClassesRoomsPanel({ config, teachers = [], onChange
     });
   };
 
+  const handleAddRoom = (e) => {
+    e.preventDefault();
+    if (!newRoomName.trim()) return;
+    const next = [
+      ...(config.specialRooms || []),
+      {
+        id: `rm-${Date.now()}`,
+        name: newRoomName.trim(),
+        subject: newRoomSubj.trim(),
+        capacity: 35,
+        maxConcurrent: Math.max(1, Number(newRoomMax) || 1),
+      },
+    ];
+    onChangeConfig({ ...config, specialRooms: next });
+    setNewRoomName("");
+    setNewRoomMax(1);
+  };
+
   return (
-    <div className="grid-2">
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Layers size={16} color="#3b5bdb" />
-            <h3 style={{ margin: 0, fontSize: 15 }}>2-1. 학년별 학급수 & 요일별 기준 시수</h3>
-            <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>총 {totalClasses}학급</span>
+        <div className="setup-section-head">
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Layers size={16} color="#3b5bdb" />
+              <h3 style={{ margin: 0, fontSize: 15.5 }}>2-1. 학년별 학급수 & 요일별 기준 시수</h3>
+              <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>총 {totalClasses}학급</span>
+              <HelpTip
+                label="요일별 기준 시수"
+                text="각 학년이 월~금요일에 몇 교시까지 수업하는지 입력합니다. 주당 합계는 3단계 교육과정 편제표 총 시수와 자동으로 대조됩니다."
+              />
+            </div>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              자주 쓰는 표준 시수 버튼을 누른 뒤 우리 학교 요일별 교시 수만 살짝 조정하면 간편합니다.
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-            {Object.entries(DAILY_LIMIT_PRESETS).map(([k, p]) => (
-              <button key={k} type="button" className="btn btn-sm" style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => applyDailyPreset(k)}>
-                {p.label}
-              </button>
-            ))}
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <SwitchToggle
+              checked={showVirtualCol}
+              onCheckedChange={setShowVirtualCol}
+              label="가상(선택)반 열 표시"
+            />
           </div>
         </div>
 
-        <table className="table">
-          <thead>
-            <tr>
-              <th>학년</th>
-              <th>실제 학급수</th>
-              <th>가상(선택)반</th>
-              {DAY_LABELS.map((d) => <th key={d.key}>{d.label}</th>)}
-              <th>주 계</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[1, 2, 3].map((g) => {
-              const limits = config.dailyPeriodLimits?.[g] || { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6 };
-              return (
-                <tr key={g}>
-                  <td><b>{g}학년</b></td>
-                  <td>
-                    <input
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={20}
-                      style={{ width: 56, padding: "4px 6px", fontVariantNumeric: "tabular-nums" }}
-                      value={config.gradeClassCounts?.[g] ?? 0}
-                      onChange={(e) =>
-                        onChangeConfig({
-                          ...config,
-                          gradeClassCounts: { ...(config.gradeClassCounts || {}), [g]: Math.max(0, Number(e.target.value) || 0) },
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={15}
-                      style={{ width: 56, padding: "4px 6px", fontVariantNumeric: "tabular-nums" }}
-                      value={config.virtualClassCounts?.[g] ?? 0}
-                      onChange={(e) =>
-                        onChangeConfig({
-                          ...config,
-                          virtualClassCounts: { ...(config.virtualClassCounts || {}), [g]: Math.max(0, Number(e.target.value) || 0) },
-                        })
-                      }
-                    />
-                  </td>
-                  {DAY_LABELS.map((d) => (
-                    <td key={d.key}>
-                      <input
-                        className="input"
-                        type="number"
+        <div className="surface-flat" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginRight: 4 }}>빠른 시수 프리셋:</span>
+          {Object.entries(DAILY_LIMIT_PRESETS).map(([k, p]) => (
+            <button key={k} type="button" className="btn btn-sm" onClick={() => applyDailyPreset(k)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th style={{ width: 78 }}>학년</th>
+                <th>실제 학급수</th>
+                {showVirtualCol && <th>가상(선택)반</th>}
+                {DAY_LABELS.map((d) => (
+                  <th key={d.key} style={{ textAlign: "center" }}>{d.label}요일</th>
+                ))}
+                <th style={{ textAlign: "right" }}>주당 합계</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[1, 2, 3].map((g) => {
+                const limits = config.dailyPeriodLimits?.[g] || { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6 };
+                const totalH = dailyTotals[g];
+                const currH = currTotals[g];
+                const hasCurr = (config?.curriculumSubjects || []).length > 0 && currH > 0;
+                const matched = hasCurr && currH === totalH;
+                const badgeTone = !hasCurr ? "blue" : matched ? "green" : "amber";
+                return (
+                  <tr key={g}>
+                    <td style={{ fontWeight: 800, whiteSpace: "nowrap" }}>{g}학년</td>
+                    <td>
+                      <NumberStepper
+                        value={config.gradeClassCounts?.[g] ?? 0}
                         min={0}
-                        max={8}
-                        style={{ width: 46, padding: "4px 5px", fontVariantNumeric: "tabular-nums" }}
-                        value={limits[d.key] ?? 6}
-                        onChange={(e) =>
+                        max={20}
+                        ariaLabel={`${g}학년 실제 학급수`}
+                        onChange={(val) =>
                           onChangeConfig({
                             ...config,
-                            dailyPeriodLimits: {
-                              ...(config.dailyPeriodLimits || {}),
-                              [g]: { ...limits, [d.key]: Math.max(0, Number(e.target.value) || 0) },
-                            },
+                            gradeClassCounts: { ...(config.gradeClassCounts || {}), [g]: val },
                           })
                         }
                       />
                     </td>
-                  ))}
-                  <td>
-                    <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {dailyTotals[g]}시간
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div style={{ fontSize: 12, color: "#64748b", marginTop: 10 }}>
-          요일별 기준 시수 합계는 3단계 교육과정 편제표 총 시수와 자동 대조됩니다.
+                    {showVirtualCol && (
+                      <td>
+                        <NumberStepper
+                          value={config.virtualClassCounts?.[g] ?? 0}
+                          min={0}
+                          max={15}
+                          ariaLabel={`${g}학년 가상 선택반`}
+                          onChange={(val) =>
+                            onChangeConfig({
+                              ...config,
+                              virtualClassCounts: { ...(config.virtualClassCounts || {}), [g]: val },
+                            })
+                          }
+                        />
+                      </td>
+                    )}
+                    {DAY_LABELS.map((d) => (
+                      <td key={d.key} style={{ textAlign: "center" }}>
+                        <NumberStepper
+                          value={limits[d.key] ?? 6}
+                          min={0}
+                          max={8}
+                          ariaLabel={`${g}학년 ${d.label}요일 교시`}
+                          onChange={(val) =>
+                            onChangeConfig({
+                              ...config,
+                              dailyPeriodLimits: {
+                                ...(config.dailyPeriodLimits || {}),
+                                [g]: { ...limits, [d.key]: val },
+                              },
+                            })
+                          }
+                        />
+                      </td>
+                    ))}
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span className={`badge badge-${badgeTone}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {totalH}시간
+                        </span>
+                        {hasCurr && !matched && (
+                          <span style={{ fontSize: 11, color: "#b85c00", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                            (편제 {currH}h)
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 
       <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
-            <Building2 size={15} /> 2-2. 교과교실제 · 특별실(동시수용)
-            <HelpTip
-              label="교과교실제 안내"
-              text="교과교실제를 켜면 체육관·과학실 등 특별실의 동시 수용 한도까지 시간표 중복을 차단하고, 끄면 일반 학급교실 기준으로 편성합니다."
-            />
-          </h3>
+        <div className="setup-section-head">
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Building2 size={16} color="#3b5bdb" />
+              <h3 style={{ margin: 0, fontSize: 15.5 }}>2-2. 특별실 · 교과교실제 관리</h3>
+              <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {(config.specialRooms || []).length}실 등록됨
+              </span>
+              <HelpTip
+                label="교과교실제 · 특별실 예약 연동"
+                text="교과교실제를 켜면 체육관·과학실 등 특별실의 동시 수용 한도까지 시간표 중복을 차단하며, 담당교사·승인 방식을 지정하면 특별실 예약 메뉴와 자동 연동됩니다."
+              />
+            </div>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              과학실·음악실·체육관 등 공용 특별실을 등록하고, 필요 시 예약 승인 담당교사를 지정하세요.
+            </div>
+          </div>
           <SwitchToggle
             checked={config.subjectClassroomMode !== false}
             onCheckedChange={(checked) => onChangeConfig({ ...config, subjectClassroomMode: checked })}
@@ -162,94 +219,109 @@ export default function Step2ClassesRoomsPanel({ config, teachers = [], onChange
           />
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 74px auto", gap: 6, marginBottom: 12 }}>
-          <input className="input" placeholder="강의실명 (예: 과학실1)" value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} />
-          <input className="input" placeholder="담당과목" value={newRoomSubj} onChange={(e) => setNewRoomSubj(e.target.value)} />
+        <form
+          onSubmit={handleAddRoom}
+          className="surface-flat"
+          style={{ display: "grid", gridTemplateColumns: "minmax(160px, 1.4fr) minmax(120px, 1fr) auto auto", gap: 8, alignItems: "center", marginBottom: 14 }}
+        >
           <input
             className="input"
-            type="number"
-            min={1}
-            max={10}
-            title="동시 수용 학급수"
-            value={newRoomMax}
-            onChange={(e) => setNewRoomMax(e.target.value)}
-            placeholder="동시"
+            placeholder="특별실명 (예: 과학실1, 컴퓨터실)"
+            value={newRoomName}
+            onChange={(e) => setNewRoomName(e.target.value)}
+            required
           />
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            onClick={() => {
-              if (!newRoomName.trim()) return;
-              const next = [
-                ...(config.specialRooms || []),
-                { id: `rm-${Date.now()}`, name: newRoomName.trim(), subject: newRoomSubj.trim(), capacity: 35, maxConcurrent: Number(newRoomMax) || 1 },
-              ];
-              onChangeConfig({ ...config, specialRooms: next });
-              setNewRoomName("");
-              setNewRoomMax(1);
-            }}
-          >
-            <Plus size={13} /> 추가
+          <input
+            className="input"
+            placeholder="관련 교과 (예: 과학, 정보)"
+            value={newRoomSubj}
+            onChange={(e) => setNewRoomSubj(e.target.value)}
+          />
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>동시 수용</span>
+            <NumberStepper value={newRoomMax} min={1} max={10} ariaLabel="동시 수용 학급수" onChange={setNewRoomMax} />
+          </div>
+          <button type="submit" className="btn btn-sm btn-primary">
+            <Plus size={13} /> 특별실 추가
           </button>
-        </div>
+        </form>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
-          {(config.specialRooms || []).length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "#64748b" }}>등록된 특별실이 없습니다. 위 입력 칸에서 추가하세요.</div>
-          ) : (
-            (config.specialRooms || []).map((rm) => (
-              <div
-                key={rm.id}
-                style={{
-                  display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap",
-                  padding: "6px 8px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: 12,
-                }}
-              >
-                <div>
-                  <b>{rm.name}</b>{" "}
-                  <span style={{ color: "#64748b", fontSize: 11 }}>({rm.subject || "공용"} · 동시 {rm.maxConcurrent || 1}팀)</span>
-                </div>
-                <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
-                  <select
-                    className="select"
-                    style={{ width: 112, padding: "3px 5px", fontSize: 11 }}
-                    title="특별실 담당교사"
-                    value={rm.managerTeacherId || ""}
-                    onChange={(e) => {
-                      const tid = e.target.value;
-                      const found = facultyList.find((t) => t.id === tid);
-                      updateSpecialRoom(rm.id, {
-                        managerTeacherId: tid,
-                        managerTeacherName: found?.name || "",
-                      });
-                    }}
-                  >
-                    <option value="">담당교사 없음</option>
-                    {facultyList.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.subject || "교원"})</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className={`badge ${rm.requireApproval ? "badge-amber" : "badge-green"}`}
-                    style={{ cursor: "pointer", border: 0, fontSize: 10.5 }}
-                    title="클릭하여 즉시 예약 / 담당교사 승인 필요 전환"
-                    onClick={() => updateSpecialRoom(rm.id, { requireApproval: !rm.requireApproval })}
-                  >
-                    {rm.requireApproval ? "승인 필요" : "즉시 예약"}
-                  </button>
-                  <button
-                    type="button"
-                    style={{ border: "none", background: "none", cursor: "pointer", color: "#e03131", fontWeight: 700 }}
-                    onClick={() => onChangeConfig({ ...config, specialRooms: (config.specialRooms || []).filter((r) => r.id !== rm.id) })}
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+        {(config.specialRooms || []).length === 0 ? (
+          <div style={{ textAlign: "center", padding: "22px 12px", color: "#64748b", fontSize: 13 }}>
+            등록된 특별실이 없습니다. 위 입력 칸에서 과학실·컴퓨터실·체육관 등을 추가해 주세요.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>특별실명</th>
+                  <th>관련 교과</th>
+                  <th>동시 수용</th>
+                  <th>예약 담당교사</th>
+                  <th>예약 승인 방식</th>
+                  <th style={{ width: 56, textAlign: "center" }}>삭제</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(config.specialRooms || []).map((rm) => (
+                  <tr key={rm.id}>
+                    <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{rm.name}</td>
+                    <td style={{ color: "#475569", whiteSpace: "nowrap" }}>{rm.subject || "공용"}</td>
+                    <td>
+                      <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+                        동시 {rm.maxConcurrent || 1}팀
+                      </span>
+                    </td>
+                    <td>
+                      <select
+                        className="select"
+                        style={{ maxWidth: 190, padding: "5px 8px", fontSize: 12.5 }}
+                        aria-label={`${rm.name} 담당교사`}
+                        value={rm.managerTeacherId || ""}
+                        onChange={(e) => {
+                          const tid = e.target.value;
+                          const found = facultyList.find((t) => t.id === tid);
+                          updateSpecialRoom(rm.id, {
+                            managerTeacherId: tid,
+                            managerTeacherName: found?.name || "",
+                          });
+                        }}
+                      >
+                        <option value="">담당교사 미지정</option>
+                        {facultyList.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name} ({t.subject || "교원"})</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`badge ${rm.requireApproval ? "badge-amber" : "badge-green"}`}
+                        style={{ cursor: "pointer", border: 0 }}
+                        title="클릭하여 즉시 예약 / 담당교사 승인 필요 전환"
+                        onClick={() => updateSpecialRoom(rm.id, { requireApproval: !rm.requireApproval })}
+                      >
+                        {rm.requireApproval ? "담당교사 승인 필요" : "즉시 예약"}
+                      </button>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        style={{ padding: "4px 7px" }}
+                        aria-label={`${rm.name} 삭제`}
+                        onClick={() => onChangeConfig({ ...config, specialRooms: (config.specialRooms || []).filter((r) => r.id !== rm.id) })}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

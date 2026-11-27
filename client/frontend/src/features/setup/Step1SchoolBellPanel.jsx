@@ -67,27 +67,31 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+        <div className="setup-section-head">
           <div>
             <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
               <Building2 size={16} color="#3b5bdb" /> 1-1. 학교 기본 정보 · 학교급 선택
             </h3>
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-              입력한 학교명은 모든 공문·한글(.hwpx)·엑셀(.xlsx)·인쇄물 상단에 자동 반영됩니다.
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              입력한 학교명과 학기 정보는 공문·한글(.hwpx)·엑셀·인쇄물 상단에 자동 반영됩니다.
             </div>
           </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-sm" onClick={() => handleApplyLevelBell(schoolLevel)}>
-              <Clock size={13} /> {schoolLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과시간 즉시 적용
-            </button>
-            <button type="button" className="btn btn-sm" onClick={handleApplyLevelCurriculum}>
-              <Sparkles size={13} /> {schoolLevel === "MIDDLE" ? "중학교" : "고등학교"} 2022 표준 편제표 함께 채우기
-            </button>
+          <div className="segmented-control" role="group" aria-label="학기 선택">
+            {[1, 2].map((sem) => (
+              <button
+                key={sem}
+                type="button"
+                className={`segmented-btn ${(Number(config.semester) || 1) === sem ? "active" : ""}`}
+                onClick={() => onChangeConfig({ ...config, semester: sem })}
+              >
+                {sem}학기
+              </button>
+            ))}
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1.5fr) 110px 110px", gap: 10, marginBottom: 12 }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 1.8fr) 130px", gap: 12, marginBottom: 14 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12, fontWeight: 700, color: "#334155" }}>
             학교명
             <input
               className="input"
@@ -96,43 +100,33 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
               onChange={(e) => onChangeConfig({ ...config, schoolName: e.target.value })}
             />
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12, fontWeight: 700, color: "#334155" }}>
             학년도
             <input
               className="input"
               type="number"
               min={2020}
               max={2040}
+              style={{ fontVariantNumeric: "tabular-nums" }}
               value={config.academicYear || 2026}
               onChange={(e) => onChangeConfig({ ...config, academicYear: Number(e.target.value) || 2026 })}
             />
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700 }}>
-            학기
-            <select
-              className="select"
-              value={config.semester || 1}
-              onChange={(e) => onChangeConfig({ ...config, semester: Number(e.target.value) || 1 })}
-            >
-              <option value={1}>1학기</option>
-              <option value={2}>2학기</option>
-            </select>
-          </label>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10, marginBottom: 12 }}>
           {[
             {
               key: "MIDDLE",
               title: "중학교 과정",
               badge: "45분 수업 · 자유학기제",
-              desc: "45분 일과, 2022 중학교 편제(국·사/역/도·수·과/기가/정·체·예·영) 및 자유학기제(무시험 학년)를 기본 제공합니다.",
+              desc: "45분 일과, 2022 중학교 편제 및 자유학기제(무시험 학년)를 기본 제공합니다.",
             },
             {
               key: "HIGH",
               title: "고등학교 과정",
               badge: "50분 수업 · 선택과목",
-              desc: "50분 일과, 2022 고등학교 공통/선택 편제 및 가상 선택반 시간표 연동 옵션을 기본 제공합니다.",
+              desc: "50분 일과, 2022 고등학교 공통/선택 편제 및 가상 선택반 연동을 기본 제공합니다.",
             },
           ].map((lvl) => {
             const active = schoolLevel === lvl.key;
@@ -143,17 +137,18 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
                 onClick={() => onChangeConfig({ ...config, schoolLevel: lvl.key })}
                 style={{
                   textAlign: "left",
-                  padding: "12px 14px",
+                  padding: "13px 15px",
                   borderRadius: 12,
                   cursor: "pointer",
                   fontFamily: "inherit",
                   border: active ? "2px solid var(--primary)" : "1px solid var(--border)",
                   background: active ? "var(--primary-soft)" : "#f8fafc",
+                  transition: "border-color 0.14s var(--ease-out), background-color 0.14s var(--ease-out)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
                   <b style={{ fontSize: 14, color: active ? "#1e3a8a" : "#0f172a", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    {active && <CheckCircle2 size={14} color="#3b5bdb" />}
+                    {active && <CheckCircle2 size={15} color="#3b5bdb" />}
                     {lvl.title}
                   </b>
                   <span className={`badge ${active ? "badge-blue" : "badge-gray"}`}>{lvl.badge}</span>
@@ -162,6 +157,20 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
               </button>
             );
           })}
+        </div>
+
+        <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "#475569", fontWeight: 600 }}>
+            처음 시작하신다면 학교급에 맞는 표준 일과·편제표를 한 번에 채울 수 있습니다.
+          </span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm" onClick={() => handleApplyLevelBell(schoolLevel)}>
+              <Clock size={13} /> {schoolLevel === "MIDDLE" ? "중학교 45분" : "고등학교 50분"} 일과 적용
+            </button>
+            <button type="button" className="btn btn-sm" onClick={handleApplyLevelCurriculum}>
+              <Sparkles size={13} /> 2022 표준 편제표 채우기
+            </button>
+          </div>
         </div>
       </div>
 

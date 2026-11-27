@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { BookOpenCheck, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
-import { deriveShortSubject, findSubjectMeta, getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { BookOpenCheck, ChevronDown, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
 import {
   cloneCurriculumPreset,
   FREE_SEMESTER_ACTIVITIES_PRESET,
@@ -11,8 +12,9 @@ import {
 } from "../../constants/curriculumPresets2022";
 import { getAuthToken } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
-import { ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
+import { HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import CurriculumImportModal from "./CurriculumImportModal";
+import Step3AddSubjectFold from "./Step3AddSubjectFold";
 
 // Step3CurriculumMatrixPanel은 3단계(2022 개정 교육과정 편제표 매트릭스·학년별 기준 시수 대조·지필평가 여부) 설정 패널입니다.
 export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, onChangeConfig, onNotify }) {
@@ -24,11 +26,6 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     [schoolLevel]
   );
 
-  const [newGroup, setNewGroup] = useState("국어");
-  const [newSubject, setNewSubject] = useState("");
-  const [newHours, setNewHours] = useState({ 1: 4, 2: 4, 3: 4 });
-  const [newRoom, setNewRoom] = useState("");
-  const [newBlock, setNewBlock] = useState(1);
   const [importFile, setImportFile] = useState(null);
   const [importSemester, setImportSemester] = useState(Number(config?.semester) === 2 ? 2 : 1);
   const [importResult, setImportResult] = useState(null);
@@ -142,53 +139,25 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     onChangeConfig({ ...config, curriculumSubjects: next });
   };
 
-  const handleAddSubject = (e) => {
-    e.preventDefault();
-    const subj = newSubject.trim();
-    if (!subj) return;
-    const meta = findSubjectMeta(subj);
-    const grp = newGroup.trim() || meta?.group || "기타";
-    const nonGraded = isNonGradedSubjectRow({ group: grp, subject: subj });
-    const entry = {
-      id: `curr-${Date.now()}`,
-      group: grp,
-      subject: subj,
-      shortSubject: meta?.shortName || deriveShortSubject(subj),
-      gradeHours: {
-        1: Math.max(0, Number(newHours[1] || 0)),
-        2: Math.max(0, Number(newHours[2] || 0)),
-        3: Math.max(0, Number(newHours[3] || 0)),
-      },
-      gradeHasExam: {
-        1: !nonGraded && !isGradeFree(1),
-        2: !nonGraded && !isGradeFree(2),
-        3: !nonGraded && !isGradeFree(3),
-      },
-      isFreeSemester: { 1: isGradeFree(1), 2: isGradeFree(2), 3: isGradeFree(3) },
-      isNonGraded: nonGraded,
-      dedicatedRoom: newRoom.trim() || meta?.defaultRoom || "",
-      blockHours: Math.max(1, Number(newBlock) || 1),
-    };
-    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
-    setNewSubject("");
-    setNewRoom("");
-  };
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+        <div className="setup-section-head">
           <div>
             <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
               <BookOpenCheck size={16} color="#3b5bdb" /> 3-1. 2022 개정 교육과정 편제표 · 주당 시수 대조
+              <HelpTip
+                label="편제표 자동 연동"
+                text="교육청 편제표(.xlsx·.hwpx·.pdf·.csv)를 올리거나 표준 편제를 불러오면 2단계 요일 기준 시수와 자동 대조되며 5단계 교과별 시수 배분의 기본값이 됩니다."
+              />
             </h3>
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-              여기서 등록한 학년별 반당 시수와 연속시수(블록타임)는 5단계(교과별 시수 자동 배분)의 기본값으로 자동 연결됩니다.
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              학교 편제표 파일을 바로 올리거나, 오른쪽 메뉴에서 2022 표준 편제표를 불러와 시작하세요.
             </div>
           </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <label className="btn btn-sm btn-green" style={{ cursor: "pointer" }}>
-              <Upload size={13} /> 학교 편제표 업로드 (.xlsx·.hwpx·.pdf·.csv)
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <label className="btn btn-sm btn-primary" style={{ cursor: "pointer" }}>
+              <Upload size={13} /> 편제표 파일 업로드 (.xlsx·.hwpx·.pdf)
               <input
                 type="file"
                 accept=".xlsx,.xlsm,.hwpx,.pdf,.csv"
@@ -200,30 +169,34 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
                 }}
               />
             </label>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() =>
-                downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=curriculum-template", "교육과정_편제표_업로드양식.xlsx")
-                  .catch((err) => onNotify?.("양식 받기 실패", err.message, true))
-              }
-            >
-              <Download size={13} /> 편제표 양식 (.xlsx)
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${schoolLevel === "MIDDLE" ? "btn-primary" : ""}`}
-              onClick={() => handleLoadPreset("MIDDLE")}
-            >
-              <Sparkles size={13} /> 2022 중학교 표준 편제
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${schoolLevel === "HIGH" ? "btn-primary" : ""}`}
-              onClick={() => handleLoadPreset("HIGH")}
-            >
-              <Sparkles size={13} /> 2022 고등학교 표준 편제
-            </button>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button type="button" className="btn btn-sm">
+                  <Sparkles size={13} /> 양식 · 표준 편제 <ChevronDown size={13} />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content className="radix-menu-content" align="end" sideOffset={6}>
+                  <DropdownMenu.Label className="radix-menu-label">표준 편제표 바로 채우기</DropdownMenu.Label>
+                  <DropdownMenu.Item className="radix-menu-item" onSelect={() => handleLoadPreset("MIDDLE")}>
+                    <Sparkles size={13} color="#3b5bdb" /> 2022 중학교 표준 편제 불러오기
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className="radix-menu-item" onSelect={() => handleLoadPreset("HIGH")}>
+                    <Sparkles size={13} color="#3b5bdb" /> 2022 고등학교 표준 편제 불러오기
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
+                  <DropdownMenu.Item
+                    className="radix-menu-item"
+                    onSelect={() =>
+                      downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=curriculum-template", "교육과정_편제표_업로드양식.xlsx")
+                        .catch((err) => onNotify?.("양식 받기 실패", err.message, true))
+                    }
+                  >
+                    <Download size={13} /> 표준 업로드 양식 받기 (.xlsx)
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
           </div>
         </div>
 
@@ -437,50 +410,17 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             </tbody>
           </table>
         </div>
-
-        <form onSubmit={handleAddSubject} style={{ display: "grid", gridTemplateColumns: "130px 1.2fr 60px 60px 60px 110px 60px auto", gap: 6, alignItems: "center", padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-          <select className="select" value={newGroup} onChange={(e) => setNewGroup(e.target.value)}>
-            {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
-          <input
-            className="input"
-            list="setup-curr-subjects-2022"
-            placeholder="과목명 (예: 확률과 통계)"
-            value={newSubject}
-            onChange={(e) => {
-              const v = e.target.value;
-              setNewSubject(v);
-              const meta = findSubjectMeta(v);
-              if (meta?.defaultRoom) setNewRoom(meta.defaultRoom);
-              if (meta?.group) setNewGroup(meta.group);
-            }}
-            required
-          />
-          {[1, 2, 3].map((g) => (
-            <input
-              key={g}
-              className="input"
-              type="number"
-              min={0}
-              max={12}
-              placeholder={`${g}학`}
-              value={newHours[g]}
-              onChange={(e) => setNewHours({ ...newHours, [g]: Number(e.target.value) || 0 })}
-            />
-          ))}
-          <select className="select" value={newRoom} onChange={(e) => setNewRoom(e.target.value)}>
-            <option value="">일반교실</option>
-            {(config?.specialRooms || []).map((rm) => <option key={rm.id} value={rm.name}>{rm.name}</option>)}
-          </select>
-          <input className="input" type="number" min={1} max={4} title="연속시수" value={newBlock} onChange={(e) => setNewBlock(e.target.value)} />
-          <button type="submit" className="btn btn-sm btn-primary">
-            <Plus size={13} /> 과목 추가
-          </button>
-          <datalist id="setup-curr-subjects-2022">
-            {allLevelSubjects.map((item) => <option key={item.name} value={item.name}>{item.group}</option>)}
-          </datalist>
-        </form>
       </div>
+
+      <Step3AddSubjectFold
+        groupNames={groupNames}
+        allLevelSubjects={allLevelSubjects}
+        specialRooms={config?.specialRooms || []}
+        isGradeFree={isGradeFree}
+        defaultOpen={subjects.length === 0}
+        onAddSubject={(entry) => onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] })}
+      />
+
       <CurriculumImportModal
         open={importOpen}
         onOpenChange={setImportOpen}

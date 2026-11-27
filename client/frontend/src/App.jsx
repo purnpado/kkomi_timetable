@@ -327,6 +327,9 @@ export default function App() {
               setDockMode(true);
               toggleSideDockBridge(true);
             }}
+            extraActions={
+              <DemoFeedbackWidget inline serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
+            }
           />
 
           <PartnerAgreementBanner
@@ -486,7 +489,6 @@ export default function App() {
             setQueuedAlerts([]);
           }}
         />
-        <DemoFeedbackWidget serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
       </div>
     );
   };

@@ -22,8 +22,8 @@ const CATEGORIES = [
   { id: "ETC", label: "기타 의견" },
 ];
 
-// DemoFeedbackWidget은 공개 체험 서버(--demo-public)에서만 우측 하단에 표시되는 원클릭 의견·오류 제보 위젯입니다.
-export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverVersion = "", onNotify }) {
+// DemoFeedbackWidget은 공개 체험 서버(--demo-public)에서 상단 바에 표시되는 원클릭 의견·오류 제보 위젯입니다.
+export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverVersion = "", onNotify, inline = false }) {
   const [isPublicDemo, setIsPublicDemo] = useState(false);
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState("FEATURE");
@@ -82,26 +82,37 @@ export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverV
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button
-          type="button"
-          className="btn btn-primary"
-          aria-label="체험 의견 및 오류 제보"
-          style={{
-            position: "fixed",
-            right: 20,
-            bottom: 20,
-            zIndex: 60,
-            borderRadius: 999,
-            padding: "10px 16px",
-            boxShadow: "0 10px 25px rgba(59, 91, 219, 0.28)",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
-            fontWeight: 700,
-          }}
-        >
-          <MessageSquarePlus size={16} /> 의견·오류 제보
-        </button>
+        {inline ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label="체험 의견 및 오류 제보"
+            style={{ color: "var(--primary)", borderColor: "#c5d2ff", background: "var(--primary-soft)" }}
+          >
+            <MessageSquarePlus size={14} /> 의견·제보
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-label="체험 의견 및 오류 제보"
+            style={{
+              position: "fixed",
+              right: 20,
+              bottom: 20,
+              zIndex: 60,
+              borderRadius: 999,
+              padding: "10px 16px",
+              boxShadow: "0 10px 25px rgba(59, 91, 219, 0.28)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 7,
+              fontWeight: 700,
+            }}
+          >
+            <MessageSquarePlus size={16} /> 의견·오류 제보
+          </button>
+        )}
       </Dialog.Trigger>
 
       <Dialog.Portal>

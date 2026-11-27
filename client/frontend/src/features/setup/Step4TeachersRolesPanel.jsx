@@ -36,16 +36,17 @@ export default function Step4TeachersRolesPanel({ serverUrl, user, config, teach
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {subjectCoverage.length > 0 && (
-        <div className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Users size={16} color="#3b5bdb" />
-              <h3 style={{ margin: 0, fontSize: 15 }}>4-1. 교육과정 편제 과목별 교사 확보 현황</h3>
-            </div>
+        <FoldCard
+          title="4-1. 교육과정 편제 과목별 교사 확보 현황"
+          subtitle="등록된 교사 명렬을 3단계 편제표 과목과 자동 매칭해 부족 과목을 점검합니다."
+          badge={missingCount > 0 ? `교사 미등록 ${missingCount}과목` : "전 과목 확보 완료"}
+          defaultOpen={missingCount > 0}
+          actions={
             <span className={`badge ${missingCount > 0 ? "badge-amber" : "badge-green"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
-              {missingCount > 0 ? `교사 미등록 ${missingCount}과목` : "편제 전 과목 교사 확보 완료"}
+              <Users size={11} /> {subjectCoverage.length}개 편제과목 대조
             </span>
-          </div>
+          }
+        >
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: 8 }}>
             {subjectCoverage.map((row) => (
               <div
@@ -58,7 +59,7 @@ export default function Step4TeachersRolesPanel({ serverUrl, user, config, teach
                   fontVariantNumeric: "tabular-nums",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 }}>
                   <b style={{ fontSize: 13 }}>{row.subject}</b>
                   <span className={`badge ${row.teacherCount === 0 ? "badge-red" : "badge-green"}`}>
                     {row.teacherCount === 0 ? "미등록" : `${row.teacherCount}명`}
@@ -75,7 +76,7 @@ export default function Step4TeachersRolesPanel({ serverUrl, user, config, teach
               </div>
             ))}
           </div>
-        </div>
+        </FoldCard>
       )}
 
       <TeacherManagerCard

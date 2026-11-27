@@ -4,7 +4,7 @@ import AppTooltip from "./AppTooltip";
 import { StatusDot } from "./SmartVisualKit";
 
 // TopBar는 상단 빠른 검색(Ctrl+K), 수업 중 방해금지 상태, WebSocket 실시간 상태 및 사이드 위젯 전환 버튼을 제공합니다.
-export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock }) {
+export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock, extraActions }) {
   return (
     <header className="topbar no-print">
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -24,7 +24,8 @@ export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalet
           />
         </span>
       </div>
-      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {extraActions}
         <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
           <Clock size={12} /> {clockText}
         </span>

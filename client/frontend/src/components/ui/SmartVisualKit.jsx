@@ -132,3 +132,42 @@ export function AlertBox({ tone = "amber", title, items = [] }) {
     </div>
   );
 }
+
+// NumberStepper는 좁은 스핀 화살표 대신 +/- 버튼과 직접 입력을 함께 제공하는 접근성 숫자 스테퍼입니다.
+export function NumberStepper({ value = 0, min = 0, max = 99, onChange, ariaLabel = "숫자 조절" }) {
+  const num = Number(value) || 0;
+  const clamp = (v) => Math.max(min, Math.min(max, v));
+  return (
+    <div className="num-stepper">
+      <button
+        type="button"
+        className="num-stepper-btn"
+        aria-label={`${ariaLabel} 감소`}
+        disabled={num <= min}
+        onClick={() => onChange?.(clamp(num - 1))}
+      >
+        −
+      </button>
+      <input
+        className="num-stepper-input"
+        type="text"
+        inputMode="numeric"
+        aria-label={ariaLabel}
+        value={num}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "");
+          onChange?.(clamp(digits === "" ? min : Number(digits)));
+        }}
+      />
+      <button
+        type="button"
+        className="num-stepper-btn"
+        aria-label={`${ariaLabel} 증가`}
+        disabled={num >= max}
+        onClick={() => onChange?.(clamp(num + 1))}
+      >
+        +
+      </button>
+    </div>
+  );
+}
