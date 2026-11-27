@@ -163,9 +163,30 @@ func TestDemoResetPreservesSystemAdminPassword(t *testing.T) {
 		t.Fatalf("절대관리자 비밀번호 변경 실패: code=%d body=%s", codePw, string(bodyPw))
 	}
 
+	// 1-2. Gitea 토큰(system_config/update_source) 저장 후 스냅샷 복원·초기화에서도 보존되는지 검증
+	if err := app.Store.SaveRecord("system_config", "update_source", map[string]string{
+		"provider":   "gitea",
+		"giteaToken": "test-gitea-secret-token-999",
+	}); err != nil {
+		t.Fatalf("Gitea 토큰 저장 실패: %v", err)
+	}
+	bakPath, err := app.Store.ExportEncryptedBackup("golden_test")
+	if err != nil {
+		t.Fatalf("테스트 백업 생성 실패: %v", err)
+	}
+	if _, _, err := app.Store.RestoreEncryptedBackup(filepath.Base(bakPath)); err != nil {
+		t.Fatalf("백업 복원 실패: %v", err)
+	}
+
 	// 2. 체험 데이터 초기화(DEMO_SEED_RESET) 실행
 	if _, err := app.Store.ResetSystem(database.ResetModeDemoSeed); err != nil {
 		t.Fatalf("체험 데이터 초기화 실패: %v", err)
+	}
+
+	// 2-2. Gitea 토큰이 그대로 보존되어 있어야 함
+	savedCfg, err := database.LoadRecord[map[string]string](app.Store, "system_config", "update_source")
+	if err != nil || savedCfg == nil || (*savedCfg)["giteaToken"] != "test-gitea-secret-token-999" {
+		t.Fatalf("체험 데이터 초기화·복원 후 Gitea 토큰이 유실되었습니다: %+v, err=%v", savedCfg, err)
 	}
 
 	// 3. 기존 초기 비밀번호(1234)로는 로그인 불가, 변경된 비밀번호로만 로그인 성공해야 함

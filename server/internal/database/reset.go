@@ -114,6 +114,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"exam_slots",
 		"external_exams",
 		"school_events",
+		"room_bookings",
 	}
 
 	switch mode {
