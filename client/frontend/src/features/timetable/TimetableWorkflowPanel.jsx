@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Lock, MessageSquarePlus, Send, ShieldCheck } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Lock, MessageSquarePlus, Send, ShieldCheck } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import CreativeActivityBatchCard from "./CreativeActivityBatchCard";
 
@@ -9,20 +9,50 @@ const PHASES = [
   { key: "LOCKED", label: "3단계 · 최종 확정 잠금", desc: "정규 수정 잠금 · 일회성만 허용" },
 ];
 
-// TimetableWorkflowPanel은 창체 동시/고정 편성, 교과별 시수 취합, 가편성 검토 피드백, 최종 확정 잠금을 관리합니다.
+const SUB_STATUS_META = {
+  SUBMITTED: { label: "제출됨", cls: "badge-amber" },
+  APPROVED: { label: "취합완료", cls: "badge-green" },
+  REVISION_REQUESTED: { label: "보완요청", cls: "badge-red" },
+};
+
+function formatClassHoursMap(classHours = {}) {
+  const entries = Object.entries(classHours || {}).filter(([, h]) => Number(h) > 0);
+  entries.sort(([a], [b]) => a.localeCompare(b, "ko", { numeric: true }));
+  return entries.map(([cls, h]) => `${cls}(${h})`).join(", ") || "-";
+}
+
+// TimetableWorkflowPanel은 창체 동시/고정 편성, 교과별 시수 취합(상세 검토 포함), 가편성 검토 피드백, 최종 확정 잠금을 관리합니다.
 export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig = null, teachers = [], onRefresh, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [workflow, setWorkflow] = useState({ phase: "COLLECTING", note: "" });
   const [submissions, setSubmissions] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
   const [caSlots, setCaSlots] = useState([]);
+  const [expandedSubId, setExpandedSubId] = useState("");
+  const [reviewNotes, setReviewNotes] = useState({});
 
-  const [deptName, setDeptName] = useState(user?.subject || "국어과");
+  const defaultDept = user?.subject && user.subject !== "시스템" ? user.subject : "";
+  const [deptName, setDeptName] = useState(defaultDept);
   const [gradeScope, setGradeScope] = useState("전학년");
   const [subNote, setSubNote] = useState("");
   const [fbTarget, setFbTarget] = useState("");
   const [fbCat, setFbCat] = useState("기피교시");
   const [fbMsg, setFbMsg] = useState("");
+
+  const teacherNameMap = useMemo(() => {
+    const m = {};
+    (teachers || []).forEach((t) => { m[t.id] = t.name; });
+    return m;
+  }, [teachers]);
+
+  const deptSuggestions = useMemo(() => {
+    const set = new Set();
+    (schoolConfig?.curriculumSubjects || []).forEach((c) => {
+      if (c?.group && !c.isNonGraded) set.add(c.group);
+      if (c?.subject && !c.isNonGraded) set.add(c.subject);
+    });
+    return Array.from(set).sort();
+  }, [schoolConfig?.curriculumSubjects]);
 
   const loadAll = async () => {
     try {
@@ -57,20 +87,6 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
     }
   };
 
-  const handleApplyCA = async (nextSlots) => {
-    try {
-      const res = await apiFetch(serverUrl, "/api/timetable/creative-activities", user.id, {
-        method: "POST",
-        body: JSON.stringify({ slots: nextSlots }),
-      });
-      setCaSlots(nextSlots);
-      onNotify?.("창체 동시·고정 편성 완료", `${res.appliedCount}개 학급 교시에 창체 고정 수업이 반영되었습니다.`);
-      onRefresh?.();
-    } catch (err) {
-      onNotify?.("창체 편성 실패", err.message, true);
-    }
-  };
-
   const handleDeptSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -87,14 +103,23 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
   };
 
   const handleReviewSub = async (id, status) => {
+    const customNote = String(reviewNotes[id] || "").trim();
+    const reviewNote = customNote || (status === "APPROVED" ? "취합 확인 및 마스터 반영" : "시수 배당 보완 요망");
     try {
       const updated = await apiFetch(serverUrl, "/api/timetable/dept-submissions/review", user.id, {
         method: "POST",
-        body: JSON.stringify({ id, status, reviewNote: status === "APPROVED" ? "취합 확인" : "시수 보완 요망" }),
+        body: JSON.stringify({ id, status, reviewNote }),
       });
-      if (status === "APPROVED" && updated?.loads?.length > 0) {
-        onNotify?.("교과 시수표 취합 및 마스터 반영 완료", `${updated.department} ${updated.loadCount}건(${updated.totalHours}시간)이 마스터 시수표에 병합되었습니다.`);
+      if (status === "APPROVED") {
+        onNotify?.(
+          "교과 시수표 취합 및 마스터 반영 완료",
+          updated?.loads?.length > 0
+            ? `${updated.department} ${updated.loadCount}건(${updated.totalHours}시간)이 마스터 시수표에 병합되었습니다.`
+            : `${updated.department} 제출 건을 취합 완료 처리했습니다.`
+        );
         onRefresh?.();
+      } else {
+        onNotify?.("보완 요청 완료", `${updated.department} 교과에 보완 사유(${reviewNote})를 전달했습니다.`);
       }
       loadAll();
     } catch (err) {
@@ -178,38 +203,122 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
 
       <div className="grid-2">
         <div className="card">
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>교과부장 시수표 제출 · 취합 현황</h3>
+          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>교과부장 시수표 제출 · 취합 현황 ({submissions.length}건)</h3>
+          <datalist id="workflow-dept-options">
+            {deptSuggestions.map((d) => <option key={d} value={d} />)}
+          </datalist>
           <form onSubmit={handleDeptSubmit} style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-            <input className="input" style={{ width: 105 }} value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="교과명" required />
-            <input className="input" style={{ width: 85 }} value={gradeScope} onChange={(e) => setGradeScope(e.target.value)} placeholder="대상학년" />
+            <input className="input" list="workflow-dept-options" style={{ width: 108 }} value={deptName} onChange={(e) => setDeptName(e.target.value)} placeholder="교과명 선택·입력" required />
+            <input className="input" style={{ width: 82 }} value={gradeScope} onChange={(e) => setGradeScope(e.target.value)} placeholder="대상학년" />
             <input className="input" style={{ flex: 1, minWidth: 120 }} value={subNote} onChange={(e) => setSubNote(e.target.value)} placeholder="특이사항(연강·전용실 등)" />
             <button type="submit" className="btn btn-sm btn-primary"><Send size={12} /> 제출</button>
           </form>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {submissions.map((s) => (
-              <div key={s.id} style={{ padding: "8px 10px", background: "#f8fafc", borderRadius: 8, fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <div>
-                  <b>{s.department}</b> ({s.gradeScope} · {s.submitter}) · {s.totalHours}시수
-                  {s.loads?.length > 0 && <span className="badge badge-blue" style={{ marginLeft: 6 }}>배당표 {s.loads.length}건</span>}
-                  <div style={{ fontSize: 11, color: "#64748b" }}>{s.note || "메모 없음"}</div>
-                </div>
-                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <span className={`badge ${s.status === "APPROVED" ? "badge-green" : s.status === "REVISION_REQUESTED" ? "badge-red" : "badge-amber"}`}>{s.status}</span>
-                  {isAdmin && s.status === "SUBMITTED" && (
-                    <>
-                      <button type="button" className="btn btn-sm btn-green" onClick={() => handleReviewSub(s.id, "APPROVED")}>확인</button>
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => handleReviewSub(s.id, "REVISION_REQUESTED")}>보완</button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+
+          {submissions.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: "#64748b", padding: "12px 4px" }}>
+              아직 제출된 교과 시수표가 없습니다. 교과부장이 [교과별 시수 배정] 탭에서 배당표를 제출하면 여기에 표시됩니다.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {submissions.map((s) => {
+                const stMeta = SUB_STATUS_META[s.status] || { label: s.status || "제출됨", cls: "badge-gray" };
+                const isExpanded = expandedSubId === s.id;
+                const loads = Array.isArray(s.loads) ? s.loads : [];
+                return (
+                  <div key={s.id} style={{ padding: "9px 10px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, fontSize: 12.5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <div>
+                        <b>{s.department}</b> ({s.gradeScope} · {s.submitter}) · <b>{s.totalHours}시수</b>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ marginLeft: 6, padding: "1px 7px", height: 22, fontSize: 11 }}
+                          onClick={() => setExpandedSubId(isExpanded ? "" : s.id)}
+                        >
+                          {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                          {loads.length > 0 ? `배당표 ${loads.length}건 보기` : "상세 보기"}
+                        </button>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                          {s.note || "특이사항 없음"}
+                          {s.submittedAt ? ` · 제출 ${s.submittedAt.slice(5, 16)}` : ""}
+                        </div>
+                        {s.reviewNote && (
+                          <div style={{ fontSize: 11, color: s.status === "REVISION_REQUESTED" ? "#c92a2a" : "#15803d", marginTop: 2 }}>
+                            검토 의견({s.reviewedBy || "수업계"}): {s.reviewNote}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                        <span className={`badge ${stMeta.cls}`}>{stMeta.label}</span>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #e2e8f0" }}>
+                        {loads.length === 0 ? (
+                          <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                            첨부된 상세 배당표 행이 없는 간편 제출 건입니다. (현재 마스터 시수표 기준 {s.totalHours}시수)
+                          </div>
+                        ) : (
+                          <div style={{ maxHeight: 220, overflowY: "auto", marginBottom: 8 }}>
+                            <table className="table table-compact" style={{ fontSize: 11.5 }}>
+                              <thead>
+                                <tr>
+                                  <th>교사</th>
+                                  <th>학년</th>
+                                  <th>과목</th>
+                                  <th>학급별 배당 시수</th>
+                                  <th>합계</th>
+                                  <th>특별실·연강</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {loads.map((ld, i) => (
+                                  <tr key={ld.id || i}>
+                                    <td><b>{teacherNameMap[ld.teacherId] || ld.teacherId}</b></td>
+                                    <td>{ld.grade}학년</td>
+                                    <td>{ld.subject}</td>
+                                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{formatClassHoursMap(ld.classHours)}</td>
+                                    <td style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{ld.totalHours}h</td>
+                                    <td style={{ color: "#64748b" }}>
+                                      {ld.dedicatedRoom || "일반"}{ld.blockHours > 1 ? ` · ${ld.blockHours}연강` : ""}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {isAdmin && s.status !== "APPROVED" && (
+                          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <input
+                              className="input"
+                              style={{ flex: 1, minWidth: 160, padding: "4px 7px", fontSize: 11.5 }}
+                              placeholder="검토/보완 의견 (예: 2학년 시수 확인 완료 또는 보완 사유)"
+                              value={reviewNotes[s.id] || ""}
+                              onChange={(e) => setReviewNotes((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                            />
+                            <button type="button" className="btn btn-sm btn-green" onClick={() => handleReviewSub(s.id, "APPROVED")}>
+                              취합 확인 · 마스터 반영
+                            </button>
+                            <button type="button" className="btn btn-sm btn-danger" onClick={() => handleReviewSub(s.id, "REVISION_REQUESTED")}>
+                              보완 요청
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="card">
           <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>
-            <MessageSquarePlus size={15} style={{ verticalAlign: "middle" }} /> 가편성 시간표 검토 피드백
+            <MessageSquarePlus size={15} style={{ verticalAlign: "middle" }} /> 가편성 시간표 검토 피드백 ({feedbacks.length}건)
           </h3>
           <form onSubmit={handleFeedbackSubmit} style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
             <div style={{ display: "flex", gap: 6 }}>
@@ -224,22 +333,28 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
               <button type="submit" className="btn btn-sm btn-primary">등록</button>
             </div>
           </form>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {feedbacks.map((f) => (
-              <div key={f.id} style={{ padding: "8px 10px", background: "#f8fafc", borderRadius: 8, fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <div>
-                  <span className="badge badge-gray" style={{ marginRight: 5 }}>{f.category}</span>
-                  <b>{f.authorName}</b> ({f.targetRef || "전체"}): {f.message}
+          {feedbacks.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: "#64748b", padding: "12px 4px" }}>
+              등록된 가편성 검토 피드백이 아직 없습니다.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {feedbacks.map((f) => (
+                <div key={f.id} style={{ padding: "8px 10px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <div>
+                    <span className="badge badge-gray" style={{ marginRight: 5 }}>{f.category}</span>
+                    <b>{f.authorName}</b> ({f.targetRef || "전체"}): {f.message}
+                  </div>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <span className={`badge ${f.status === "RESOLVED" ? "badge-green" : "badge-amber"}`}>{f.status === "RESOLVED" ? "반영완료" : "검토중"}</span>
+                    {isAdmin && f.status !== "RESOLVED" && (
+                      <button type="button" className="btn btn-sm btn-green" onClick={() => handleResolveFb(f.id)}>완료</button>
+                    )}
+                  </div>
                 </div>
-                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <span className={`badge ${f.status === "RESOLVED" ? "badge-green" : "badge-amber"}`}>{f.status === "RESOLVED" ? "반영완료" : "검토중"}</span>
-                  {isAdmin && f.status !== "RESOLVED" && (
-                    <button type="button" className="btn btn-sm btn-green" onClick={() => handleResolveFb(f.id)}>완료</button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
