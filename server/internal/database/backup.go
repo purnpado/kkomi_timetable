@@ -167,3 +167,27 @@ func (s *Store) RestoreEncryptedBackup(fileName string) (preBackupPath string, r
 	}
 	return preBackupPath, restoredCount, nil
 }
+
+// DeleteBackup은 backups/ 폴더 내 지정된 암호화 백업(.kbackup) 파일을 수동 삭제합니다.
+// 체험 서버 기준 스냅샷(demo_golden.kbackup)은 삭제 대상에서 보호합니다.
+func (s *Store) DeleteBackup(fileName string) error {
+	cleanName := filepath.Base(strings.TrimSpace(fileName))
+	if cleanName == "" || cleanName == "." || cleanName != strings.TrimSpace(fileName) || !strings.HasSuffix(cleanName, ".kbackup") {
+		return fmt.Errorf("올바른 백업 파일명(.kbackup)이 아닙니다")
+	}
+	if cleanName == "demo_golden.kbackup" {
+		return fmt.Errorf("체험 서버 기준 스냅샷(demo_golden.kbackup)은 삭제할 수 없습니다")
+	}
+	dir, err := pathutil.BackupDir()
+	if err != nil {
+		return err
+	}
+	targetPath := pathutil.SafeJoin(dir, cleanName)
+	if _, statErr := os.Stat(targetPath); statErr != nil {
+		return fmt.Errorf("삭제할 백업 파일을 찾을 수 없습니다: %s", cleanName)
+	}
+	if err := os.Remove(targetPath); err != nil {
+		return fmt.Errorf("백업 파일 삭제 실패: %w", err)
+	}
+	return nil
+}

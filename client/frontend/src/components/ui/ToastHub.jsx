@@ -57,7 +57,7 @@ export default function ToastHub({ toasts, queuedAlerts, inClassStatus, onDismis
               </button>
             </Toast.Close>
           </div>
-          <Toast.Description style={{ fontSize: 12.5, color: "#e2e8f0", marginTop: 4, lineHeight: 1.45 }}>
+          <Toast.Description style={{ fontSize: 12.5, color: "#e2e8f0", marginTop: 4, lineHeight: 1.45, overflowWrap: "anywhere", wordBreak: "break-word" }}>
             {t.message}
           </Toast.Description>
         </Toast.Root>

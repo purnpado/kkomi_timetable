@@ -13,7 +13,8 @@ import (
 )
 
 func (a *ServerApp) handleSystemBackups(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+	if !ok {
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -32,6 +33,19 @@ func (a *ServerApp) handleSystemBackups(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"backupFile": path})
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+			writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자 계정만 백업을 삭제할 수 있습니다")
+			return
+		}
+		fileName := r.URL.Query().Get("fileName")
+		if err := a.Store.DeleteBackup(fileName); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"deleted": fileName})
 		return
 	}
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")

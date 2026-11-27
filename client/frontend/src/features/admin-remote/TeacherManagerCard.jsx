@@ -29,7 +29,7 @@ const ALL_2022_SUBJECTS = getAllSubjects("ALL");
 // TeacherManagerCard는 최고관리자 또는 시간표 담당교사가 클라이언트에서 신규 교사 등록·수정,
 // 2022 개정 교육과정 교과목 기반 스마트 단건·일괄 등록, 비교과 유형 설정, 명렬표 엑셀 입출력을 수행하는 관리 카드입니다.
 export default function TeacherManagerCard({ serverUrl, user, teachers, onRefresh, onNotify, showSystemAdminSection = false, defaultSchoolLevel = "HIGH" }) {
-  const [entryMode, setEntryMode] = useState("SINGLE"); // SINGLE | BATCH
+  const [entryMode, setEntryMode] = useState(() => ((teachers || []).some(isFacultyTeacher) ? "NONE" : "SINGLE")); // NONE | SINGLE | BATCH
   const [schoolLevel, setSchoolLevel] = useState(defaultSchoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH");
 
   useEffect(() => {
@@ -257,11 +257,26 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
           <UserPlus size={15} style={{ verticalAlign: "middle" }} /> 교사·비교과·교과교실 기초 명렬표 ({facultyTeachers.length}명)
         </h3>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button type="button" className={`btn btn-sm ${entryMode === "SINGLE" ? "btn-primary" : ""}`} onClick={() => setEntryMode("SINGLE")}>
-            단건 등록
+          <button
+            type="button"
+            className={`btn btn-sm ${entryMode === "SINGLE" ? "btn-primary" : ""}`}
+            onClick={() => {
+              if (entryMode === "SINGLE") {
+                resetForm();
+                setEntryMode("NONE");
+              } else {
+                setEntryMode("SINGLE");
+              }
+            }}
+          >
+            <UserPlus size={13} /> {entryMode === "SINGLE" ? "단건 등록 닫기" : "단건 등록"}
           </button>
-          <button type="button" className={`btn btn-sm ${entryMode === "BATCH" ? "btn-primary" : ""}`} onClick={() => setEntryMode("BATCH")}>
-            <Sparkles size={13} /> 2022 개정 스마트 일괄 등록
+          <button
+            type="button"
+            className={`btn btn-sm ${entryMode === "BATCH" ? "btn-primary" : ""}`}
+            onClick={() => setEntryMode((prev) => (prev === "BATCH" ? "NONE" : "BATCH"))}
+          >
+            <Sparkles size={13} /> {entryMode === "BATCH" ? "일괄 등록 닫기" : "2022 개정 스마트 일괄 등록"}
           </button>
           <button
             type="button"
@@ -300,9 +315,10 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
         </div>
       </div>
 
-      {entryMode === "BATCH" ? (
+      {entryMode === "BATCH" && (
         <TeacherQuickBatchPanel serverUrl={serverUrl} user={user} existingTeachers={facultyTeachers} defaultSchoolLevel={schoolLevel} onRefresh={onRefresh} onNotify={onNotify} />
-      ) : (
+      )}
+      {entryMode === "SINGLE" && (
         <form onSubmit={handleSaveTeacher} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingBottom: 6, borderBottom: "1px solid #e2e8f0" }}>
             <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>2022 개정 교과:</span>
@@ -352,7 +368,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
             <input
               className="input"
               style={{ gridColumn: "span 2" }}
-              placeholder="겸임·부전공·스포츠·자유학기 과목 (쉼표 구분, 예: 스포츠클럽, 정보)"
+              placeholder="겸임·부전공·스포츠 과목 (쉼표 구분)"
               value={subSubjectsText}
               onChange={(e) => setSubSubjectsText(e.target.value)}
             />

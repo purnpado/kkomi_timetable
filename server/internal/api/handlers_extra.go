@@ -108,7 +108,7 @@ func (a *ServerApp) handleApplySubstitute(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	actor, ok := a.requireRole(w, r, protocol.RoleInternalExamAdmin);
+	actor, ok := a.requireRole(w, r, protocol.RoleInternalExamAdmin)
 	if !ok {
 		return
 	}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, Database, MessageSquareText, RotateCcw, UploadCloud, UserCog, Users } from "lucide-react";
+import { AlertTriangle, Database, MessageSquareText, RotateCcw, Trash2, UploadCloud, UserCog, Users } from "lucide-react";
 import { apiFetch, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import TeacherManagerCard from "./TeacherManagerCard";
@@ -21,6 +21,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const isSystemRoot = isSystemAdminAccount(user);
   const demoRestricted = isPublicDemo && !isSystemRoot;
   const [confirmRestoreFile, setConfirmRestoreFile] = useState("");
+  const [confirmDeleteFile, setConfirmDeleteFile] = useState("");
   const [confirmResetMode, setConfirmResetMode] = useState("");
 
   const loadBackups = async () => {
@@ -60,6 +61,19 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       if (onResetComplete) onResetComplete();
     } catch (err) {
       onNotify("백업 복원 실패", err.message, true);
+    }
+  };
+
+  const handleDeleteBackup = async (fileName) => {
+    try {
+      await apiFetch(serverUrl, `/api/system/backups?fileName=${encodeURIComponent(fileName)}`, user.id, {
+        method: "DELETE",
+      });
+      setConfirmDeleteFile("");
+      onNotify("백업 파일 삭제 완료", `${fileName} 백업 파일이 삭제되었습니다.`);
+      loadBackups();
+    } catch (err) {
+      onNotify("백업 삭제 실패", err.message, true);
     }
   };
 
@@ -192,14 +206,27 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
             <div style={{ fontSize: 13, color: "#64748b" }}>생성된 백업 파일이 아직 없습니다.</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {backups.slice(0, 10).map((b) => (
-                <div key={b} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: 12 }}>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{b}</span>
-                  <button type="button" className="btn btn-sm" style={{ flexShrink: 0 }} onClick={() => setConfirmRestoreFile(b)}>
-                    <RotateCcw size={12} /> 복원
-                  </button>
-                </div>
-              ))}
+              {backups.slice(0, 15).map((b) => {
+                const isGolden = b === "demo_golden.kbackup";
+                return (
+                  <div key={b} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{b}</span>
+                      {isGolden && <span className="badge badge-blue">기준 스냅샷</span>}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                      <button type="button" className="btn btn-sm" disabled={demoRestricted} onClick={() => setConfirmRestoreFile(b)}>
+                        <RotateCcw size={12} /> 복원
+                      </button>
+                      {!isGolden && !demoRestricted && (
+                        <button type="button" className="btn btn-sm btn-danger" aria-label={`${b} 삭제`} onClick={() => setConfirmDeleteFile(b)}>
+                          <Trash2 size={12} /> 삭제
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -245,6 +272,16 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
         description={`선택한 백업 파일(${confirmRestoreFile})로 전체 데이터를 복원하시겠습니까?\n복원 직후 보안을 위해 모든 사용자의 로그인 세션이 종료됩니다.`}
         confirmLabel="복원 실행"
         onConfirm={() => handleRestoreBackup(confirmRestoreFile)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteFile)}
+        onOpenChange={(open) => !open && setConfirmDeleteFile("")}
+        danger
+        title="암호화 백업 파일 삭제 확인"
+        description={`선택한 백업 파일(${confirmDeleteFile})을 영구 삭제하시겠습니까?\n삭제한 백업 파일은 되돌릴 수 없습니다.`}
+        confirmLabel="영구 삭제"
+        onConfirm={() => handleDeleteBackup(confirmDeleteFile)}
       />
     </Tabs.Root>
   );

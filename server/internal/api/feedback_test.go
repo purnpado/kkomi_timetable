@@ -204,4 +204,27 @@ func TestDemoResetPreservesSystemAdminPassword(t *testing.T) {
 	if codeNew != http.StatusOK {
 		t.Fatalf("체험 데이터 초기화 후 변경된 절대관리자 비밀번호가 유지되어야 합니다: code=%d body=%s", codeNew, string(bodyNew))
 	}
+
+	// 4. 공개 체험 서버에서는 전체 초기화(FULL_FACTORY_RESET)에서도 절대관리자 비밀번호가 1234로 풀리지 않고 유지되어야 함
+	if _, err := app.Store.ResetSystem(database.ResetModeFullFactory); err != nil {
+		t.Fatalf("전체 초기화 실패: %v", err)
+	}
+	codeFullOld, _ := doRecorderReq(t, handler, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"username": "purnpadosori",
+		"password": "1234",
+	})
+	if codeFullOld == http.StatusOK {
+		t.Fatalf("데모 서버 전체 초기화 후 절대관리자 비밀번호가 1234로 초기화되면 안 됩니다")
+	}
+	adminTok2 := loginForToken(t, handler, "purnpadosori", "MySecretAdmin#2026")
+
+	// 5. 백업 수동 삭제 API 검증 (일반 백업 삭제 성공 + demo_golden.kbackup 보호)
+	codeDelGolden, _ := doRecorderReq(t, handler, http.MethodDelete, "/api/system/backups?fileName=demo_golden.kbackup", adminTok2, nil)
+	if codeDelGolden == http.StatusOK {
+		t.Fatalf("기준 스냅샷(demo_golden.kbackup)은 삭제가 거부되어야 합니다")
+	}
+	codeDelOk, bodyDelOk := doRecorderReq(t, handler, http.MethodDelete, "/api/system/backups?fileName="+filepath.Base(bakPath), adminTok2, nil)
+	if codeDelOk != http.StatusOK {
+		t.Fatalf("수동 백업 삭제 실패: code=%d body=%s", codeDelOk, string(bodyDelOk))
+	}
 }

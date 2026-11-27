@@ -226,6 +226,45 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
           </form>
         )}
 
+        {notices.length === 0 ? (
+          <div
+            className="surface-flat"
+            style={{
+              marginTop: 14,
+              padding: "32px 20px",
+              textAlign: "center",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#edf2ff", color: "#3b5bdb", display: "grid", placeItems: "center" }}>
+              <HandHeart size={22} />
+            </div>
+            <div style={{ fontWeight: 800, fontSize: 15, color: "#0f172a" }}>등록된 대외 시험감독 공고가 없습니다</div>
+            <div style={{ fontSize: 12.5, color: "#64748b", maxWidth: 460, lineHeight: 1.55 }}>
+              {isExtAdmin
+                ? "검정고시·수능·임용고사 등 외부 감독 공고를 등록하면 자발적 지원 접수와 학교 내규 기반 공정 차출 순번을 자동으로 산정합니다."
+                : "담당자가 대외 시험감독 공고를 등록하면 이 화면에서 자발적 지원 신청과 공정 차출 순번을 확인할 수 있습니다."}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", marginTop: 2 }}>
+              <span className="badge badge-gray">1. 학교 내규·종목 확인</span>
+              <span className="badge badge-gray">2. 새 공고 등록</span>
+              <span className="badge badge-gray">3. 지원 접수 · 공정 차출 확정</span>
+            </div>
+            {isExtAdmin && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginTop: 6 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setConfigOpen(true)}>
+                  <Settings2 size={13} /> 학교 내규·종목 설정
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreateOpen(true)}>
+                  <Plus size={13} /> 첫 대외 시험감독 공고 등록
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 10, marginTop: 12 }}>
           {notices.map((n) => {
             const dday = dDayBadge(n.examDate);
@@ -273,6 +312,7 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
             );
           })}
         </div>
+        )}
       </div>
 
       {selectedNotice && (

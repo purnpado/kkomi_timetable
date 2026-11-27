@@ -183,13 +183,40 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		return backupPath, nil
 
 	default:
-		// FULL_FACTORY_RESET: 모든 데이터를 비우고 초기 admin(비번 1234) + 기본 일과시간/학교설정만 원자적으로 생성
-		all := append([]string{"teachers", "bell_schedule", "school_configs"}, academicCollections...)
-		hashBytes, err := bcrypt.GenerateFromPassword([]byte("1234"), BcryptCost())
-		if err != nil {
-			return backupPath, err
+		// FULL_FACTORY_RESET: 모든 데이터를 비우고 초기 admin + 기본 일과시간/학교설정만 원자적으로 생성
+		// 단, 공개 체험 서버(KKOMI_PUBLIC_DEMO)에서는 절대관리자(purnpadosori) 비밀번호를 1234로 되돌리지 않고 보존합니다.
+		var preservedDemoHash string
+		var preservedDemoMustChange bool
+		isPublicDemo := func() bool {
+			d := strings.ToLower(strings.TrimSpace(os.Getenv("KKOMI_PUBLIC_DEMO")))
+			return d == "1" || d == "true"
+		}()
+		if isPublicDemo {
+			if curTeachers, tErr := LoadCollection[protocol.Teacher](s, "teachers"); tErr == nil {
+				for _, tc := range curTeachers {
+					u := strings.ToLower(strings.TrimSpace(tc.Username))
+					if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
+						preservedDemoHash = tc.PasswordHash
+						preservedDemoMustChange = tc.MustChangePassword
+						break
+					}
+				}
+			}
 		}
-		admin := buildDefaultAdmin(string(hashBytes))
+
+		all := append([]string{"teachers", "bell_schedule", "school_configs"}, academicCollections...)
+		pwHash := preservedDemoHash
+		if pwHash == "" {
+			hashBytes, err := bcrypt.GenerateFromPassword([]byte("1234"), BcryptCost())
+			if err != nil {
+				return backupPath, err
+			}
+			pwHash = string(hashBytes)
+		}
+		admin := buildDefaultAdmin(pwHash)
+		if preservedDemoHash != "" {
+			admin.MustChangePassword = preservedDemoMustChange
+		}
 		if err := s.WithTx(func(tx *TxStore) error {
 			if err := tx.ClearCollections(all...); err != nil {
 				return err
