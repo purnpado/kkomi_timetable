@@ -4,7 +4,7 @@ import { BookOpenCheck, History, Lock, Redo2, Sliders, Undo2, Unlock, Workflow, 
 import { apiFetch, hasRole } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import { AlertBox } from "../../components/ui/SmartVisualKit";
+import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import CurriculumLoadManager from "./CurriculumLoadManager";
 import ConstraintManager from "./ConstraintManager";
 import TimetableWorkflowPanel from "./TimetableWorkflowPanel";
@@ -89,26 +89,26 @@ export default function TimetablePlanningView({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+      <div className="toolbar-strip">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Tabs.Root value={subTab} onValueChange={setSubTab}>
             <Tabs.List className="radix-tabs-list" aria-label="시간표 편성 세부 메뉴">
               {isAdmin ? (
                 <>
                   <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
-                    <BookOpenCheck size={14} /> 1. 시수 배정 · 취합
+                    <BookOpenCheck size={14} /> 1. 시수 배정
                   </Tabs.Trigger>
                   <Tabs.Trigger value="workflow" className="radix-tabs-trigger">
-                    <Workflow size={14} /> 2. 전학년 창체 · 협업
+                    <Workflow size={14} /> 2. 창체·협업
                   </Tabs.Trigger>
                   <Tabs.Trigger value="constraints" className="radix-tabs-trigger">
-                    <Sliders size={14} /> 3. 공강 · 기피 제약
+                    <Sliders size={14} /> 3. 공강 제약
                   </Tabs.Trigger>
                   <Tabs.Trigger value="builder" className="radix-tabs-trigger">
-                    <Wrench size={14} /> 4. 자동 편성 · 기초 편집
+                    <Wrench size={14} /> 4. 자동 편성
                   </Tabs.Trigger>
                   <Tabs.Trigger value="scenarios" className="radix-tabs-trigger">
-                    <History size={14} /> 5. A/B/C 시나리오
+                    <History size={14} /> 5. A/B/C안
                   </Tabs.Trigger>
                 </>
               ) : (
@@ -126,18 +126,22 @@ export default function TimetablePlanningView({
           <span className={`badge badge-${phaseMeta.tone}`}>
             {isLocked && <Lock size={11} />} {phaseMeta.label}
           </span>
+          <HelpTip
+            label="시간표 편성 진행 순서"
+            text="1단계 시수 배정 → 2단계 전학년 창체·협업 → 3단계 교사 공강 제약 → 4단계 자동 편성·기초 편집 → 5단계 A/B/C안 비교 순으로 진행한 뒤 확정 잠금하면 학기 중 실수를 방지할 수 있습니다."
+          />
         </div>
 
         {isAdmin && (
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
             <AppTooltip content={historyStatus.lastUndo ? `Ctrl+Z: ${historyStatus.lastUndo}` : "실행취소 (Ctrl+Z)"}>
-              <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo}>
-                <Undo2 size={14} /> 실행취소 ({historyStatus.undoCount || 0})
+              <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo} aria-label="실행취소">
+                <Undo2 size={14} /> {historyStatus.undoCount || 0}
               </button>
             </AppTooltip>
             <AppTooltip content={historyStatus.lastRedo ? `Ctrl+Y: ${historyStatus.lastRedo}` : "다시실행 (Ctrl+Y)"}>
-              <button type="button" className="btn btn-sm" disabled={!historyStatus.canRedo} onClick={handleRedo}>
-                <Redo2 size={14} /> 다시실행 ({historyStatus.redoCount || 0})
+              <button type="button" className="btn btn-sm" disabled={!historyStatus.canRedo} onClick={handleRedo} aria-label="다시실행">
+                <Redo2 size={14} /> {historyStatus.redoCount || 0}
               </button>
             </AppTooltip>
           </div>

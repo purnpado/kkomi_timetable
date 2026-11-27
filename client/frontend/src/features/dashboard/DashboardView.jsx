@@ -1,9 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookOpen, CalendarDays, CheckSquare, Clock, Lock, Rocket, ShieldAlert, Unlock, Users } from "lucide-react";
+import { BookOpen, CalendarDays, CheckCircle2, CheckSquare, Clock, Lock, Rocket, ShieldAlert, Unlock, Users } from "lucide-react";
 import { formatUserDisplayName, hasRole } from "../../events/eventStore";
 import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import PartnerAgreementBanner from "../../components/ui/PartnerAgreementBanner";
+
+const EVENT_LINK_META = {
+  SIMPLE_NOTICE: { label: "단순 안내", tone: "gray" },
+  CLASS_BLOCK: { label: "수업 블록", tone: "blue" },
+  TEACHER_ABSENCE: { label: "출장·결보강", tone: "amber" },
+  BELL_CHANGE: { label: "시종 변경", tone: "amber" },
+  HOLIDAY: { label: "공휴·휴업일", tone: "red" },
+};
 
 function currentHHMM() {
   const now = new Date();
@@ -215,12 +223,13 @@ export default function DashboardView({ user, summary, teachers = [], requests =
           <ProgressBar value={setupProgress.completedCount} max={setupProgress.totalCount} tone="blue" showPct={false} height={6} />
           <div className="setup-stepper" style={{ marginTop: 10 }}>
             {setupProgress.steps.map((st) => {
-              const tone = st.status === "done" ? "green" : st.status === "in_progress" ? "amber" : "gray";
+              const done = st.status === "done";
+              const tone = done ? "green" : st.status === "in_progress" ? "amber" : "gray";
               return (
                 <button
                   key={st.id}
                   type="button"
-                  className={`setup-step-btn ${st.status === "done" ? "done" : ""}`}
+                  className={`setup-step-btn ${done ? "done" : ""}`}
                   onClick={() =>
                     st.stepNo === 5
                       ? onNavigate("timetable-planning", { subTab: "curriculum" })
@@ -228,10 +237,10 @@ export default function DashboardView({ user, summary, teachers = [], requests =
                   }
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
-                    <span style={{ fontWeight: 800, fontSize: 12 }}>{st.stepNo}. {st.shortTitle}</span>
-                    <StatusDot tone={tone} />
+                    <span style={{ fontWeight: 800, fontSize: 12, whiteSpace: "nowrap" }}>{st.stepNo}. {st.shortTitle}</span>
+                    {done ? <CheckCircle2 size={14} color="#099268" aria-label="완료" /> : <StatusDot tone={tone} />}
                   </div>
-                  <div style={{ fontSize: 11, color: "#475569", marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
+                  <div style={{ fontSize: 11, color: "#475569", marginTop: 3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {st.badgeText}
                   </div>
                 </button>
@@ -287,6 +296,7 @@ export default function DashboardView({ user, summary, teachers = [], requests =
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate("timetable-planning")}>시간표 편성</button>
             <button type="button" className="btn btn-sm" onClick={() => onNavigate("timetable")}>결보강 운영</button>
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate("room-booking")}>특별실 예약</button>
             <button type="button" className="btn btn-sm" onClick={() => onNavigate("internal-exam")}>교내 시험감독</button>
             <button type="button" className="btn btn-sm" onClick={() => onNavigate("calendar")}>학사 행사</button>
           </div>
@@ -381,12 +391,20 @@ export default function DashboardView({ user, summary, teachers = [], requests =
           {todayEvents.length === 0 && (summary?.weekEvents || []).length === 0 ? (
             <div style={{ fontSize: 13, color: "#64748b" }}>확정된 행사가 없습니다.</div>
           ) : (
-            (todayEvents.length > 0 ? todayEvents : summary.weekEvents).slice(0, 4).map((ev) => (
-              <div key={ev.id} style={{ padding: "8px 10px", borderRadius: 9, background: "#f8fafc", marginBottom: 6, fontSize: 12.5 }}>
-                <div style={{ fontWeight: 700 }}>{ev.title}</div>
-                <div style={{ fontSize: 11.5, color: "#64748b" }}>{ev.eventDate} · {ev.department} · {ev.linkType}</div>
-              </div>
-            ))
+            (todayEvents.length > 0 ? todayEvents : summary.weekEvents).slice(0, 4).map((ev) => {
+              const linkMeta = EVENT_LINK_META[ev.linkType] || { label: ev.linkType || "행사", tone: "gray" };
+              return (
+                <div key={ev.id} style={{ padding: "8px 10px", borderRadius: 9, background: "#f8fafc", border: "1px solid #eef2f7", marginBottom: 6, fontSize: 12.5 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                    <span style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</span>
+                    <span className={`badge badge-${linkMeta.tone}`} style={{ fontSize: 10.5 }}>{linkMeta.label}</span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                    {ev.eventDate}{ev.department ? ` · ${ev.department}` : ""}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
 

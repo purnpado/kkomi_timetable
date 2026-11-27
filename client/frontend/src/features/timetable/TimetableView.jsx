@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
+import * as Popover from "@radix-ui/react-popover";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardCopy, ClipboardList, Compass, FileSpreadsheet, FileText, Grid3x3, Inbox, Lock, Printer, Redo2, TableProperties, Undo2, Zap } from "lucide-react";
+import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardCopy, ClipboardList, Compass, FileText, Grid3x3, Inbox, Lock, Redo2, SlidersHorizontal, TableProperties, Undo2, Zap } from "lucide-react";
 import TimetableCanvas from "../../components/canvas/TimetableCanvas";
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher, isSubstituteExcluded } from "../../events/eventStore";
 import { buildTimetableNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
-import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ActionMenu from "../../components/ui/ActionMenu";
 import AppTooltip from "../../components/ui/AppTooltip";
 import { SwitchToggle } from "../../components/ui/SmartVisualKit";
@@ -214,50 +214,52 @@ export default function TimetableView({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+      <div className="toolbar-strip">
         <Tabs.Root value={subTab} onValueChange={setSubTab}>
           <Tabs.List className="radix-tabs-list" aria-label="결보강·시간표 운영 세부 메뉴">
             <Tabs.Trigger value="board" className="radix-tabs-trigger">
-              <TableProperties size={14} /> 주간 · 다주간 시간표
+              <TableProperties size={14} /> 주간 시간표
             </Tabs.Trigger>
             <Tabs.Trigger value="mastergrid" className="radix-tabs-trigger">
-              <Grid3x3 size={14} /> 전교사·전학급 장판지
+              <Grid3x3 size={14} /> 전교사 장판지
             </Tabs.Trigger>
             <Tabs.Trigger value="multiweek" className="radix-tabs-trigger">
-              <AlertTriangle size={14} /> 주중 미출근 일괄 대책
+              <AlertTriangle size={14} /> 미출근 대책
             </Tabs.Trigger>
             <Tabs.Trigger value="requests" className="radix-tabs-trigger">
-              <Inbox size={14} /> 결보강 신청 · 승인함
-              {pendingCount > 0 && <span className="badge badge-amber" style={{ marginLeft: 4 }}>{pendingCount}</span>}
+              <Inbox size={14} /> 승인함
+              {pendingCount > 0 && <span className="badge badge-amber" style={{ marginLeft: 3 }}>{pendingCount}</span>}
             </Tabs.Trigger>
             <Tabs.Trigger value="ledger" className="radix-tabs-trigger">
-              <ClipboardList size={14} /> 학기 시수 원장 · 나이스
+              <ClipboardList size={14} /> 시수 원장·나이스
             </Tabs.Trigger>
           </Tabs.List>
         </Tabs.Root>
 
         {isAdmin && (
-          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={approvedList.length === 0}
-              onClick={async () => {
-                const text = buildTimetableNoticeText(approvedList);
-                const ok = await copyTextToClipboard(text);
-                onNotify(ok ? "메신저 공지문 복사 완료" : "복사 실패", ok ? `확정된 결보강 ${Math.min(15, approvedList.length)}건을 클립보드에 복사했습니다. 쿨메신저·카톡에 붙여넣으세요.` : "클립보드 접근이 거부되었습니다.", !ok);
-              }}
-            >
-              <ClipboardCopy size={13} /> 결보강 공지 복사
-            </button>
+          <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+            <AppTooltip content="확정된 결보강 내역을 쿨메신저·카톡 공지문으로 복사합니다">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={approvedList.length === 0}
+                onClick={async () => {
+                  const text = buildTimetableNoticeText(approvedList);
+                  const ok = await copyTextToClipboard(text);
+                  onNotify(ok ? "메신저 공지문 복사 완료" : "복사 실패", ok ? `확정된 결보강 ${Math.min(15, approvedList.length)}건을 클립보드에 복사했습니다. 쿨메신저·카톡에 붙여넣으세요.` : "클립보드 접근이 거부되었습니다.", !ok);
+                }}
+              >
+                <ClipboardCopy size={13} /> 공지 복사
+              </button>
+            </AppTooltip>
             <AppTooltip content={historyStatus.lastUndo ? `Ctrl+Z: ${historyStatus.lastUndo}` : "실행취소 (Ctrl+Z)"}>
-              <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo}>
-                <Undo2 size={14} /> 실행취소 ({historyStatus.undoCount || 0})
+              <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo} aria-label="실행취소">
+                <Undo2 size={14} /> {historyStatus.undoCount || 0}
               </button>
             </AppTooltip>
             <AppTooltip content={historyStatus.lastRedo ? `Ctrl+Y: ${historyStatus.lastRedo}` : "다시실행 (Ctrl+Y)"}>
-              <button type="button" className="btn btn-sm" disabled={!historyStatus.canRedo} onClick={handleRedo}>
-                <Redo2 size={14} /> 다시실행 ({historyStatus.redoCount || 0})
+              <button type="button" className="btn btn-sm" disabled={!historyStatus.canRedo} onClick={handleRedo} aria-label="다시실행">
+                <Redo2 size={14} /> {historyStatus.redoCount || 0}
               </button>
             </AppTooltip>
           </div>
@@ -345,30 +347,56 @@ export default function TimetableView({
       ) : (
         <>
           <div className="card" style={{ padding: "14px 16px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h2 style={{ margin: 0, fontSize: 16 }}>주간 · 다주간 시간표</h2>
-                <select className="select" style={{ width: 144, padding: "5px 8px", fontWeight: 700 }} value={filterClass} onChange={(e) => setFilterClass(e.target.value)}>
+                <select className="select" style={{ width: 142, padding: "5px 8px", fontWeight: 700 }} aria-label="학급 필터" value={filterClass} onChange={(e) => setFilterClass(e.target.value)}>
                   {classList.map((c) => (
                     <option key={c} value={c}>{c === "ALL" ? "전체 학급 보기" : `${c}반 시간표`}</option>
                   ))}
                 </select>
-                {isLocked && (
-                  <span className="badge badge-red"><Lock size={11} /> 정규 잠금 · 일회성만 허용</span>
-                )}
+                <div className="segmented-control" role="group" aria-label="주차 선택">
+                  <button type="button" className="segmented-btn" style={{ padding: "4px 6px" }} title="이전 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, -7))}>
+                    <ChevronLeft size={13} />
+                  </button>
+                  <button type="button" className={`segmented-btn ${selectedWeekStart === thisMonday ? "active" : ""}`} onClick={() => setSelectedWeekStart(thisMonday)}>이번 주</button>
+                  <button type="button" className={`segmented-btn ${selectedWeekStart === addDaysISO(thisMonday, 7) ? "active" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 7))}>+1주</button>
+                  <button type="button" className={`segmented-btn ${selectedWeekStart === addDaysISO(thisMonday, 14) ? "active" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 14))}>+2주</button>
+                  <button type="button" className={`segmented-btn ${selectedWeekStart === "" ? "active" : ""}`} onClick={() => { setSelectedWeekStart(""); if (!isLocked) setChangeScope(""); }}>정규</button>
+                  <button type="button" className="segmented-btn" style={{ padding: "4px 6px" }} title="다음 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, 7))}>
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+                <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {selectedWeekStart ? `${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "매주 공통"}
+                </span>
+                {isLocked && <span className="badge badge-red"><Lock size={11} /> 정규 잠금</span>}
+                {isAdmin && instantApply && <span className="badge badge-green"><Zap size={11} /> 즉시 반영 중</span>}
               </div>
+
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                {isAdmin && (
-                  <div
-                    style={{
-                      display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 8,
-                      background: instantApply ? "#e6fcf5" : "#f8fafc", border: `1px solid ${instantApply ? "#20c997" : "#e2e8f0"}`,
-                    }}
-                  >
-                    <SwitchToggle checked={instantApply} onCheckedChange={setInstantApply} label="즉시 반영" />
-                    {instantApply && <Zap size={12} color="#099268" />}
-                  </div>
-                )}
+                <Popover.Root>
+                  <Popover.Trigger asChild>
+                    <button type="button" className="btn btn-sm">
+                      <SlidersHorizontal size={13} /> 편집 옵션
+                    </button>
+                  </Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content className="radix-popover-content" align="start" sideOffset={6} style={{ width: 270, display: "flex", flexDirection: "column", gap: 10 }}>
+                      <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a" }}>시간표 드래그·변경 옵션</div>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700, color: "#475569" }}>
+                        변경 적용 범위
+                        <select className="select" style={{ padding: "5px 8px", fontSize: 12 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
+                          <option value="DATE_ONLY">일회성 변경 (해당 주만)</option>
+                          <option value="" disabled={isLocked}>{isLocked ? "정규 수정 (잠금됨)" : "정규 영구 수정"}</option>
+                        </select>
+                      </label>
+                      <SwitchToggle checked={moveWholeBlock} onCheckedChange={setMoveWholeBlock} label="2연강·선택블록 통째 이동" />
+                      {isAdmin && (
+                        <SwitchToggle checked={instantApply} onCheckedChange={setInstantApply} label="일과계 즉시 반영 (승인 대기 생략)" />
+                      )}
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
                 <button type="button" className="btn btn-sm" onClick={() => setExplorerOpen(true)}>
                   <Compass size={13} /> 교체 탐색
                 </button>
@@ -378,40 +406,6 @@ export default function TimetableView({
                   </button>
                 )}
                 <ActionMenu triggerLabel="문서 출력" triggerIcon={FileText} items={exportMenuItems} />
-              </div>
-            </div>
-
-            <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "6px 10px", marginBottom: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                <button type="button" className="btn btn-sm" style={{ padding: "4px 7px" }} title="이전 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, -7))}>
-                  <ChevronLeft size={13} />
-                </button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === thisMonday ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(thisMonday)}>이번 주</button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 7) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 7))}>+1주</button>
-                <button type="button" className={`btn btn-sm ${selectedWeekStart === addDaysISO(thisMonday, 14) ? "btn-primary" : ""}`} onClick={() => setSelectedWeekStart(addDaysISO(thisMonday, 14))}>+2주</button>
-                <button type="button" className="btn btn-sm" style={{ padding: "4px 7px" }} title="다음 주" onClick={() => setSelectedWeekStart(addDaysISO(selectedWeekStart || thisMonday, 7))}>
-                  <ChevronRight size={13} />
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${selectedWeekStart === "" ? "btn-primary" : ""}`}
-                  onClick={() => { setSelectedWeekStart(""); if (!isLocked) setChangeScope(""); }}
-                >
-                  정규 기본
-                </button>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <select className="select" style={{ width: 170, padding: "4px 7px", fontSize: 12 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
-                  <option value="DATE_ONLY">일회성 변경 (해당 주만)</option>
-                  <option value="" disabled={isLocked}>{isLocked ? "정규 수정 (잠금됨)" : "정규 영구 수정"}</option>
-                </select>
-                <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
-                  <input type="checkbox" checked={moveWholeBlock} onChange={(e) => setMoveWholeBlock(e.target.checked)} />
-                  연강 통째이동
-                </label>
-                <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  {selectedWeekStart ? `${selectedWeekStart} ~ ${addDaysISO(selectedWeekStart, 4)}` : "매주 공통"}
-                </span>
               </div>
             </div>
 
