@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardList, Compass, FileSpreadsheet, FileText, Grid3x3, Inbox, Lock, Printer, Redo2, TableProperties, Undo2, Zap } from "lucide-react";
+import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardCopy, ClipboardList, Compass, FileSpreadsheet, FileText, Grid3x3, Inbox, Lock, Printer, Redo2, TableProperties, Undo2, Zap } from "lucide-react";
 import TimetableCanvas from "../../components/canvas/TimetableCanvas";
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher, isSubstituteExcluded } from "../../events/eventStore";
+import { buildTimetableNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ActionMenu from "../../components/ui/ActionMenu";
 import AppTooltip from "../../components/ui/AppTooltip";
@@ -236,7 +237,19 @@ export default function TimetableView({
         </Tabs.Root>
 
         {isAdmin && (
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={approvedList.length === 0}
+              onClick={async () => {
+                const text = buildTimetableNoticeText(approvedList);
+                const ok = await copyTextToClipboard(text);
+                onNotify(ok ? "메신저 공지문 복사 완료" : "복사 실패", ok ? `확정된 결보강 ${Math.min(15, approvedList.length)}건을 클립보드에 복사했습니다. 쿨메신저·카톡에 붙여넣으세요.` : "클립보드 접근이 거부되었습니다.", !ok);
+              }}
+            >
+              <ClipboardCopy size={13} /> 결보강 공지 복사
+            </button>
             <AppTooltip content={historyStatus.lastUndo ? `Ctrl+Z: ${historyStatus.lastUndo}` : "실행취소 (Ctrl+Z)"}>
               <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo}>
                 <Undo2 size={14} /> 실행취소 ({historyStatus.undoCount || 0})

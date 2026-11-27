@@ -6,6 +6,7 @@ import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ActionMenu from "../../components/ui/ActionMenu";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import CalendarEventForm from "./CalendarEventForm";
+import CalendarHwpxImportModal from "./CalendarHwpxImportModal";
 import { MonthlyCalendarGrid, StagingQueueTable, WeeklyBriefingTable } from "./CalendarViewsGrid";
 import { DEFAULT_BELL_PRESETS, formatLocalYMD } from "./calendarUtils";
 
@@ -19,6 +20,9 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
   const [bellPresets, setBellPresets] = useState(DEFAULT_BELL_PRESETS);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [hwpxParseResult, setHwpxParseResult] = useState(null);
+  const [hwpxModalOpen, setHwpxModalOpen] = useState(false);
+  const [hwpxImporting, setHwpxImporting] = useState(false);
 
   const isEventAdmin = hasRole(user, "EVENT_ADMIN");
 
@@ -113,6 +117,43 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
     }
   };
 
+  const handleParseCalendarHWPX = async (file) => {
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getAuthToken();
+      const resp = await fetch(`${serverUrl}/api/calendar/parse-hwpx`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user.id },
+        body: form,
+      });
+      const res = await resp.json();
+      if (!resp.ok) throw new Error(res.error || "한글(.hwpx) 학사일정 분석 실패");
+      setHwpxParseResult(res);
+      setHwpxModalOpen(true);
+    } catch (err) {
+      onNotify("한글(.hwpx) 분석 실패", err.message, true);
+    }
+  };
+
+  const handleApplyCalendarHWPX = async (selectedEvents, autoApprove) => {
+    setHwpxImporting(true);
+    try {
+      const res = await apiFetch(serverUrl, "/api/calendar/import-batch", user.id, {
+        method: "POST",
+        body: JSON.stringify({ events: selectedEvents, autoApprove }),
+      });
+      setHwpxModalOpen(false);
+      onNotify("한글(.hwpx) 학사일정 등록 완료", `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 반영되었습니다.`);
+      onRefresh();
+    } catch (err) {
+      onNotify("일괄 등록 실패", err.message, true);
+    } finally {
+      setHwpxImporting(false);
+    }
+  };
+
   const exportMenuItems = [
     {
       label: "주중·월중 학사일정표 (.hwpx)",
@@ -171,10 +212,16 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
               {departments.map((d) => <option key={d} value={d}>{d === "ALL" ? "전체 부서" : d}</option>)}
             </select>
             {isEventAdmin && (
-              <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                <Upload size={13} /> 엑셀 반입
-                <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
-              </label>
+              <>
+                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                  <Upload size={13} /> 엑셀 반입
+                  <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                  <FileText size={13} /> 한글(.hwpx) 반입
+                  <input type="file" accept=".hwpx" style={{ display: "none" }} onChange={(e) => { handleParseCalendarHWPX(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              </>
             )}
             <ActionMenu triggerLabel="출력·양식" triggerIcon={FileText} items={exportMenuItems} />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => (showForm ? setShowForm(false) : openCreateForm())}>
@@ -242,6 +289,14 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
         danger
         busy={deleting}
         onConfirm={handleConfirmDelete}
+      />
+
+      <CalendarHwpxImportModal
+        open={hwpxModalOpen}
+        onOpenChange={setHwpxModalOpen}
+        parseResult={hwpxParseResult}
+        onApply={handleApplyCalendarHWPX}
+        busy={hwpxImporting}
       />
     </div>
   );

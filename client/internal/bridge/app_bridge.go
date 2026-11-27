@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -12,12 +13,16 @@ import (
 
 // AppBridge는 React 프론트엔드와 Wails v3 데스크톱 제어(트레이, 사이드 도킹 위젯, OS 알림, 서버 접속 설정)를 연결합니다.
 type AppBridge struct {
-	mu       sync.Mutex
-	win      *application.WebviewWindow
-	net      *netclient.Client
-	notifier *notifications.NotificationService
-	docked   bool
-	quitting bool
+	mu           sync.Mutex
+	win          *application.WebviewWindow
+	tray         *application.SystemTray
+	baseTrayIcon []byte
+	net          *netclient.Client
+	notifier     *notifications.NotificationService
+	unreadCount  int
+	dndEnabled   bool
+	docked       bool
+	quitting     bool
 }
 
 // NewAppBridge는 데스크톱 브릿지를 생성합니다.
@@ -28,18 +33,80 @@ func NewAppBridge() *AppBridge {
 		if app != nil {
 			app.Event.Emit("kkomi:domain-event", evt)
 		}
-		b.mu.Lock()
-		notifier := b.notifier
-		b.mu.Unlock()
-		if evt.Urgent && notifier != nil {
-			_ = notifier.SendNotification(notifications.NotificationOptions{
-				ID:    evt.ID,
-				Title: evt.Title,
-				Body:  evt.Message,
-			})
-		}
+		b.handleIncomingNotification(evt)
 	})
 	return b
+}
+
+// handleIncomingNotification은 실시간 도메인 이벤트 수신 시 트레이 미확인 배지와 OS 네이티브 토스트 알림을 갱신합니다.
+func (b *AppBridge) handleIncomingNotification(evt protocol.DomainEvent) {
+	if evt.Title == "" && evt.Message == "" {
+		return
+	}
+	b.mu.Lock()
+	notifier := b.notifier
+	dnd := b.dndEnabled
+	b.unreadCount++
+	cnt := b.unreadCount
+	tray := b.tray
+	baseIcon := b.baseTrayIcon
+	b.mu.Unlock()
+
+	if tray != nil && len(baseIcon) > 0 {
+		tray.SetIcon(RenderTrayBadgeIcon(baseIcon, cnt))
+		tray.SetTooltip(fmt.Sprintf("꼬미시간 · 새 알림 %d건", cnt))
+	}
+	if notifier != nil && (!dnd || evt.Urgent) {
+		title := evt.Title
+		if title == "" {
+			title = "꼬미시간 알림"
+		}
+		_ = notifier.SendNotification(notifications.NotificationOptions{
+			ID:    evt.ID,
+			Title: title,
+			Body:  evt.Message,
+		})
+	}
+}
+
+// SetSystemTray는 시스템 트레이 참조와 기본 아이콘을 연결해 미확인 알림 개수 배지를 동적으로 갱신합니다.
+func (b *AppBridge) SetSystemTray(tray *application.SystemTray, baseIcon []byte) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tray = tray
+	b.baseTrayIcon = baseIcon
+}
+
+// ClearUnreadNotifications는 미확인 알림 개수를 0으로 초기화하고 트레이 아이콘을 기본 상태로 복원합니다.
+func (b *AppBridge) ClearUnreadNotifications() int {
+	b.mu.Lock()
+	b.unreadCount = 0
+	tray := b.tray
+	baseIcon := b.baseTrayIcon
+	b.mu.Unlock()
+
+	if tray != nil {
+		if len(baseIcon) > 0 {
+			tray.SetIcon(baseIcon)
+		}
+		tray.SetTooltip("꼬미시간 (교무실 통합 대시보드)")
+	}
+	return 0
+}
+
+// GetUnreadCount는 현재 트레이에 표시 중인 미확인 알림 개수를 반환합니다.
+func (b *AppBridge) GetUnreadCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.unreadCount
+}
+
+// SetDesktopDND는 수업 중 방해 금지 모드를 데스크톱 네이티브 토스트 알림과 동기화합니다.
+func (b *AppBridge) SetDesktopDND(enabled bool) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dndEnabled = enabled
+	return b.dndEnabled
 }
 
 // SetWindow는 메인 Wails 윈도우 참조를 연결합니다.
@@ -139,8 +206,9 @@ func (b *AppBridge) ToggleSideDockMode(enable bool) bool {
 	return enable
 }
 
-// ShowMainWindow는 트레이에 숨겨진 창을 복원하여 전면 포커스합니다.
+// ShowMainWindow는 트레이에 숨겨진 창을 복원하여 전면 포커스하고 미확인 알림 배지를 초기화합니다.
 func (b *AppBridge) ShowMainWindow() {
+	b.ClearUnreadNotifications()
 	b.mu.Lock()
 	win := b.win
 	b.mu.Unlock()

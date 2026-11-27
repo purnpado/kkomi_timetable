@@ -63,14 +63,22 @@ func main() {
 			win.Hide()
 		}
 	})
+	// 창이 포커스되면 트레이 미확인 알림 배지를 자동 초기화
+	win.RegisterHook(events.Common.WindowFocus, func(*application.WindowEvent) {
+		appBridge.ClearUnreadNotifications()
+	})
 
 	// 시스템 트레이 메뉴 구성
 	tray := wailsApp.SystemTray.New()
 	tray.SetIcon(trayIcon)
 	tray.SetTooltip("꼬미시간 (교무실 통합 대시보드)")
+	appBridge.SetSystemTray(tray, trayIcon)
 	menu := application.NewMenu()
 	menu.Add("꼬미시간 대시보드 열기").OnClick(func(*application.Context) {
 		appBridge.ShowMainWindow()
+	})
+	menu.Add("미확인 알림 모두 읽음 처리").OnClick(func(*application.Context) {
+		appBridge.ClearUnreadNotifications()
 	})
 	menu.Add("사이드 도킹 위젯 모드 (260px)").OnClick(func(*application.Context) {
 		appBridge.ShowMainWindow()

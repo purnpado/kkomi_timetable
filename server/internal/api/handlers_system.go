@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
+	"kkomi-timetable/server/internal/database"
 	"kkomi-timetable/server/internal/ws"
 )
 
@@ -30,6 +32,46 @@ func (a *ServerApp) handleSystemBackups(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"backupFile": path})
+		return
+	}
+	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
+}
+
+// handleBackupSchedule은 주간 자동 백업 및 1개월 자동 정리 정책을 조회·수정·즉시 실행합니다.
+func (a *ServerApp) handleBackupSchedule(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, a.Store.GetBackupScheduleConfig())
+		return
+	}
+	if r.Method == http.MethodPost {
+		var body struct {
+			database.BackupScheduleConfig
+			RunNow bool `json:"runNow"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		cur := a.Store.GetBackupScheduleConfig()
+		body.LastAutoAt = cur.LastAutoAt
+		body.LastAutoFile = cur.LastAutoFile
+		body.LastPrunedCnt = cur.LastPrunedCnt
+		saved, err := a.Store.SaveBackupScheduleConfig(body.BackupScheduleConfig)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if body.RunNow {
+			if _, _, _, runErr := a.Store.RunWeeklyAutoBackupIfDue(time.Now(), true); runErr != nil {
+				writeError(w, http.StatusInternalServerError, runErr.Error())
+				return
+			}
+			saved = a.Store.GetBackupScheduleConfig()
+		}
+		writeJSON(w, http.StatusOK, saved)
 		return
 	}
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")

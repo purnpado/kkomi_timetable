@@ -5,6 +5,7 @@ import { apiFetch, isFacultyTeacher, isSystemAdminAccount } from "../../events/e
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import TeacherManagerCard from "./TeacherManagerCard";
 import RoleMatrixPanel from "./RoleMatrixPanel";
+import BackupScheduleCard from "./BackupScheduleCard";
 import UpdateChannelPanel from "./UpdateChannelPanel";
 import DemoFeedbackAdminPanel from "./DemoFeedbackAdminPanel";
 
@@ -170,6 +171,15 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
             )}
           </div>
         </div>
+
+        {!demoRestricted && (
+          <BackupScheduleCard
+            serverUrl={serverUrl}
+            user={user}
+            onSaved={loadBackups}
+            onNotify={onNotify}
+          />
+        )}
 
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>

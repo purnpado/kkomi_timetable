@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,6 +61,76 @@ func (a *ServerApp) handleImportCalendarXLSX(w http.ResponseWriter, r *http.Requ
 		"importedCount": imported,
 		"totalRows":     len(events),
 		"autoApproved":  autoApprove,
+	})
+}
+
+// handleParseCalendarHWPX는 한글(.hwpx) 학사일정표를 파싱해 미리보기 목록을 반환합니다.
+func (a *ServerApp) handleParseCalendarHWPX(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleEventAdmin, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	raw, err := readUploadedXLSXBytes(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	defaultYear, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("year")))
+	if defaultYear < 2000 || defaultYear > 2100 {
+		if cfg, cfgErr := a.Timetable.GetSchoolConfig(); cfgErr == nil && cfg.AcademicYear >= 2000 {
+			defaultYear = cfg.AcademicYear
+		}
+	}
+	res, err := exporter.ParseCalendarEventsHWPX(raw, defaultYear, actor.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// handleImportCalendarBatch는 미리보기에서 검수·선택된 학사일정 목록을 일괄 등록합니다.
+func (a *ServerApp) handleImportCalendarBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleEventAdmin, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	var body struct {
+		Events      []protocol.SchoolEvent `json:"events"`
+		AutoApprove bool                   `json:"autoApprove"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	imported := 0
+	for _, ev := range body.Events {
+		if strings.TrimSpace(ev.Title) == "" || strings.TrimSpace(ev.EventDate) == "" {
+			continue
+		}
+		if ev.ProposedBy == "" {
+			ev.ProposedBy = actor.Name
+		}
+		saved, pErr := a.Calendar.ProposeEvent(ev)
+		if pErr != nil {
+			continue
+		}
+		if body.AutoApprove {
+			_, _ = a.Calendar.CommitEvent(saved.ID, actor.Name, true)
+		}
+		imported++
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"importedCount": imported,
+		"autoApproved":  body.AutoApprove,
 	})
 }
 

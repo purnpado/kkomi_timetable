@@ -208,6 +208,7 @@ func (rt *ServerRuntime) Start() error {
 	}
 
 	createdApp := api.NewServerApp(openedStore, rt.Shutdown)
+	openedStore.StartWeeklyBackupScheduler(context.Background())
 	rt.mu.Lock()
 	rt.serverApp = createdApp
 	rt.mu.Unlock()

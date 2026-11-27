@@ -153,6 +153,8 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/calendar/conflicts", a.handleCalendarConflicts)
 	mux.HandleFunc("/api/calendar/bell-presets", a.handleCalendarBellPresets)
 	mux.HandleFunc("/api/calendar/import-xlsx", a.handleImportCalendarXLSX)
+	mux.HandleFunc("/api/calendar/parse-hwpx", a.handleParseCalendarHWPX)
+	mux.HandleFunc("/api/calendar/import-batch", a.handleImportCalendarBatch)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)
@@ -161,6 +163,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/export/print", a.handleExportPrint)
 	mux.HandleFunc("/api/system/backups", a.handleSystemBackups)
 	mux.HandleFunc("/api/system/backups/restore", a.handleRestoreBackup)
+	mux.HandleFunc("/api/system/backup-schedule", a.handleBackupSchedule)
 	mux.HandleFunc("/api/system/reset", a.handleSystemReset)
 	mux.HandleFunc("/api/system/client-patch", a.handleClientPatch)
 	mux.HandleFunc("/api/system/client-patch/meta", a.handleClientPatchMeta)

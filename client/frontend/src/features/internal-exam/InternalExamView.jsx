@@ -3,6 +3,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, SlidersHorizontal, Unlock, Upload, UserCheck } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import { buildInternalExamNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
 import ExamFairnessPanel from "./ExamFairnessPanel";
@@ -191,6 +192,19 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
       label: "고대비 시험감독 인쇄 / PDF 저장",
       icon: Printer,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/print?kind=internal-exam", "시험감독_인쇄판.html", { openInTab: true }).catch((err) => onNotifyRef.current?.("인쇄 실패", err.message, true)),
+    },
+    {
+      label: "메신저 공지문 복사 (쿨메신저·카톡)",
+      icon: FileText,
+      onSelect: async () => {
+        const text = buildInternalExamNoticeText(config, slots, dateFilter === "ALL" ? "" : dateFilter);
+        if (!text) {
+          onNotifyRef.current?.("복사할 배정 없음", "먼저 시험감독 자동 배정을 실행해 주세요.", true);
+          return;
+        }
+        const ok = await copyTextToClipboard(text);
+        onNotifyRef.current?.(ok ? "시험감독 공지문 복사 완료" : "복사 실패", ok ? "메신저에 바로 붙여넣을 수 있도록 클립보드에 복사했습니다." : "클립보드 접근이 거부되었습니다.", !ok);
+      },
     },
   ];
 
