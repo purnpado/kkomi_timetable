@@ -20,11 +20,15 @@ export function periodLabel(p) {
   return PERIOD_SLOTS.find((s) => s.id === Number(p))?.label || `${p}교시`;
 }
 
-// RoomBookingModal은 특별실 빈 칸 클릭 시 용도·제목·비고를 입력해 즉시 예약하는 Radix Dialog입니다.
-export default function RoomBookingModal({ open, onOpenChange, target, busy, onSubmit }) {
+// RoomBookingModal은 특별실 빈 칸 클릭 시 용도·제목·비고를 입력해 즉시 예약 또는 담당교사 승인 요청을 보내는 Radix Dialog입니다.
+export default function RoomBookingModal({ open, onOpenChange, target, user, busy, onSubmit }) {
   const [purpose, setPurpose] = useState("협의회");
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
+
+  const needsApproval = Boolean(
+    target?.requireApproval && target?.managerTeacherId && target.managerTeacherId !== user?.id
+  );
 
   useEffect(() => {
     if (open) {
@@ -62,10 +66,17 @@ export default function RoomBookingModal({ open, onOpenChange, target, busy, onS
           </div>
 
           {target && (
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
               <span className="badge badge-blue">{target.roomName}</span>
               <span className="badge badge-gray">{target.date}</span>
               <span className="badge badge-green">{periodLabel(target.period)}</span>
+              {target.managerTeacherName && <span className="badge badge-gray">담당: {target.managerTeacherName}</span>}
+            </div>
+          )}
+
+          {needsApproval && (
+            <div style={{ padding: "7px 10px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", fontSize: 12, color: "#92400e", marginBottom: 10 }}>
+              <b>승인 필요 특별실:</b> 신청 시 임시 선점되며, 담당교사(<b>{target.managerTeacherName}</b>) 승인 후 최종 확정됩니다.
             </div>
           )}
 
@@ -113,7 +124,7 @@ export default function RoomBookingModal({ open, onOpenChange, target, busy, onS
                 <button type="button" className="btn btn-sm">취소</button>
               </Dialog.Close>
               <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !title.trim()}>
-                <CalendarPlus size={13} /> {busy ? "예약 중..." : "즉시 예약 확정"}
+                <CalendarPlus size={13} /> {busy ? "처리 중..." : needsApproval ? "담당교사 승인 요청" : "즉시 예약 확정"}
               </button>
             </div>
           </form>

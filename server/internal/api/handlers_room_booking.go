@@ -65,3 +65,34 @@ func (a *ServerApp) handleRoomBookings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "POST 또는 DELETE 요청만 허용됩니다")
 	}
 }
+
+// handleReviewRoomBooking은 특별실 담당교사 또는 관리자가 승인 대기 예약을 승인/거절합니다.
+func (a *ServerApp) handleReviewRoomBooking(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID      string `json:"id"`
+		Approve bool   `json:"approve"`
+		Note    string `json:"note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(body.ID) == "" {
+		writeError(w, http.StatusBadRequest, "검토할 예약 ID가 필요합니다")
+		return
+	}
+	updated, err := a.RoomBooking.ReviewBooking(body.ID, body.Approve, body.Note, actor)
+	if err != nil {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}

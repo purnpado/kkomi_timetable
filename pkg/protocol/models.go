@@ -108,11 +108,14 @@ type TimetableCell struct {
 
 // SpecialRoom은 교과교실제 전용 강의실 및 특별실(과학실·컴퓨터실·음악실 등) 정의입니다.
 type SpecialRoom struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Subject       string `json:"subject"`
-	Capacity      int    `json:"capacity"`
-	MaxConcurrent int    `json:"maxConcurrent,omitempty"` // 동시 수용 학급수 (기본 1, 예: 체육관 2학급)
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Subject            string `json:"subject"`
+	Capacity           int    `json:"capacity"`
+	MaxConcurrent      int    `json:"maxConcurrent,omitempty"`      // 동시 수용 학급수 (기본 1, 예: 체육관 2학급)
+	ManagerTeacherID   string `json:"managerTeacherId,omitempty"`   // 특별실 담당교사 ID (승인 요청·알림 대상)
+	ManagerTeacherName string `json:"managerTeacherName,omitempty"` // 특별실 담당교사명
+	RequireApproval    bool   `json:"requireApproval,omitempty"`    // true면 예약 신청 시 담당교사 승인 후 확정
 }
 
 // CurriculumSubject는 학교 교육과정 편제표의 단일 과목 및 학년별 주당 시수·성적산출·지필평가 여부 정의입니다.
@@ -420,5 +423,11 @@ type RoomBooking struct {
 	TeacherName string `json:"teacherName"`          // 예약 교사명
 	Department  string `json:"department,omitempty"` // 부서/교과
 	Note        string `json:"note,omitempty"`       // 비고
+	Status      string `json:"status,omitempty"`     // APPROVED(확정) | PENDING(승인대기) | REJECTED(거절)
+	ManagerID   string `json:"managerId,omitempty"`  // 담당교사 ID
+	ManagerName string `json:"managerName,omitempty"`
+	ReviewedBy  string `json:"reviewedBy,omitempty"`
+	ReviewedAt  string `json:"reviewedAt,omitempty"`
+	ReviewNote  string `json:"reviewNote,omitempty"`
 	CreatedAt   string `json:"createdAt"`
 }

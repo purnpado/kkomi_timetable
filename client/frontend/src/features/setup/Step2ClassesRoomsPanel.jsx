@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Building2, Layers, Plus } from "lucide-react";
 import { DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
+import { isFacultyTeacher } from "../../events/eventStore";
 import { HelpTip, SwitchToggle } from "../../components/ui/SmartVisualKit";
 
 const DAY_LABELS = [
@@ -12,10 +13,19 @@ const DAY_LABELS = [
 ];
 
 // Step2ClassesRoomsPanel은 2단계(학년별 학급수 · 가상 선택반 · 요일별 기준시수 · 특별실) 설정 패널입니다.
-export default function Step2ClassesRoomsPanel({ config, onChangeConfig }) {
+export default function Step2ClassesRoomsPanel({ config, teachers = [], onChangeConfig }) {
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomSubj, setNewRoomSubj] = useState("과학");
   const [newRoomMax, setNewRoomMax] = useState(1);
+
+  const facultyList = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
+
+  const updateSpecialRoom = (rmId, patch) => {
+    onChangeConfig({
+      ...config,
+      specialRooms: (config.specialRooms || []).map((r) => (r.id === rmId ? { ...r, ...patch } : r)),
+    });
+  };
 
   const dailyTotals = getDailyLimitTotals(config?.dailyPeriodLimits || {});
   const totalClasses = [1, 2, 3].reduce((acc, g) => acc + Number(config?.gradeClassCounts?.[g] || 0), 0);
@@ -183,21 +193,60 @@ export default function Step2ClassesRoomsPanel({ config, onChangeConfig }) {
           </button>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
           {(config.specialRooms || []).length === 0 ? (
             <div style={{ fontSize: 12.5, color: "#64748b" }}>등록된 특별실이 없습니다. 위 입력 칸에서 추가하세요.</div>
           ) : (
             (config.specialRooms || []).map((rm) => (
-              <span key={rm.id} className="badge badge-gray" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px" }}>
-                <b>{rm.name}</b> ({rm.subject || "공용"} · 동시 {rm.maxConcurrent || 1}반)
-                <button
-                  type="button"
-                  style={{ border: "none", background: "none", cursor: "pointer", color: "#e03131", fontWeight: 700 }}
-                  onClick={() => onChangeConfig({ ...config, specialRooms: (config.specialRooms || []).filter((r) => r.id !== rm.id) })}
-                >
-                  ×
-                </button>
-              </span>
+              <div
+                key={rm.id}
+                style={{
+                  display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap",
+                  padding: "6px 8px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: 12,
+                }}
+              >
+                <div>
+                  <b>{rm.name}</b>{" "}
+                  <span style={{ color: "#64748b", fontSize: 11 }}>({rm.subject || "공용"} · 동시 {rm.maxConcurrent || 1}팀)</span>
+                </div>
+                <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
+                  <select
+                    className="select"
+                    style={{ width: 112, padding: "3px 5px", fontSize: 11 }}
+                    title="특별실 담당교사"
+                    value={rm.managerTeacherId || ""}
+                    onChange={(e) => {
+                      const tid = e.target.value;
+                      const found = facultyList.find((t) => t.id === tid);
+                      updateSpecialRoom(rm.id, {
+                        managerTeacherId: tid,
+                        managerTeacherName: found?.name || "",
+                      });
+                    }}
+                  >
+                    <option value="">담당교사 없음</option>
+                    {facultyList.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name} ({t.subject || "교원"})</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className={`badge ${rm.requireApproval ? "badge-amber" : "badge-green"}`}
+                    style={{ cursor: "pointer", border: 0, fontSize: 10.5 }}
+                    title="클릭하여 즉시 예약 / 담당교사 승인 필요 전환"
+                    onClick={() => updateSpecialRoom(rm.id, { requireApproval: !rm.requireApproval })}
+                  >
+                    {rm.requireApproval ? "승인 필요" : "즉시 예약"}
+                  </button>
+                  <button
+                    type="button"
+                    style={{ border: "none", background: "none", cursor: "pointer", color: "#e03131", fontWeight: 700 }}
+                    onClick={() => onChangeConfig({ ...config, specialRooms: (config.specialRooms || []).filter((r) => r.id !== rm.id) })}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
             ))
           )}
         </div>

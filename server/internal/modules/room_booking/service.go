@@ -17,15 +17,19 @@ const bookingCollection = "room_bookings"
 
 // RoomMeta는 예약 가능한 특별실·공용공간 기본 정보입니다.
 type RoomMeta struct {
-	Name          string `json:"name"`
-	Subject       string `json:"subject,omitempty"`
-	Capacity      int    `json:"capacity,omitempty"`
-	MaxConcurrent int    `json:"maxConcurrent"`
+	Name               string `json:"name"`
+	Subject            string `json:"subject,omitempty"`
+	Capacity           int    `json:"capacity,omitempty"`
+	MaxConcurrent      int    `json:"maxConcurrent"`
+	ManagerTeacherID   string `json:"managerTeacherId,omitempty"`
+	ManagerTeacherName string `json:"managerTeacherName,omitempty"`
+	RequireApproval    bool   `json:"requireApproval,omitempty"`
 }
 
 // RoomOccupancy는 특정 특별실·날짜·교시의 점유 항목(시간표·행사·시험감독·일반예약 통합)입니다.
 type RoomOccupancy struct {
 	Source      string `json:"source"` // TIMETABLE | EVENT | EXAM | BOOKING
+	Status      string `json:"status,omitempty"` // APPROVED | PENDING
 	RoomName    string `json:"roomName"`
 	Date        string `json:"date"`
 	Period      int    `json:"period"` // 1~7 정규교시, 8 점심시간, 9 방과후
@@ -35,6 +39,9 @@ type RoomOccupancy struct {
 	BookingID   string `json:"bookingId,omitempty"`
 	TeacherID   string `json:"teacherId,omitempty"`
 	TeacherName string `json:"teacherName,omitempty"`
+	ManagerID   string `json:"managerId,omitempty"`
+	ManagerName string `json:"managerName,omitempty"`
+	ReviewNote  string `json:"reviewNote,omitempty"`
 	Note        string `json:"note,omitempty"`
 }
 
@@ -84,7 +91,15 @@ func (s *Service) loadRooms() ([]RoomMeta, map[string]RoomMeta) {
 				mc = 1
 			}
 			if _, exists := roomMap[name]; !exists {
-				meta := RoomMeta{Name: name, Subject: rm.Subject, Capacity: rm.Capacity, MaxConcurrent: mc}
+				meta := RoomMeta{
+					Name:               name,
+					Subject:            rm.Subject,
+					Capacity:           rm.Capacity,
+					MaxConcurrent:      mc,
+					ManagerTeacherID:   strings.TrimSpace(rm.ManagerTeacherID),
+					ManagerTeacherName: strings.TrimSpace(rm.ManagerTeacherName),
+					RequireApproval:    rm.RequireApproval,
+				}
 				roomMap[name] = meta
 				rooms = append(rooms, meta)
 			}
@@ -256,14 +271,22 @@ func (s *Service) collectOccupancyForDates(rooms []RoomMeta, weekDates []string,
 		})
 	}
 
-	// 4. 일반 특별실 예약 수집
+	// 4. 일반 특별실 예약 수집 (거절된 예약은 제외, 승인대기·확정만 점유 표시)
 	bookings, _ := database.LoadCollection[protocol.RoomBooking](s.store, bookingCollection)
 	for _, bk := range bookings {
+		if bk.Status == "REJECTED" {
+			continue
+		}
 		if _, ok := dateSet[bk.BookingDate]; !ok {
 			continue
 		}
+		st := bk.Status
+		if st == "" {
+			st = "APPROVED"
+		}
 		occ = append(occ, RoomOccupancy{
 			Source:      "BOOKING",
+			Status:      st,
 			RoomName:    bk.RoomName,
 			Date:        bk.BookingDate,
 			Period:      bk.Period,
@@ -273,6 +296,9 @@ func (s *Service) collectOccupancyForDates(rooms []RoomMeta, weekDates []string,
 			BookingID:   bk.ID,
 			TeacherID:   bk.TeacherID,
 			TeacherName: bk.TeacherName,
+			ManagerID:   bk.ManagerID,
+			ManagerName: bk.ManagerName,
+			ReviewNote:  bk.ReviewNote,
 			Note:        bk.Note,
 		})
 	}
@@ -336,6 +362,13 @@ func (s *Service) CreateBooking(bk protocol.RoomBooking) (protocol.RoomBooking, 
 
 	bk.ID = fmt.Sprintf("rb-%d", time.Now().UnixNano())
 	bk.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
+	bk.ManagerID = meta.ManagerTeacherID
+	bk.ManagerName = meta.ManagerTeacherName
+	if meta.RequireApproval && meta.ManagerTeacherID != "" && bk.TeacherID != meta.ManagerTeacherID {
+		bk.Status = "PENDING"
+	} else {
+		bk.Status = "APPROVED"
+	}
 
 	// 트랜잭션 진입 전 시간표·행사·시험 점유 현황 수집 (Store 뮤텍스 중첩 잠금 방지)
 	nonBookingOcc := s.collectOccupancyForDates(rooms, weekDates, dateSet)
@@ -352,12 +385,15 @@ func (s *Service) CreateBooking(bk protocol.RoomBooking) (protocol.RoomBooking, 
 				reasons = append(reasons, fmt.Sprintf("%s(%s)", item.Title, item.SubLabel))
 			}
 		}
-		// 2) 트랜잭션 내 기존 예약 재조회(동시 예약 레이스 컨디션 차단)
+		// 2) 트랜잭션 내 기존 예약 재조회(동시 예약 레이스 컨디션 차단 — 거절 건 제외)
 		existing, lErr := database.LoadCollectionTx[protocol.RoomBooking](tx, bookingCollection)
 		if lErr != nil {
 			return lErr
 		}
 		for _, ex := range existing {
+			if ex.Status == "REJECTED" {
+				continue
+			}
 			if ex.RoomName == bk.RoomName && ex.BookingDate == bk.BookingDate && ex.Period == bk.Period {
 				used++
 				reasons = append(reasons, fmt.Sprintf("%s(%s)", ex.Title, ex.TeacherName))
@@ -374,16 +410,75 @@ func (s *Service) CreateBooking(bk protocol.RoomBooking) (protocol.RoomBooking, 
 	}
 
 	if s.bus != nil {
-		s.bus.Publish(protocol.DomainEvent{
-			Type:      protocol.EventRoomBookingUpdated,
-			Title:     fmt.Sprintf("특별실 예약: %s", bk.RoomName),
-			Message:   fmt.Sprintf("%s %s · %s (%s)", bk.BookingDate, PeriodLabel(bk.Period), bk.Title, bk.TeacherName),
-			ActorID:   bk.TeacherID,
-			ActorName: bk.TeacherName,
-			Payload:   bk,
-		})
+		if bk.Status == "PENDING" {
+			s.bus.Publish(protocol.DomainEvent{
+				Type:      protocol.EventRoomBookingUpdated,
+				Title:     fmt.Sprintf("특별실 승인 요청: %s", bk.RoomName),
+				Message:   fmt.Sprintf("%s 선생님이 %s %s %s(%s) 사용 승인을 요청했습니다.", bk.TeacherName, bk.BookingDate, PeriodLabel(bk.Period), bk.RoomName, bk.Title),
+				Urgent:    true,
+				TargetIDs: []string{bk.ManagerID},
+				ActorID:   bk.TeacherID,
+				ActorName: bk.TeacherName,
+				Payload:   bk,
+			})
+		} else {
+			s.bus.Publish(protocol.DomainEvent{
+				Type:      protocol.EventRoomBookingUpdated,
+				Title:     fmt.Sprintf("특별실 예약: %s", bk.RoomName),
+				Message:   fmt.Sprintf("%s %s · %s (%s)", bk.BookingDate, PeriodLabel(bk.Period), bk.Title, bk.TeacherName),
+				ActorID:   bk.TeacherID,
+				ActorName: bk.TeacherName,
+				Payload:   bk,
+			})
+		}
 	}
 	return bk, nil
+}
+
+// ReviewBooking은 특별실 담당교사 또는 관리자가 승인 대기 예약을 승인(확정)하거나 거절(슬롯 해제)합니다.
+func (s *Service) ReviewBooking(id string, approve bool, note string, actor *protocol.Teacher) (protocol.RoomBooking, error) {
+	loaded, err := database.LoadRecord[protocol.RoomBooking](s.store, bookingCollection, id)
+	if err != nil || loaded == nil {
+		return protocol.RoomBooking{}, errors.New("검토할 특별실 예약 내역을 찾을 수 없습니다")
+	}
+	isAssignedManager := actor != nil && loaded.ManagerID != "" && loaded.ManagerID == actor.ID
+	isAdmin := actor != nil && auth.HasRole(actor, protocol.RoleMaster, protocol.RoleEventAdmin, protocol.RoleTimetableAdmin)
+	if !isAssignedManager && !isAdmin {
+		return *loaded, errors.New("해당 특별실 담당교사 또는 관리자만 승인/거절할 수 있습니다")
+	}
+	if approve {
+		loaded.Status = "APPROVED"
+	} else {
+		loaded.Status = "REJECTED"
+	}
+	if actor != nil {
+		loaded.ReviewedBy = actor.Name
+	}
+	loaded.ReviewedAt = time.Now().Format("2006-01-02 15:04:05")
+	loaded.ReviewNote = strings.TrimSpace(note)
+	if err := s.store.SaveRecord(bookingCollection, loaded.ID, *loaded); err != nil {
+		return *loaded, err
+	}
+	if s.bus != nil {
+		statusLabel := "승인 확정"
+		if !approve {
+			statusLabel = "거절됨"
+		}
+		reasonSuffix := ""
+		if loaded.ReviewNote != "" {
+			reasonSuffix = fmt.Sprintf(" (사유: %s)", loaded.ReviewNote)
+		}
+		s.bus.Publish(protocol.DomainEvent{
+			Type:      protocol.EventRoomBookingUpdated,
+			Title:     fmt.Sprintf("특별실 예약 %s: %s", statusLabel, loaded.RoomName),
+			Message:   fmt.Sprintf("%s %s · %s 예약이 %s 처리되었습니다.%s", loaded.BookingDate, PeriodLabel(loaded.Period), loaded.Title, statusLabel, reasonSuffix),
+			Urgent:    true,
+			TargetIDs: []string{loaded.TeacherID},
+			ActorName: loaded.ReviewedBy,
+			Payload:   *loaded,
+		})
+	}
+	return *loaded, nil
 }
 
 // CancelBooking은 본인 예약 또는 관리자(최고관리자·행사담당·시간표담당) 권한으로 특별실 예약을 취소합니다.

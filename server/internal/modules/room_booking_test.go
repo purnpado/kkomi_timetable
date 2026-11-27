@@ -114,4 +114,46 @@ func TestRoomBookingFourWayConflictAndConcurrency(t *testing.T) {
 	if sources["TIMETABLE"] == 0 || sources["EVENT"] == 0 || sources["EXAM"] == 0 || sources["BOOKING"] == 0 {
 		t.Fatalf("4중 연동 점유 소스 누락: %+v", sources)
 	}
+
+	// 8. 담당교사 승인 필요 특별실(과학실1) 흐름 검증: 타 교사 신청 → PENDING → 중복 차단 → 거절 시 슬롯 해제 → 재신청 후 승인 → APPROVED
+	cfg.SpecialRooms = append(cfg.SpecialRooms, protocol.SpecialRoom{
+		ID: "r4", Name: "과학실1", Subject: "과학", Capacity: 30, MaxConcurrent: 1,
+		ManagerTeacherID: "t_sci", ManagerTeacherName: "김과학", RequireApproval: true,
+	})
+	_ = store.SaveRecord("school_configs", cfg.ID, cfg)
+
+	pendingBk, err := svc.CreateBooking(protocol.RoomBooking{
+		RoomName: "과학실1", BookingDate: "2026-11-26", Period: 5, Purpose: "수업·보충", Title: "동아리 실험", TeacherID: "t2", TeacherName: "이수학",
+	})
+	if err != nil || pendingBk.Status != "PENDING" {
+		t.Fatalf("승인 필요 특별실 신청 시 PENDING이어야 합니다: status=%s, err=%v", pendingBk.Status, err)
+	}
+	// 승인 대기 중에도 중복 예약 차단
+	if _, err := svc.CreateBooking(protocol.RoomBooking{
+		RoomName: "과학실1", BookingDate: "2026-11-26", Period: 5, Purpose: "협의회", Title: "중복 신청", TeacherID: "t1", TeacherName: "박정보",
+	}); err == nil {
+		t.Fatalf("승인 대기 중인 시간대에 중복 예약이 차단되지 않았습니다")
+	}
+	// 담당교사가 거절하면 슬롯이 다시 열려야 함
+	sciMgr := &protocol.Teacher{ID: "t_sci", Name: "김과학", Roles: []protocol.Role{protocol.RoleTeacher}}
+	if _, err := svc.ReviewBooking(pendingBk.ID, false, "실험 준비 중", sciMgr); err != nil {
+		t.Fatalf("담당교사 거절 실패: %v", err)
+	}
+	reBk, err := svc.CreateBooking(protocol.RoomBooking{
+		RoomName: "과학실1", BookingDate: "2026-11-26", Period: 5, Purpose: "협의회", Title: "재신청", TeacherID: "t1", TeacherName: "박정보",
+	})
+	if err != nil || reBk.Status != "PENDING" {
+		t.Fatalf("거절 후 재신청 실패: status=%s, err=%v", reBk.Status, err)
+	}
+	approvedBk, err := svc.ReviewBooking(reBk.ID, true, "사용 가능합니다", sciMgr)
+	if err != nil || approvedBk.Status != "APPROVED" {
+		t.Fatalf("담당교사 승인 실패: status=%s, err=%v", approvedBk.Status, err)
+	}
+	// 담당교사 본인 예약은 대기 없이 즉시 APPROVED
+	selfBk, err := svc.CreateBooking(protocol.RoomBooking{
+		RoomName: "과학실1", BookingDate: "2026-11-26", Period: 6, Purpose: "수업·보충", Title: "실험 준비", TeacherID: "t_sci", TeacherName: "김과학",
+	})
+	if err != nil || selfBk.Status != "APPROVED" {
+		t.Fatalf("담당교사 본인 예약은 즉시 APPROVED여야 합니다: status=%s, err=%v", selfBk.Status, err)
+	}
 }

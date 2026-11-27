@@ -162,6 +162,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	// 특별실 통합 예약 (시간표·행사·시험감독 4중 연동 충돌 차단)
 	mux.HandleFunc("/api/rooms/grid", a.handleRoomGrid)
 	mux.HandleFunc("/api/rooms/bookings", a.handleRoomBookings)
+	mux.HandleFunc("/api/rooms/bookings/review", a.handleReviewRoomBooking)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)

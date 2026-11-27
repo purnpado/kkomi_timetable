@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, DoorOpen, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock3, DoorOpen, Plus, Trash2, X } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import RoomBookingModal, { PERIOD_SLOTS, periodLabel } from "./RoomBookingModal";
 
@@ -28,6 +28,7 @@ const SOURCE_STYLE = {
   EVENT: { bg: "#fffbeb", border: "#fde68a", color: "#b45309", badge: "행사" },
   EXAM: { bg: "#fef2f2", border: "#fecaca", color: "#b91c1c", badge: "시험" },
   BOOKING: { bg: "#f0fdf4", border: "#bbf7d0", color: "#15803d", badge: "예약" },
+  PENDING: { bg: "#fffbeb", border: "#f59e0b", color: "#b45309", badge: "승인대기" },
 };
 
 // RoomBookingView는 정규 시간표·학사 행사·시험감독·일반 예약을 4중 연동하여 특별실 빈 시간을 확인·예약하는 화면입니다.
@@ -42,6 +43,7 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
   const [selectedRoom, setSelectedRoom] = useState("");
   const [modalTarget, setModalTarget] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [reviewNotes, setReviewNotes] = useState({});
 
   const isManager = hasRole(user, "MASTER", "EVENT_ADMIN", "TIMETABLE_ADMIN");
 
@@ -75,20 +77,46 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
     return m;
   }, [grid.rooms]);
 
+  const pendingBookings = useMemo(
+    () => (grid.occupancy || []).filter((it) => it.source === "BOOKING" && it.status === "PENDING"),
+    [grid.occupancy]
+  );
+
   const handleCreateBooking = async (payload) => {
     setSaving(true);
     try {
-      await apiFetch(serverUrl, "/api/rooms/bookings", user.id, {
+      const created = await apiFetch(serverUrl, "/api/rooms/bookings", user.id, {
         method: "POST",
         body: JSON.stringify(payload),
       });
       setModalTarget(null);
-      onNotify?.("특별실 예약 확정", `${payload.roomName} · ${payload.bookingDate} ${periodLabel(payload.period)} (${payload.title}) 예약이 완료되었습니다.`);
+      if (created?.status === "PENDING") {
+        onNotify?.("특별실 승인 요청 전송", `${payload.roomName} 담당교사(${created.managerName || "담당자"})에게 승인 요청을 보냈습니다.`);
+      } else {
+        onNotify?.("특별실 예약 확정", `${payload.roomName} · ${payload.bookingDate} ${periodLabel(payload.period)} (${payload.title}) 예약이 완료되었습니다.`);
+      }
       loadGrid(weekStart);
     } catch (err) {
       onNotify?.("예약 불가 (충돌)", err.message, true);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleReviewBooking = async (bookingId, approve, title) => {
+    try {
+      const note = String(reviewNotes[bookingId] || "").trim();
+      await apiFetch(serverUrl, "/api/rooms/bookings/review", user.id, {
+        method: "POST",
+        body: JSON.stringify({ id: bookingId, approve, note }),
+      });
+      onNotify?.(
+        approve ? "특별실 예약 승인 완료" : "특별실 예약 거절 완료",
+        approve ? `'${title}' 예약이 최종 확정되었습니다.` : `'${title}' 예약을 거절하고 시간대를 해제했습니다.`
+      );
+      loadGrid(weekStart);
+    } catch (err) {
+      onNotify?.("승인/거절 처리 실패", err.message, true);
     }
   };
 
@@ -112,7 +140,8 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 4, minHeight: 46 }}>
         {items.map((it, idx) => {
-          const st = SOURCE_STYLE[it.source] || SOURCE_STYLE.BOOKING;
+          const isPending = it.source === "BOOKING" && it.status === "PENDING";
+          const st = isPending ? SOURCE_STYLE.PENDING : (SOURCE_STYLE[it.source] || SOURCE_STYLE.BOOKING);
           const canCancel = it.source === "BOOKING" && (it.teacherId === user.id || isManager);
           return (
             <div
@@ -121,7 +150,7 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
                 padding: "4px 6px",
                 borderRadius: 6,
                 background: st.bg,
-                border: `1px solid ${st.border}`,
+                border: `1px ${isPending ? "dashed" : "solid"} ${st.border}`,
                 fontSize: 11,
                 lineHeight: 1.3,
               }}
@@ -129,7 +158,7 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
                 <span style={{ fontWeight: 700, color: st.color }}>
-                  [{it.purpose || st.badge}] {it.title}
+                  [{isPending ? "승인대기" : (it.purpose || st.badge)}] {it.title}
                 </span>
                 {canCancel && (
                   <button
@@ -161,7 +190,17 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
               background: "#fafafa",
               borderStyle: "dashed",
             }}
-            onClick={() => setModalTarget({ roomName, date, period })}
+            onClick={() => {
+              const meta = roomMetaMap[roomName] || {};
+              setModalTarget({
+                roomName,
+                date,
+                period,
+                requireApproval: Boolean(meta.requireApproval),
+                managerTeacherId: meta.managerTeacherId || "",
+                managerTeacherName: meta.managerTeacherName || "",
+              });
+            }}
           >
             <Plus size={11} /> {items.length > 0 ? `추가 (${items.length}/${maxConc})` : "예약"}
           </button>
@@ -208,6 +247,53 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
         </div>
       </div>
 
+      {pendingBookings.length > 0 && (
+        <div className="card" style={{ padding: "10px 14px", borderColor: "#fde68a", background: "#fffbeb" }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: "#92400e", display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+            <Clock3 size={14} /> 특별실 예약 승인 대기 ({pendingBookings.length}건)
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {pendingBookings.map((pb) => {
+              const canApprove = isManager || (pb.managerId && pb.managerId === user.id);
+              return (
+                <div
+                  key={pb.bookingId}
+                  style={{
+                    display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap",
+                    padding: "6px 10px", borderRadius: 8, background: "#fff", border: "1px solid #fde68a", fontSize: 12,
+                  }}
+                >
+                  <div>
+                    <span className="badge badge-blue" style={{ marginRight: 5 }}>{pb.roomName}</span>
+                    <b>{pb.date} {periodLabel(pb.period)}</b> · [{pb.purpose}] {pb.title} ({pb.teacherName})
+                    {pb.managerName && <span style={{ color: "#64748b", fontSize: 11 }}> · 담당 {pb.managerName}</span>}
+                  </div>
+                  {canApprove ? (
+                    <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
+                      <input
+                        className="input"
+                        style={{ width: 150, padding: "3px 6px", fontSize: 11.5 }}
+                        placeholder="승인/거절 사유 (선택)"
+                        value={reviewNotes[pb.bookingId] || ""}
+                        onChange={(e) => setReviewNotes((prev) => ({ ...prev, [pb.bookingId]: e.target.value }))}
+                      />
+                      <button type="button" className="btn btn-sm btn-green" onClick={() => handleReviewBooking(pb.bookingId, true, pb.title)}>
+                        <Check size={12} /> 승인
+                      </button>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => handleReviewBooking(pb.bookingId, false, pb.title)}>
+                        <X size={12} /> 거절
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="badge badge-amber">담당교사 승인 대기 중</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="card" style={{ padding: "12px 14px" }}>
         {viewMode === "BY_DAY" ? (
           <>
@@ -230,8 +316,12 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
                     <th style={{ width: 78 }}>시간대</th>
                     {grid.rooms.map((rm) => (
                       <th key={rm.name}>
-                        {rm.name}
-                        {rm.maxConcurrent > 1 && <span className="badge badge-gray" style={{ marginLeft: 4, fontSize: 10 }}>최대 {rm.maxConcurrent}팀</span>}
+                        <div>{rm.name}</div>
+                        <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginTop: 2 }}>
+                          {rm.managerTeacherName && <span className="badge badge-gray" style={{ fontSize: 10 }}>{rm.managerTeacherName}</span>}
+                          {rm.requireApproval && <span className="badge badge-amber" style={{ fontSize: 10 }}>승인필요</span>}
+                          {rm.maxConcurrent > 1 && <span className="badge badge-gray" style={{ fontSize: 10 }}>최대 {rm.maxConcurrent}팀</span>}
+                        </div>
                       </th>
                     ))}
                   </tr>
@@ -297,6 +387,7 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
         open={Boolean(modalTarget)}
         onOpenChange={(open) => { if (!open) setModalTarget(null); }}
         target={modalTarget}
+        user={user}
         busy={saving}
         onSubmit={handleCreateBooking}
       />
