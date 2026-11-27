@@ -212,16 +212,25 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
               {departments.map((d) => <option key={d} value={d}>{d === "ALL" ? "전체 부서" : d}</option>)}
             </select>
             {isEventAdmin && (
-              <>
-                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <Upload size={13} /> 엑셀 업로드
-                  <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => { handleImportCalendarXLSX(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                  <FileText size={13} /> 한글(.hwpx) 업로드
-                  <input type="file" accept=".hwpx" style={{ display: "none" }} onChange={(e) => { handleParseCalendarHWPX(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-              </>
+              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="엑셀(.xlsx) 또는 한글(.hwpx) 학사일정 파일을 업로드합니다">
+                <Upload size={13} /> 일정 업로드 (.xlsx·.hwpx)
+                <input
+                  type="file"
+                  accept=".xlsx,.hwpx"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      if (f.name.toLowerCase().endsWith(".hwpx")) {
+                        handleParseCalendarHWPX(f);
+                      } else {
+                        handleImportCalendarXLSX(f);
+                      }
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
             )}
             <ActionMenu triggerLabel="출력·양식" triggerIcon={FileText} items={exportMenuItems} />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => (showForm ? setShowForm(false) : openCreateForm())}>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Clock3, DoorOpen, Plus, Trash2, X } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import RoomBookingModal, { PERIOD_SLOTS, periodLabel } from "./RoomBookingModal";
 
 const WEEKDAY_KO = ["월", "화", "수", "목", "금"];
@@ -216,27 +217,31 @@ export default function RoomBookingView({ serverUrl, user, onNotify }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="toolbar-strip">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <b style={{ fontSize: 14, display: "inline-flex", alignItems: "center", gap: 5 }}>
+          <b style={{ fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
             <DoorOpen size={16} color="#3b5bdb" /> 특별실 통합 예약
+            <HelpTip
+              label="4중 자동 충돌 차단"
+              text="정규 시간표·확정 학사 행사·교내 지필고사·기존 특별실 예약을 실시간으로 통합 점검해 중복 예약을 원천 차단합니다."
+            />
           </b>
-          <div style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
-            <button type="button" className="btn btn-sm" onClick={() => setWeekStart((w) => shiftDaysISO(w, -7))}><ChevronLeft size={13} /></button>
-            <button type="button" className="btn btn-sm" onClick={() => setWeekStart(getMondayISO())}>이번 주</button>
-            <button type="button" className="btn btn-sm" onClick={() => setWeekStart((w) => shiftDaysISO(w, 7))}><ChevronRight size={13} /></button>
-            {grid.weekDates.length === 5 && (
-              <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
-                {shortDate(grid.weekDates[0])}(월) ~ {shortDate(grid.weekDates[4])}(금)
-              </span>
-            )}
+          <div className="segmented-control" role="group" aria-label="주차 이동">
+            <button type="button" className="segmented-btn" style={{ padding: "4px 6px" }} title="이전 주" onClick={() => setWeekStart((w) => shiftDaysISO(w, -7))}><ChevronLeft size={13} /></button>
+            <button type="button" className="segmented-btn active" onClick={() => setWeekStart(getMondayISO())}>이번 주</button>
+            <button type="button" className="segmented-btn" style={{ padding: "4px 6px" }} title="다음 주" onClick={() => setWeekStart((w) => shiftDaysISO(w, 7))}><ChevronRight size={13} /></button>
           </div>
+          {grid.weekDates.length === 5 && (
+            <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+              {shortDate(grid.weekDates[0])}(월) ~ {shortDate(grid.weekDates[4])}(금)
+            </span>
+          )}
         </div>
 
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "inline-flex", gap: 2, padding: 2, borderRadius: 8, background: "#f1f5f9", border: "1px solid var(--border)" }}>
-            <button type="button" className={`btn btn-sm ${viewMode === "BY_DAY" ? "btn-primary" : ""}`} style={{ border: 0 }} onClick={() => setViewMode("BY_DAY")}>
+          <div className="segmented-control" role="group" aria-label="보기 전환">
+            <button type="button" className={`segmented-btn ${viewMode === "BY_DAY" ? "active" : ""}`} onClick={() => setViewMode("BY_DAY")}>
               일자별 전체 특별실
             </button>
-            <button type="button" className={`btn btn-sm ${viewMode === "BY_ROOM" ? "btn-primary" : ""}`} style={{ border: 0 }} onClick={() => setViewMode("BY_ROOM")}>
+            <button type="button" className={`segmented-btn ${viewMode === "BY_ROOM" ? "active" : ""}`} onClick={() => setViewMode("BY_ROOM")}>
               특별실별 주간표
             </button>
           </div>

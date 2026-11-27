@@ -6,6 +6,7 @@ import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { buildInternalExamNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import ExamFairnessPanel from "./ExamFairnessPanel";
 import MultiDayExamEditor from "./MultiDayExamEditor";
 import InternalExamSwapAndPersonalPanel from "./InternalExamSwapAndPersonalPanel";
@@ -219,8 +220,12 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h2 style={{ margin: 0, fontSize: 16.5 }}>
+                <h2 style={{ margin: 0, fontSize: 16.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
                   {config.title}{examDateRangeLabel ? ` (${examDateRangeLabel})` : ""}
+                  <HelpTip
+                    label="사전 봉인 및 자동 배정"
+                    text="사전 봉인 중에는 당일 지정 시각(기본 08:20) 전까지 고사실 번호가 숨겨집니다. 담임·해당 교과·출제 교사 배제 및 시·분 겹침 차단이 자동 적용됩니다."
+                  />
                 </h2>
                 <span className={`badge ${config.isSealed ? "badge-amber" : "badge-green"}`}>
                   {config.isSealed ? <Lock size={11} /> : <Unlock size={11} />}

@@ -4,7 +4,7 @@ import { apiFetch, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
-import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
+import { HelpTip, ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import ExternalExamRulePanel from "./ExternalExamRulePanel";
 import ExternalExamConfigModal from "./ExternalExamConfigModal";
 
@@ -165,7 +165,13 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
       <div className="card" style={{ padding: "14px 16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 16.5 }}>대외 시험감독 지원 · 공정 차출</h2>
+            <h2 style={{ margin: 0, fontSize: 16.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              대외 시험감독 지원 · 공정 차출
+              <HelpTip
+                label="대외 시험감독 차출 기준"
+                text="1순위 자발적 지원자를 우선 배정한 뒤, 부족 인원은 학교 내규(누적 횟수·가중치·전입 유예·면제 규칙)에 따라 투명하게 산정된 순번대로 선발합니다."
+              />
+            </h2>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
               종목 가중치 · 전입 유예 · 초과 선발 · 동점 기준 자동 산정
             </div>

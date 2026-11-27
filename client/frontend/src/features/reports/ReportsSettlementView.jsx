@@ -3,7 +3,7 @@ import { BarChart3, FileSpreadsheet, FileText, Printer, RefreshCw } from "lucide
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ActionMenu from "../../components/ui/ActionMenu";
-import { FoldCard } from "../../components/ui/SmartVisualKit";
+import { FoldCard, HelpTip } from "../../components/ui/SmartVisualKit";
 import { InlineActivityBar, MonthlyTrendBarChart } from "./ReportsCharts";
 
 // ReportsSettlementView는 월별·학기별·학년도별 결보강, 수업교환, 내외부 시험감독 및 행사 실적을
@@ -77,6 +77,10 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, onNot
           <div>
             <h2 style={{ margin: 0, fontSize: 16.5, display: "flex", alignItems: "center", gap: 6 }}>
               <BarChart3 size={17} color="#3b5bdb" /> 교무업무 통합 정산 · 공문 출력
+              <HelpTip
+                label="시수 기준 통합 정산"
+                text="선택한 기간의 결보강·수업교환·내외부 시험감독·행사 실적을 교원별로 자동 집계합니다. 한글(.hwpx)·엑셀(.xlsx)·고대비 인쇄판으로 바로 출력할 수 있습니다."
+              />
             </h2>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
               {report ? `${report.periodLabel} (${report.generatedAt} 집계 · 시수 기준)` : "집계 중..."}

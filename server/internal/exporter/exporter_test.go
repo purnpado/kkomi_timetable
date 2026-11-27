@@ -90,8 +90,8 @@ func TestHWPXStandardOWPMLAndTemplateSafety(t *testing.T) {
 	mw, _ := tzw.CreateHeader(mh)
 	_, _ = mw.Write([]byte("application/hwp+zip"))
 	for name, content := range map[string]string{
-		"Contents/content.hpf": found["Contents/content.hpf"],
-		"Contents/header.xml":  found["Contents/header.xml"],
+		"Contents/content.hpf":  found["Contents/content.hpf"],
+		"Contents/header.xml":   found["Contents/header.xml"],
 		"Contents/section0.xml": customSec,
 	} {
 		w, _ := tzw.Create(name)

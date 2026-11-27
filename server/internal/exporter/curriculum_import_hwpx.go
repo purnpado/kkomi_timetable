@@ -395,10 +395,19 @@ func shortSubjLabel(subj string) string {
 		return "기가"
 	}
 	if strings.Contains(s, "스포츠") {
-		return "스동"
+		return "스포츠"
+	}
+	if strings.Contains(s, "동아리") {
+		return "동아리"
+	}
+	if strings.Contains(s, "자율") || strings.Contains(s, "자치") {
+		return "자율"
 	}
 	if strings.Contains(s, "진로") && strings.Contains(s, "탐색") {
 		return "진탐"
+	}
+	if strings.Contains(s, "진로") {
+		return "진로"
 	}
 	if strings.Contains(s, "주제선택") {
 		return "주제"

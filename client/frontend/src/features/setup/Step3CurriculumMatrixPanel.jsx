@@ -4,6 +4,7 @@ import { BookOpenCheck, ChevronDown, Download, Plus, Sparkles, Trash2, Upload } 
 import { getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
 import {
   cloneCurriculumPreset,
+  CREATIVE_ACTIVITY_PRESETS,
   FREE_SEMESTER_ACTIVITIES_PRESET,
   getCurriculumGradeTotals,
   getDailyLimitTotals,
@@ -84,6 +85,23 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     );
     onChangeConfig({ ...config, curriculumSubjects: [...updated, ...additions] });
     onNotify?.("자유학기 4대 활동 추가", `${targetGrade}학년에 자유학기(주제선택·진로탐색·예술·체육·동아리) 과목이 추가되었습니다.`);
+  };
+
+  const handleAddCreativeActivity = (preset) => {
+    if (subjects.some((s) => s.subject === preset.subject)) {
+      onNotify?.("이미 등록된 항목", `'${preset.subject}' 항목이 이미 편제표에 있습니다.`);
+      return;
+    }
+    const entry = {
+      ...preset,
+      id: `${preset.id}-${Date.now()}`,
+      gradeHours: { ...preset.gradeHours },
+      gradeHasExam: { 1: false, 2: false, 3: false },
+      isFreeSemester: {},
+      dedicatedRoom: "",
+    };
+    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
+    onNotify?.("창체 영역 추가", `'${preset.subject}(${preset.shortSubject})' 항목이 성적 미산출로 추가되었습니다.`);
   };
 
   const handleAddSchoolAutonomousTime = () => {
@@ -200,31 +218,51 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
           </div>
         </div>
 
-        {schoolLevel === "MIDDLE" && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-              <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
-              {[1, 2, 3].map((g) => (
-                <SwitchToggle
-                  key={g}
-                  checked={isGradeFree(g)}
-                  onCheckedChange={(checked) => toggleFreeSemester(g, checked)}
-                  label={`${g}학년 자유학기제`}
-                />
-              ))}
-            </div>
+        <div className="surface-flat" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <b style={{ fontSize: 12, color: "#334155", marginRight: 2 }}>창체·스포츠 빠른 추가:</b>
+            {CREATIVE_ACTIVITY_PRESETS.map((preset) => {
+              const exists = subjects.some((s) => s.subject === preset.subject);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={exists}
+                  onClick={() => handleAddCreativeActivity(preset)}
+                >
+                  <Plus size={12} /> {preset.shortSubject}
+                </button>
+              );
+            })}
+          </div>
+          {schoolLevel === "MIDDLE" && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button type="button" className="btn btn-sm" onClick={handleAddSchoolAutonomousTime}>
-                <Plus size={13} /> 학교자율시간 추가
+                <Plus size={12} /> 학교자율시간
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-green"
                 onClick={() => handleAddFreeSemesterActivities([1, 2, 3].find((g) => isGradeFree(g)) || 1)}
               >
-                <Plus size={13} /> 자유학기 4대 활동 추가
+                <Plus size={12} /> 자유학기 4대 활동
               </button>
             </div>
+          )}
+        </div>
+
+        {schoolLevel === "MIDDLE" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
+            <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
+            {[1, 2, 3].map((g) => (
+              <SwitchToggle
+                key={g}
+                checked={isGradeFree(g)}
+                onCheckedChange={(checked) => toggleFreeSemester(g, checked)}
+                label={`${g}학년 자유학기제`}
+              />
+            ))}
           </div>
         )}
 
