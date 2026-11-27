@@ -14,7 +14,7 @@ import (
 	"kkomi-timetable/pkg/protocol"
 )
 
-// CurriculumImportResult는 업로드된 학교 교육과정 편제표(.xlsx/.csv/.pdf)의 파싱 결과입니다.
+// CurriculumImportResult는 업로드된 학교 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv)의 파싱 결과입니다.
 type CurriculumImportResult struct {
 	SchoolName     string                       `json:"schoolName"`
 	DetectedFormat string                       `json:"detectedFormat"`
@@ -72,7 +72,7 @@ func ParseCurriculumXLSX(raw []byte, semester int) (CurriculumImportResult, erro
 		return CurriculumImportResult{}, fmt.Errorf("엑셀 시트가 비어 있습니다")
 	}
 
-	// '전학년' 시트를 최우선 선택하고, 없으면 시트 내 제목에 '전학년'이 포함된 시트 우선
+	// '전학년' 시트를 최우선 선택하고, 없으면 '편제'가 포함된 시트 우선
 	pickedSheet := sheets[0]
 	for _, sh := range sheets {
 		if strings.Contains(sh, "전학년") || strings.Contains(sh, "편제") {
@@ -89,7 +89,6 @@ func ParseCurriculumXLSX(raw []byte, semester int) (CurriculumImportResult, erro
 
 // ParseCurriculumCSV는 CSV 교육과정 편제표 파일을 파싱합니다.
 func ParseCurriculumCSV(raw []byte, semester int) (CurriculumImportResult, error) {
-	// UTF-8 BOM 제거
 	trimmed := bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 	r := csv.NewReader(bytes.NewReader(trimmed))
 	r.FieldsPerRecord = -1
@@ -103,8 +102,8 @@ func ParseCurriculumCSV(raw []byte, semester int) (CurriculumImportResult, error
 type detectedCols struct {
 	groupCol    int
 	subjectCol  int
-	gradeSemCol map[int]map[int]int // grade(1..3) -> sem(1..2) -> colIdx
-	gradeCol    map[int]int         // 3열 단순 주당시수 양식용
+	gradeSemCol map[int]map[int]int
+	gradeCol    map[int]int
 	headerEnd   int
 	formatName  string
 }
@@ -119,40 +118,53 @@ func detectCurriculumColumns(rows [][]string) detectedCols {
 		formatName:  "교육과정 편제표",
 	}
 	scanLimit := min(10, len(rows))
-	gradeStartCol := map[int]int{}
+	headerScanEnd := scanLimit
+	for r := 1; r < scanLimit; r++ {
+		if rowHasCurriculumNumbers(rows[r]) {
+			headerScanEnd = r
+			break
+		}
+	}
 
-	for r := 0; r < scanLimit; r++ {
+	gradeStartCol := map[int]int{}
+	metaCol := -1
+
+	for r := 0; r < headerScanEnd; r++ {
 		for c, raw := range rows[r] {
 			txt := cleanCellText(raw)
 			if txt == "" {
 				continue
 			}
-			if (txt == "교과" || txt == "교과(군)") && dc.groupCol < 0 {
+			noSpace := strings.ReplaceAll(txt, " ", "")
+			if (noSpace == "교과" || noSpace == "교과(군)") && dc.groupCol < 0 {
 				dc.groupCol = c
 				if r > dc.headerEnd {
 					dc.headerEnd = r
 				}
 			}
-			if (txt == "과목" || txt == "교과목" || txt == "과목명") && dc.subjectCol < 0 {
+			if (noSpace == "과목" || noSpace == "교과목" || noSpace == "과목명") && dc.subjectCol < 0 {
 				dc.subjectCol = c
 				if r > dc.headerEnd {
 					dc.headerEnd = r
 				}
 			}
+			if (strings.Contains(noSpace, "기준시수") || strings.Contains(noSpace, "기준단위")) && metaCol < 0 {
+				metaCol = c
+			}
 			for g := 1; g <= 3; g++ {
 				gTag := fmt.Sprintf("%d학년", g)
-				if strings.Contains(txt, gTag) {
-					if strings.Contains(txt, "1학기") {
+				if strings.Contains(noSpace, gTag) {
+					if strings.Contains(noSpace, "1학기") {
 						dc.gradeSemCol[g][1] = c
 						if r > dc.headerEnd {
 							dc.headerEnd = r
 						}
-					} else if strings.Contains(txt, "2학기") {
+					} else if strings.Contains(noSpace, "2학기") {
 						dc.gradeSemCol[g][2] = c
 						if r > dc.headerEnd {
 							dc.headerEnd = r
 						}
-					} else if _, exists := gradeStartCol[g]; !exists && !strings.Contains(txt, "3개년") {
+					} else if _, exists := gradeStartCol[g]; !exists && !strings.Contains(noSpace, "3개년") {
 						gradeStartCol[g] = c
 						if r > dc.headerEnd {
 							dc.headerEnd = r
@@ -173,10 +185,10 @@ func detectCurriculumColumns(rows [][]string) detectedCols {
 			continue
 		}
 		foundSem := false
-		for r := 0; r < scanLimit; r++ {
-			if startC < len(rows[r]) && strings.Contains(cleanCellText(rows[r][startC]), "1학기") {
+		for r := 0; r < headerScanEnd; r++ {
+			if startC < len(rows[r]) && strings.Contains(strings.ReplaceAll(rows[r][startC], " ", ""), "1학기") {
 				dc.gradeSemCol[g][1] = startC
-				if startC+1 < len(rows[r]) && strings.Contains(cleanCellText(rows[r][startC+1]), "2학기") {
+				if startC+1 < len(rows[r]) && strings.Contains(strings.ReplaceAll(rows[r][startC+1], " ", ""), "2학기") {
 					dc.gradeSemCol[g][2] = startC + 1
 				}
 				if r > dc.headerEnd {
@@ -196,8 +208,23 @@ func detectCurriculumColumns(rows [][]string) detectedCols {
 	} else if len(dc.gradeCol) > 0 {
 		dc.formatName = "학년별 주당 시수 편제표 (3열)"
 	}
+
 	if dc.subjectCol < 0 {
-		if dc.groupCol >= 0 {
+		firstRightCol := -1
+		for _, cand := range []int{metaCol, dc.gradeSemCol[1][1], dc.gradeCol[1]} {
+			if cand > 0 && (firstRightCol < 0 || cand < firstRightCol) {
+				firstRightCol = cand
+			}
+		}
+		if firstRightCol >= 3 {
+			dc.subjectCol = firstRightCol - 1
+			if dc.groupCol < 0 {
+				dc.groupCol = firstRightCol - 2
+			}
+		} else if firstRightCol == 2 {
+			dc.groupCol = 0
+			dc.subjectCol = 1
+		} else if dc.groupCol >= 0 {
 			dc.subjectCol = dc.groupCol + 1
 		} else {
 			dc.subjectCol = 1
@@ -206,7 +233,7 @@ func detectCurriculumColumns(rows [][]string) detectedCols {
 	return dc
 }
 
-// ParseCurriculumTableRows는 2차원 문자열 표(엑셀/CSV/PDF 공통)에서 1~3학년 편제표를 추출합니다.
+// ParseCurriculumTableRows는 2차원 문자열 표(엑셀/CSV/PDF/HWPX 공통)에서 1~3학년 편제표를 추출합니다.
 func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportResult, error) {
 	if semester != 2 {
 		semester = 1
@@ -246,20 +273,22 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		return CurriculumImportResult{}, fmt.Errorf("1~3학년 시수 열을 찾을 수 없습니다 (헤더에 '1학년', '2학년', '3학년'이 필요합니다)")
 	}
 
-	// 학기 총시수(17주 기준) 표인지 판별
 	isSemTotal := false
+	hasCreativeSubtotalRow := false
 	for r := dc.headerEnd + 1; r < len(rows); r++ {
+		for _, cell := range rows[r] {
+			noSp := strings.ReplaceAll(cell, " ", "")
+			if strings.Contains(noSp, "창체소계") {
+				hasCreativeSubtotalRow = true
+			}
+		}
 		for g := 1; g <= 3; g++ {
 			c := colForGrade(g)
 			if c >= 0 && c < len(rows[r]) {
 				if v, ok := parseLeadingNumber(rows[r][c]); ok && v >= 17 {
 					isSemTotal = true
-					break
 				}
 			}
-		}
-		if isSemTotal {
-			break
 		}
 	}
 
@@ -278,25 +307,36 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 			}
 			return ""
 		}
-		if dc.groupCol >= 0 {
-			if gTxt := get(dc.groupCol); gTxt != "" && !strings.Contains(gTxt, "소계") && !strings.Contains(gTxt, "합계") {
-				curGroup = gTxt
-			}
-		}
+
 		subj := strings.TrimLeft(get(dc.subjectCol), "/·•- ")
+		usedSubjCol := dc.subjectCol
 		if subj == "" {
-			// 창체 소계·자유학기 행처럼 과목 열이 비고 앞선 열(교과/영역 열)에 이름이 있는 경우 역순 탐색
 			for c := dc.subjectCol - 1; c >= 0; c-- {
-				alt := get(c)
-				if alt == "" {
+				alt := strings.TrimLeft(get(c), "/·•- ")
+				if alt == "" || isOuterSectionLabel(alt) {
 					continue
 				}
-				if strings.Contains(alt, "창체") || strings.Contains(alt, "진로") || strings.Contains(alt, "주제선택") || strings.Contains(alt, "학교스포츠") || strings.Contains(alt, "자율") {
-					subj = alt
-					break
-				}
+				subj = alt
+				usedSubjCol = c
+				break
 			}
 		}
+
+		for c := dc.subjectCol - 1; c >= 0; c-- {
+			if c == usedSubjCol {
+				continue
+			}
+			gTxt := get(c)
+			if gTxt == "" || strings.Contains(gTxt, "소계") || strings.Contains(gTxt, "합계") {
+				continue
+			}
+			if c == 0 && (gTxt == "교과(군)" || gTxt == "교과") {
+				continue
+			}
+			curGroup = gTxt
+			break
+		}
+
 		if subj == "" || subj == "0" || subj == "-" {
 			continue
 		}
@@ -322,17 +362,29 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 			}
 			continue
 		}
-		fullRowLabel := get(dc.groupCol) + " " + subj
-		if (strings.Contains(fullRowLabel, "자율") && strings.Contains(fullRowLabel, "활동")) ||
-			strings.Contains(fullRowLabel, "자치활동") ||
-			strings.Contains(fullRowLabel, "동아리활동") || strings.Contains(fullRowLabel, "봉사활동") || strings.Contains(fullRowLabel, "진로활동") {
-			// 개별 창체 세부 행(25(2), 9(3) 등)은 창체 소계에서 통합 처리
+
+		var curLeftParts []string
+		for c := 0; c <= dc.subjectCol; c++ {
+			if v := get(c); v != "" {
+				curLeftParts = append(curLeftParts, v)
+			}
+		}
+		fullRowLabel := strings.Join(curLeftParts, " ")
+		if hasCreativeSubtotalRow &&
+			!strings.Contains(subj, "스포츠클럽") &&
+			!strings.Contains(subj, "탐색") &&
+			!strings.Contains(subj, "주제선택") &&
+			((strings.Contains(fullRowLabel, "자율") && strings.Contains(fullRowLabel, "활동")) ||
+				strings.Contains(fullRowLabel, "자치활동") ||
+				strings.Contains(fullRowLabel, "동아리활동") ||
+				strings.Contains(fullRowLabel, "봉사활동") ||
+				strings.Contains(fullRowLabel, "진로활동")) {
 			continue
 		}
 		if sumH == 0 {
 			continue
 		}
-		if strings.Contains(subj, "학교스포츠클럽") && !strings.Contains(subj, "체육대체") {
+		if strings.Contains(subj, "스포츠클럽") && !strings.Contains(subj, "체육대체") {
 			for g := 1; g <= 3; g++ {
 				sportHours[g] = gh[g]
 			}
@@ -367,7 +419,6 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		})
 	}
 
-	// 창체 소계에서 학교스포츠클럽 시수를 뺀 순수 창체 시수를 '창체(자율·동아리·진로)' 행으로 자동 추가
 	if hasCreativeSubtotal {
 		creH := map[int]int{1: 0, 2: 0, 3: 0}
 		creSum := 0
@@ -393,7 +444,6 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		}
 	}
 
-	// 자유학기 활동이 감지된 학년은 지필평가 미실시 + 자유학기 플래그 자동 반영
 	for i := range subjects {
 		if len(freeSemGrade) > 0 {
 			subjects[i].IsFreeSemester = make(map[int]bool)
@@ -407,7 +457,7 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 	}
 
 	if len(subjects) == 0 {
-		return CurriculumImportResult{}, fmt.Errorf("추출된 과목이 없습니다. 표준 양식(.xlsx)을 확인하거나 학기를 바꿔 다시 시도해 주세요")
+		return CurriculumImportResult{}, fmt.Errorf("추출된 과목이 없습니다. 표준 양식(.xlsx/.hwpx)을 확인하거나 학기를 바꿔 다시 시도해 주세요")
 	}
 	totals := map[int]int{1: 0, 2: 0, 3: 0}
 	for _, s := range subjects {
@@ -422,67 +472,4 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 		GradeTotals:    totals,
 		Subjects:       subjects,
 	}, nil
-}
-
-func classifyImportedSubject(rawGroup, subj string) (group string, isAutonomous bool, isFree bool, hasExam bool) {
-	s := strings.TrimSpace(subj)
-	g := strings.TrimSpace(rawGroup)
-	if strings.Contains(s, "진로탐색") || strings.Contains(s, "진로 탐색") || strings.Contains(s, "주제선택") || strings.Contains(g, "자유학기") {
-		return "자유학기", false, true, false
-	}
-	if strings.Contains(s, "스포츠") || strings.Contains(s, "창체") {
-		return "창체", false, false, false
-	}
-	if strings.Contains(g, "학교자율") || strings.Contains(s, "학교자율") || strings.Contains(s, "자율시간") ||
-		strings.Contains(s, "인공지능") || strings.Contains(s, "프로그래밍") || strings.Contains(s, "미래사회") {
-		return "학교자율시간", true, false, false
-	}
-	standardNonAuto := []string{
-		"국어", "사회", "역사", "도덕", "수학", "과학", "기술", "가정", "정보",
-		"체육", "음악", "미술", "영어", "한문", "일본어", "중국어", "진로와 직업", "보건", "환경", "연극",
-		"공통국어", "문학", "공통수학", "대수", "공통영어", "통합사회", "한국사", "통합과학", "물리", "화학", "생명", "지구",
-	}
-	matchedStd := false
-	for _, kw := range standardNonAuto {
-		if strings.Contains(s, kw) {
-			matchedStd = true
-			break
-		}
-	}
-	if !matchedStd {
-		// 두광중 '문제 해결과 프로그래밍', 신일중 '인공지능과 미래사회(중)', 울산중앙중 '회복적 생활' 등 학교자율시간 개설 과목 자동 감지
-		return "학교자율시간", true, false, false
-	}
-	examCore := []string{"국어", "사회", "역사", "수학", "과학", "영어", "한국사", "물리", "화학", "생명", "지구", "문학", "대수"}
-	for _, kw := range examCore {
-		if strings.Contains(s, kw) {
-			hasExam = true
-			break
-		}
-	}
-	if g == "" {
-		g = "기타"
-	}
-	return g, false, false, hasExam
-}
-
-func shortSubjLabel(subj string) string {
-	s := strings.TrimSpace(subj)
-	if strings.Contains(s, "기술") && strings.Contains(s, "가정") {
-		return "기가"
-	}
-	if strings.Contains(s, "스포츠") {
-		return "스동"
-	}
-	if strings.Contains(s, "진로") && strings.Contains(s, "탐색") {
-		return "진탐"
-	}
-	if strings.Contains(s, "주제선택") {
-		return "주제"
-	}
-	r := []rune(s)
-	if len(r) > 2 {
-		return string(r[:2])
-	}
-	return s
 }

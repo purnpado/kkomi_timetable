@@ -188,10 +188,10 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <label className="btn btn-sm btn-green" style={{ cursor: "pointer" }}>
-              <Upload size={13} /> 학교 편제표 업로드 (.xlsx·.csv·.pdf)
+              <Upload size={13} /> 학교 편제표 업로드 (.xlsx·.hwpx·.pdf·.csv)
               <input
                 type="file"
-                accept=".xlsx,.xlsm,.csv,.pdf"
+                accept=".xlsx,.xlsm,.hwpx,.pdf,.csv"
                 style={{ display: "none" }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, FileSpreadsheet, Trash2, X } from "lucide-react";
 
-// CurriculumImportModal은 업로드된 학교 교육과정 편제표(.xlsx/.csv/.pdf)의 파싱 결과를
+// CurriculumImportModal은 업로드된 학교 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv)의 파싱 결과를
 // 미리보기·수정하고 1학기/2학기 전환 후 초기설정 편제표에 안전하게 반영하는 모달입니다.
 export default function CurriculumImportModal({
   open,

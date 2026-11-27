@@ -159,7 +159,7 @@ func (a *ServerApp) handleImportInternalExamSpecsXLSX(w http.ResponseWriter, r *
 	})
 }
 
-// handleImportCurriculumFile은 학교별 교육과정 편제표(.xlsx/.csv/.pdf)를 파싱해 미리보기용 편제 목록을 반환합니다.
+// handleImportCurriculumFile은 학교별 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv)를 파싱해 미리보기용 편제 목록을 반환합니다.
 func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
@@ -191,6 +191,11 @@ func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Re
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	var res exporter.CurriculumImportResult
 	switch ext {
+	case ".hwpx":
+		res, err = exporter.ParseCurriculumHWPX(raw, sem)
+	case ".hwp":
+		writeError(w, http.StatusBadRequest, "구형 한글(.hwp) 파일은 직접 읽을 수 없습니다. 한글 프로그램에서 [다른 이름으로 저장 → 한글 표준 문서(.hwpx) 또는 PDF(.pdf)]로 저장 후 업로드해 주세요")
+		return
 	case ".pdf":
 		res, err = exporter.ParseCurriculumPDF(raw, sem)
 	case ".csv":
@@ -198,7 +203,7 @@ func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Re
 	case ".xlsx", ".xlsm":
 		res, err = exporter.ParseCurriculumXLSX(raw, sem)
 	default:
-		writeError(w, http.StatusBadRequest, "지원하는 편제표 형식은 엑셀(.xlsx), CSV(.csv), PDF(.pdf)입니다")
+		writeError(w, http.StatusBadRequest, "지원하는 편제표 형식은 엑셀(.xlsx), 한글(.hwpx), PDF(.pdf), CSV(.csv)입니다")
 		return
 	}
 	if err != nil {

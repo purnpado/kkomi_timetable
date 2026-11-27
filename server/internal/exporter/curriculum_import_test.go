@@ -1,6 +1,9 @@
 package exporter_test
 
 import (
+	"archive/zip"
+	"bytes"
+	"strings"
 	"testing"
 
 	"kkomi-timetable/server/internal/exporter"
@@ -148,5 +151,184 @@ func TestParseDukwangMiddleSchoolReconstructedTableRows(t *testing.T) {
 	}
 	if !foundProg {
 		t.Fatalf("'문제 해결과 프로그래밍'이 학교자율시간(미산출, 3학년 주2시간)으로 분류되지 않았습니다")
+	}
+}
+
+func buildSampleCurriculumHWPX(t *testing.T) []byte {
+	t.Helper()
+	// 결재란 소형 표 + '구분(colSpan=3, rowSpan=2)' 병합 헤더 + '교과(군)(rowSpan=15)' 세로 병합이 포함된 실제 교육청 HWPX 구조
+	secXML := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+  <hp:p><hp:run><hp:t>[두광중학교] 2026학년도 전학년 교육과정 편성 현황</hp:t></hp:run></hp:p>
+  <hp:p><hp:run>
+    <hp:tbl rowCnt="2" colCnt="3">
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>담당</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>부장</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>교장</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+    </hp:tbl>
+  </hp:run></hp:p>
+  <hp:p><hp:run>
+    <hp:tbl rowCnt="22" colCnt="11">
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>구분</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="3" rowSpan="2"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>기준시수</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="3" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="2"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>1학년(2026)</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="0"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>2학년(2027)</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="0"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>3학년(2028)</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="0"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>편성시수</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="10" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="2"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>1학기</hp:t></hp:run></hp:p><hp:p><hp:run><hp:t>(자유학기)</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>2학기</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>1학기</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>2학기</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>1학기</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>2학기</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="1"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>교과(군)</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="15"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>국어</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>국어</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>442</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="3" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>85</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="2"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>사회/역사/도덕</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="3"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>사회</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="3"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>역사</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="4"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="4"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="4"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="4"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="4"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>도덕</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="5"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="5"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="5"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="5"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="5"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>과학/기술·가정/정보</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="2"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>과학</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="6"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>문제 해결과 프로그래밍</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="7"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="7"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="7"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>창의적체험활동</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="3"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>동아리활동</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>학교스포츠클럽</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="2" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="17"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>창체 소계</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="19"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>17</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="5" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="6" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="7" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="8" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>51</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="9" rowAddr="19"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>자유학기활동</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="20"/><hp:cellSpan colSpan="1" rowSpan="2"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>진로탐색 활동</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="20"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>34</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="20"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+      <hp:tr>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>주제선택 활동</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="1" rowAddr="21"/><hp:cellSpan colSpan="2" rowSpan="1"/></hp:tc>
+        <hp:tc><hp:subList><hp:p><hp:run><hp:t>68</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="4" rowAddr="21"/><hp:cellSpan colSpan="1" rowSpan="1"/></hp:tc>
+      </hp:tr>
+    </hp:tbl>
+  </hp:run></hp:p>
+</hs:sec>`
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("Contents/section0.xml")
+	if err != nil {
+		t.Fatalf("zip 엔트리 생성 실패: %v", err)
+	}
+	if _, err := w.Write([]byte(secXML)); err != nil {
+		t.Fatalf("zip 엔트리 기록 실패: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zip 마감 실패: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestParseCurriculumHWPXWithMergedCellsAndMultiTables(t *testing.T) {
+	hwpxBytes := buildSampleCurriculumHWPX(t)
+
+	res1, err := exporter.ParseCurriculumHWPX(hwpxBytes, 1)
+	if err != nil {
+		t.Fatalf("HWPX 1학기 편제표 파싱 실패: %v", err)
+	}
+	if res1.SchoolName != "두광중학교" {
+		t.Fatalf("HWPX 본문 문단 학교명 추출 오류: got %q", res1.SchoolName)
+	}
+	foundKor, foundHis, foundFree := false, false, false
+	for _, s := range res1.Subjects {
+		if s.Subject == "국어" && s.GradeHours[1] == 4 {
+			foundKor = true
+		}
+		if s.Subject == "역사" && s.GradeHours[2] == 3 && s.GradeHours[3] == 2 {
+			foundHis = true
+		}
+		if s.Subject == "주제선택 활동" && s.Group == "자유학기" && s.GradeHours[1] == 4 && s.IsNonGraded {
+			foundFree = true
+		}
+	}
+	if !foundKor || !foundHis || !foundFree {
+		t.Fatalf("HWPX 병합 셀 과목 매핑 누락: kor=%v his=%v free=%v (%+v)", foundKor, foundHis, foundFree, res1.Subjects)
+	}
+
+	res2, err := exporter.ParseCurriculumHWPX(hwpxBytes, 2)
+	if err != nil {
+		t.Fatalf("HWPX 2학기 편제표 파싱 실패: %v", err)
+	}
+	foundProg, foundCre := false, false
+	for _, s := range res2.Subjects {
+		if s.Subject == "문제 해결과 프로그래밍" && s.Group == "학교자율시간" && s.IsNonGraded && s.GradeHours[3] == 2 {
+			foundProg = true
+		}
+		if s.Subject == "창체(자율·동아리·진로)" && s.GradeHours[1] == 2 && s.GradeHours[2] == 2 {
+			foundCre = true
+		}
+	}
+	if !foundProg || !foundCre {
+		t.Fatalf("HWPX 2학기 학교자율시간/창체 분리 오류: prog=%v cre=%v (%+v)", foundProg, foundCre, res2.Subjects)
+	}
+
+	// 구형 .hwp 바이너리(OLE 헤더) 업로드 시 친절한 변환 안내 확인
+	_, oleErr := exporter.ParseCurriculumHWPX([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1}, 1)
+	if oleErr == nil || !strings.Contains(oleErr.Error(), "구형 한글(.hwp)") {
+		t.Fatalf("구형 .hwp 바이너리 안내 메시지 누락: %v", oleErr)
 	}
 }
