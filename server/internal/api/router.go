@@ -13,6 +13,7 @@ import (
 	"kkomi-timetable/server/internal/modules/event_calendar"
 	"kkomi-timetable/server/internal/modules/external_exam"
 	"kkomi-timetable/server/internal/modules/internal_exam"
+	"kkomi-timetable/server/internal/modules/room_booking"
 	"kkomi-timetable/server/internal/modules/stats"
 	"kkomi-timetable/server/internal/modules/timetable"
 	"kkomi-timetable/server/internal/ws"
@@ -28,6 +29,7 @@ type ServerApp struct {
 	InternalExam *internal_exam.Service
 	ExternalExam *external_exam.Service
 	Calendar     *event_calendar.Service
+	RoomBooking  *room_booking.Service
 	Stats        *stats.Service
 	OnShutdown   func()
 }
@@ -61,6 +63,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		InternalExam: internal_exam.NewService(store, bus),
 		ExternalExam: external_exam.NewService(store, bus),
 		Calendar:     event_calendar.NewService(store, bus),
+		RoomBooking:  room_booking.NewService(store, bus),
 		Stats:        stats.NewService(store),
 		OnShutdown:   onShutdown,
 	}
@@ -155,6 +158,10 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/calendar/import-xlsx", a.handleImportCalendarXLSX)
 	mux.HandleFunc("/api/calendar/parse-hwpx", a.handleParseCalendarHWPX)
 	mux.HandleFunc("/api/calendar/import-batch", a.handleImportCalendarBatch)
+
+	// 특별실 통합 예약 (시간표·행사·시험감독 4중 연동 충돌 차단)
+	mux.HandleFunc("/api/rooms/grid", a.handleRoomGrid)
+	mux.HandleFunc("/api/rooms/bookings", a.handleRoomBookings)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)

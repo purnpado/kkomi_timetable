@@ -407,3 +407,18 @@ func BellRecordID(b BellPeriod) string {
 	}
 	return "break-lunch"
 }
+
+// RoomBooking은 특별실·공용공간(시청각실·컴퓨터실·회의실·과학실 등)의 날짜·교시별 예약 레코드입니다.
+type RoomBooking struct {
+	ID          string `json:"id"`
+	RoomName    string `json:"roomName"`             // 특별실명
+	BookingDate string `json:"bookingDate"`          // YYYY-MM-DD
+	Period      int    `json:"period"`               // 1~7(정규 교시), 8(점심시간), 9(방과후)
+	Purpose     string `json:"purpose"`              // 협의회 | 행사 | 수업·보충 | 분리고사실 | 동아리 | 기타
+	Title       string `json:"title"`                // 예약 제목 (예: 국어과 교과협의회)
+	TeacherID   string `json:"teacherId"`            // 예약 교사 ID
+	TeacherName string `json:"teacherName"`          // 예약 교사명
+	Department  string `json:"department,omitempty"` // 부서/교과
+	Note        string `json:"note,omitempty"`       // 비고
+	CreatedAt   string `json:"createdAt"`
+}

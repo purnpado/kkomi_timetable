@@ -26,6 +26,7 @@ const TimetableView = lazy(() => import("./features/timetable/TimetableView"));
 const InternalExamView = lazy(() => import("./features/internal-exam/InternalExamView"));
 const ExternalExamView = lazy(() => import("./features/external-exam/ExternalExamView"));
 const CalendarView = lazy(() => import("./features/calendar/CalendarView"));
+const RoomBookingView = lazy(() => import("./features/room-booking/RoomBookingView"));
 const ReportsSettlementView = lazy(() => import("./features/reports/ReportsSettlementView"));
 const AdminRemoteView = lazy(() => import("./features/admin-remote/AdminRemoteView"));
 
@@ -418,6 +419,7 @@ export default function App() {
             {activeTab === "internal-exam" && (
               <InternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} />
             )}
+            {activeTab === "room-booking" && <RoomBookingView serverUrl={serverUrl} user={user} onNotify={pushToast} />}
             {activeTab === "external-exam" && (
               <ExternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} onRefresh={() => refreshAll()} />
             )}
