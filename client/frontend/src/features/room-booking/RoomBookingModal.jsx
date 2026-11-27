@@ -9,10 +9,10 @@ export const PERIOD_SLOTS = [
   { id: 2, label: "2교시" },
   { id: 3, label: "3교시" },
   { id: 4, label: "4교시" },
+  { id: 8, label: "점심시간" },
   { id: 5, label: "5교시" },
   { id: 6, label: "6교시" },
   { id: 7, label: "7교시" },
-  { id: 8, label: "점심시간" },
   { id: 9, label: "방과후" },
 ];
 
