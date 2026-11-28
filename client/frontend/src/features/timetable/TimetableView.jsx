@@ -274,6 +274,7 @@ export default function TimetableView({
           teachers={teachers}
           teachersMap={teachersMap}
           weekStart={selectedWeekStart}
+          initialBoardMode="TEACHER"
           onEvaluateDrop={handleEvaluateDrop}
           onRequestCommit={handleRequestFromCanvas}
           onNotify={onNotify}
@@ -410,18 +411,34 @@ export default function TimetableView({
               </div>
             </div>
 
-            <TimetableCanvas
-              cells={activeCells}
-              teachersMap={teachersMap}
-              bellSchedule={bellSchedule}
-              schoolConfig={schoolConfig}
-              weekEvents={events}
-              filterClass={filterClass}
-              weekStart={selectedWeekStart}
-              onSelectCell={(c) => { setSelectedCellId(c.id); setSourceId(c.id); }}
-              onEvaluateDrop={handleEvaluateDrop}
-              onRequestCommit={handleRequestFromCanvas}
-            />
+            {filterClass === "ALL" ? (
+              <MasterBoardGridView
+                serverUrl={serverUrl}
+                cells={activeCells}
+                teachers={teachers}
+                teachersMap={teachersMap}
+                weekStart={selectedWeekStart}
+                initialBoardMode="CLASS"
+                embedded
+                onSelectClass={(cls) => setFilterClass(cls)}
+                onEvaluateDrop={handleEvaluateDrop}
+                onRequestCommit={handleRequestFromCanvas}
+                onNotify={onNotify}
+              />
+            ) : (
+              <TimetableCanvas
+                cells={activeCells}
+                teachersMap={teachersMap}
+                bellSchedule={bellSchedule}
+                schoolConfig={schoolConfig}
+                weekEvents={events}
+                filterClass={filterClass}
+                weekStart={selectedWeekStart}
+                onSelectCell={(c) => { setSelectedCellId(c.id); setSourceId(c.id); }}
+                onEvaluateDrop={handleEvaluateDrop}
+                onRequestCommit={handleRequestFromCanvas}
+              />
+            )}
           </div>
 
           <ChainSwapPreview

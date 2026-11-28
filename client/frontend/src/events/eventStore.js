@@ -120,7 +120,11 @@ export function subscribeDesktopEvents(onDomainEvent, onDockChange) {
 
 // apiFetch는 Authorization Bearer 세션 토큰을 자동 포함해 서버 API를 호출합니다.
 export async function apiFetch(serverUrl, path, teacherId, options = {}) {
-  const base = (serverUrl || "http://127.0.0.1:18090").replace(/\/+$/, "");
+  const fallbackBase =
+    typeof window !== "undefined" && window.location?.protocol?.startsWith("http") && window.location.port !== "5173"
+      ? window.location.origin
+      : "http://127.0.0.1:18090";
+  const base = (serverUrl || fallbackBase).replace(/\/+$/, "");
   const headers = {
     ...(options.headers || {}),
   };

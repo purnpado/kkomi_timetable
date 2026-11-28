@@ -25,11 +25,14 @@ export default function MasterBoardGridView({
   teachers = [],
   teachersMap = {},
   weekStart = "",
+  initialBoardMode = "CLASS",
+  embedded = false,
+  onSelectClass = null,
   onEvaluateDrop,
   onRequestCommit,
   onNotify,
 }) {
-  const [boardMode, setBoardMode] = useState("CLASS"); // CLASS | TEACHER
+  const [boardMode, setBoardMode] = useState(initialBoardMode === "TEACHER" ? "TEACHER" : "CLASS"); // CLASS | TEACHER
   const [gradeFilter, setGradeFilter] = useState(0); // 0=전학년, 1~3
   const [searchText, setSearchText] = useState("");
   const [highlightTeacherId, setHighlightTeacherId] = useState("");
@@ -181,7 +184,7 @@ export default function MasterBoardGridView({
   };
 
   return (
-    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div className={embedded ? undefined : "card"} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <button type="button" className={`btn btn-sm ${boardMode === "CLASS" ? "btn-primary" : ""}`} onClick={() => { setBoardMode("CLASS"); setPickedSource(null); }}>
@@ -257,10 +260,27 @@ export default function MasterBoardGridView({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, rIdx) => (
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length + 1} style={{ textAlign: "center", padding: "36px 16px", color: "#64748b", fontSize: 13 }}>
+                  표시할 시간표 데이터가 없습니다. [시간표 편성] 메뉴에서 시간표를 편성하거나 검색 조건을 초기화해 주세요.
+                </td>
+              </tr>
+            ) : rows.map((row, rIdx) => (
               <tr key={row.id}>
                 <th style={{ position: "sticky", left: 0, zIndex: 1, background: "#f8fafc", textAlign: "left", padding: "4px 6px", whiteSpace: "nowrap" }}>
-                  <b>{row.label}</b>
+                  {boardMode === "CLASS" && onSelectClass ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectClass(row.id)}
+                      title={`${row.label} 상세 주간 시간표 보기`}
+                      style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 800, color: "#2563eb", fontSize: 11.5, textDecoration: "underline", fontFamily: "inherit" }}
+                    >
+                      {row.label}
+                    </button>
+                  ) : (
+                    <b>{row.label}</b>
+                  )}
                   {row.sub && <span style={{ fontSize: 10, color: "#64748b", marginLeft: 4 }}>{row.sub}</span>}
                 </th>
                 {columns.map((col, cIdx) => {

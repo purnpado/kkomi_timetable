@@ -124,8 +124,9 @@
   background: var(--border);
 }
 
-/* AlertDialog */
-.radix-alert-overlay {
+/* AlertDialog & Dialog */
+.radix-alert-overlay,
+.radix-dialog-overlay {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.56);
@@ -134,7 +135,8 @@
   animation: radixFadeIn 0.15s var(--ease-out);
 }
 
-.radix-alert-content {
+.radix-alert-content,
+.radix-dialog-content {
   position: fixed;
   top: 50%;
   left: 50%;
@@ -147,6 +149,12 @@
   border: 1px solid var(--border);
   z-index: 71;
   animation: radixDialogSlideIn 0.16s var(--ease-out);
+}
+
+.radix-dialog-content {
+  width: min(680px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
 .radix-alert-title {

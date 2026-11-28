@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { BookOpenCheck, ChevronDown, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
@@ -11,7 +11,7 @@ import {
   isNonGradedSubjectRow,
   SCHOOL_AUTONOMOUS_PRESET,
 } from "../../constants/curriculumPresets2022";
-import { getAuthToken } from "../../events/eventStore";
+import { apiFetch } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import CurriculumImportModal from "./CurriculumImportModal";
@@ -27,10 +27,13 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     [schoolLevel]
   );
 
+  const fileInputRef = useRef(null);
   const [importFile, setImportFile] = useState(null);
   const [importSemester, setImportSemester] = useState(Number(config?.semester) === 2 ? 2 : 1);
   const [importResult, setImportResult] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const currTotals = useMemo(() => getCurriculumGradeTotals(subjects), [subjects]);
   const dailyTotals = useMemo(() => getDailyLimitTotals(config?.dailyPeriodLimits || {}), [config?.dailyPeriodLimits]);
@@ -117,24 +120,29 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
   };
 
   const uploadCurriculumFile = async (file, sem) => {
-    if (!file || !serverUrl) return;
+    if (!file) return;
+    setUploading(true);
+    setUploadError("");
     try {
       const form = new FormData();
       form.append("file", file);
-      const token = getAuthToken();
-      const resp = await fetch(`${serverUrl}/api/timetable/import-curriculum?semester=${sem}`, {
+      const res = await apiFetch(serverUrl, `/api/timetable/import-curriculum?semester=${sem}`, user?.id || "", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user?.id || "" },
         body: form,
       });
-      const res = await resp.json();
-      if (!resp.ok) throw new Error(res.error || "편제표 파일 분석 실패");
+      if (!res || !Array.isArray(res.subjects) || res.subjects.length === 0) {
+        throw new Error("파일에서 교과목·시수 표를 찾지 못했습니다. 교육청 편제표(.xlsx·.hwpx·.pdf·.csv)인지 확인해 주세요.");
+      }
       setImportFile(file);
       setImportSemester(sem);
       setImportResult(res);
       setImportOpen(true);
     } catch (err) {
-      onNotify?.("편제표 업로드 실패", err.message, true);
+      const msg = err?.message || "편제표 파일 분석에 실패했습니다.";
+      setUploadError(msg);
+      onNotify?.("편제표 업로드 실패", msg, true);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -174,19 +182,10 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <label className="btn btn-sm btn-primary" style={{ cursor: "pointer" }}>
-              <Upload size={13} /> 편제표 파일 업로드 (.xlsx·.hwpx·.pdf)
-              <input
-                type="file"
-                accept=".xlsx,.xlsm,.hwpx,.pdf,.csv"
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) uploadCurriculumFile(f, Number(config?.semester) === 2 ? 2 : 1);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            <input ref={fileInputRef} type="file" accept=".xlsx,.xlsm,.hwpx,.pdf,.csv,.hwp" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadCurriculumFile(f, Number(config?.semester) === 2 ? 2 : 1); e.target.value = ""; }} />
+            <button type="button" className="btn btn-sm btn-primary" disabled={uploading} aria-busy={uploading} onClick={() => fileInputRef.current?.click()}>
+              <Upload size={13} /> {uploading ? "편제표 분석 중..." : "편제표 파일 업로드 (.xlsx·.hwpx·.pdf)"}
+            </button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button type="button" className="btn btn-sm">
@@ -217,6 +216,13 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             </DropdownMenu.Root>
           </div>
         </div>
+
+        {uploadError && (
+          <div role="alert" style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 9, background: "#fff5f5", border: "1px solid #ffc9c9", color: "#c92a2a", fontSize: 12.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <span><b>편제표 업로드 안내:</b> {uploadError}</span>
+            <button type="button" className="btn btn-sm" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => setUploadError("")}>닫기</button>
+          </div>
+        )}
 
         <div className="surface-flat" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
