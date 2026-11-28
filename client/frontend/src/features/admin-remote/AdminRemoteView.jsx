@@ -21,15 +21,22 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const isSystemRoot = isSystemAdminAccount(user);
   const demoRestricted = isPublicDemo && !isSystemRoot;
   const [confirmRestoreFile, setConfirmRestoreFile] = useState("");
-  const [confirmDeleteFile, setConfirmDeleteFile] = useState("");
+  const [confirmDeleteFiles, setConfirmDeleteFiles] = useState([]);
+  const [selectedBackups, setSelectedBackups] = useState([]);
   const [confirmResetMode, setConfirmResetMode] = useState("");
+
+  const deletableBackups = useMemo(() => backups.filter((b) => b !== "demo_golden.kbackup"), [backups]);
+  const allDeletableSelected = deletableBackups.length > 0 && deletableBackups.every((b) => selectedBackups.includes(b));
 
   const loadBackups = async () => {
     try {
       const list = await apiFetch(serverUrl, "/api/system/backups", user.id);
-      setBackups(list || []);
+      const safeList = list || [];
+      setBackups(safeList);
+      setSelectedBackups((prev) => prev.filter((name) => safeList.includes(name) && name !== "demo_golden.kbackup"));
     } catch {
       setBackups([]);
+      setSelectedBackups([]);
     }
   };
 
@@ -64,17 +71,29 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
     }
   };
 
-  const handleDeleteBackup = async (fileName) => {
+  const handleDeleteBackups = async (fileNames) => {
+    if (!Array.isArray(fileNames) || fileNames.length === 0) return;
     try {
-      await apiFetch(serverUrl, `/api/system/backups?fileName=${encodeURIComponent(fileName)}`, user.id, {
+      const res = await apiFetch(serverUrl, "/api/system/backups", user.id, {
         method: "DELETE",
+        body: JSON.stringify({ fileNames }),
       });
-      setConfirmDeleteFile("");
-      onNotify("백업 파일 삭제 완료", `${fileName} 백업 파일이 삭제되었습니다.`);
+      const cnt = Number(res?.deletedCount || fileNames.length);
+      setConfirmDeleteFiles([]);
+      setSelectedBackups((prev) => prev.filter((name) => !fileNames.includes(name)));
+      onNotify("백업 파일 삭제 완료", cnt === 1 ? `${fileNames[0]} 백업 파일이 삭제되었습니다.` : `선택한 백업 파일 ${cnt}개가 일괄 삭제되었습니다.`);
       loadBackups();
     } catch (err) {
       onNotify("백업 삭제 실패", err.message, true);
     }
+  };
+
+  const toggleBackupSelect = (fileName) => {
+    setSelectedBackups((prev) => (prev.includes(fileName) ? prev.filter((x) => x !== fileName) : [...prev, fileName]));
+  };
+
+  const toggleSelectAllBackups = () => {
+    setSelectedBackups(allDeletableSelected ? [] : [...deletableBackups]);
   };
 
   const handleSystemReset = async (mode) => {
@@ -196,30 +215,55 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
         )}
 
         <div className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-            <h3 style={{ margin: 0, fontSize: 15 }}>
-              <Database size={15} style={{ verticalAlign: "middle" }} /> 원격 DB 암호화 백업
-            </h3>
-            <button type="button" className="btn btn-sm btn-green" onClick={handleCreateBackup}>지금 암호화 백업 생성</button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h3 style={{ margin: 0, fontSize: 15 }}>
+                <Database size={15} style={{ verticalAlign: "middle" }} /> 원격 DB 암호화 백업 ({backups.length}개)
+              </h3>
+              {!demoRestricted && deletableBackups.length > 0 && (
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#475569", cursor: "pointer" }}>
+                  <input type="checkbox" checked={allDeletableSelected} onChange={toggleSelectAllBackups} />
+                  전체 선택 ({selectedBackups.length}/{deletableBackups.length})
+                </label>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {!demoRestricted && selectedBackups.length > 0 && (
+                <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDeleteFiles(selectedBackups)}>
+                  <Trash2 size={12} /> 선택 삭제 ({selectedBackups.length}개)
+                </button>
+              )}
+              <button type="button" className="btn btn-sm btn-green" onClick={handleCreateBackup}>지금 암호화 백업 생성</button>
+            </div>
           </div>
           {backups.length === 0 ? (
             <div style={{ fontSize: 13, color: "#64748b" }}>생성된 백업 파일이 아직 없습니다.</div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {backups.slice(0, 15).map((b) => {
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 360, overflowY: "auto" }}>
+              {backups.map((b) => {
                 const isGolden = b === "demo_golden.kbackup";
+                const checked = selectedBackups.includes(b);
                 return (
-                  <div key={b} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: 12 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                  <div key={b} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, background: checked ? "#fff5f5" : "#f8fafc", border: checked ? "1px solid #ffa8a8" : "1px solid #e2e8f0", fontSize: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                      {!demoRestricted && (
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={isGolden}
+                          title={isGolden ? "기준 스냅샷은 삭제할 수 없습니다" : `${b} 선택`}
+                          onChange={() => toggleBackupSelect(b)}
+                        />
+                      )}
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{b}</span>
-                      {isGolden && <span className="badge badge-blue">기준 스냅샷</span>}
+                      {isGolden && <span className="badge badge-blue">기준 스냅샷 (삭제 보호)</span>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                       <button type="button" className="btn btn-sm" disabled={demoRestricted} onClick={() => setConfirmRestoreFile(b)}>
                         <RotateCcw size={12} /> 복원
                       </button>
                       {!isGolden && !demoRestricted && (
-                        <button type="button" className="btn btn-sm btn-danger" aria-label={`${b} 삭제`} onClick={() => setConfirmDeleteFile(b)}>
+                        <button type="button" className="btn btn-sm btn-danger" aria-label={`${b} 삭제`} onClick={() => setConfirmDeleteFiles([b])}>
                           <Trash2 size={12} /> 삭제
                         </button>
                       )}
@@ -275,13 +319,17 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       />
 
       <ConfirmDialog
-        open={Boolean(confirmDeleteFile)}
-        onOpenChange={(open) => !open && setConfirmDeleteFile("")}
+        open={confirmDeleteFiles.length > 0}
+        onOpenChange={(open) => !open && setConfirmDeleteFiles([])}
         danger
-        title="암호화 백업 파일 삭제 확인"
-        description={`선택한 백업 파일(${confirmDeleteFile})을 영구 삭제하시겠습니까?\n삭제한 백업 파일은 되돌릴 수 없습니다.`}
-        confirmLabel="영구 삭제"
-        onConfirm={() => handleDeleteBackup(confirmDeleteFile)}
+        title={confirmDeleteFiles.length > 1 ? `암호화 백업 ${confirmDeleteFiles.length}개 일괄 삭제 확인` : "암호화 백업 파일 삭제 확인"}
+        description={
+          confirmDeleteFiles.length > 1
+            ? `선택한 백업 파일 ${confirmDeleteFiles.length}개를 영구 삭제하시겠습니까?\n(현재 운영 중인 DB 데이터와 데모 기준 스냅샷은 안전하게 유지됩니다.)`
+            : `선택한 백업 파일(${confirmDeleteFiles[0]})을 영구 삭제하시겠습니까?\n삭제한 백업 파일은 되돌릴 수 없습니다.`
+        }
+        confirmLabel={confirmDeleteFiles.length > 1 ? `${confirmDeleteFiles.length}개 영구 삭제` : "영구 삭제"}
+        onConfirm={() => handleDeleteBackups(confirmDeleteFiles)}
       />
     </Tabs.Root>
   );

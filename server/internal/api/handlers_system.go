@@ -41,11 +41,37 @@ func (a *ServerApp) handleSystemBackups(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		fileName := r.URL.Query().Get("fileName")
-		if err := a.Store.DeleteBackup(fileName); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if fileName != "" {
+			if err := a.Store.DeleteBackup(fileName); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"deleted": fileName, "deletedCount": 1})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"deleted": fileName})
+		var body struct {
+			FileNames []string `json:"fileNames"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.FileNames) == 0 {
+			writeError(w, http.StatusBadRequest, "삭제할 백업 파일 목록을 지정해 주세요")
+			return
+		}
+		deleted := make([]string, 0, len(body.FileNames))
+		var firstErr error
+		for _, fn := range body.FileNames {
+			if err := a.Store.DeleteBackup(fn); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			deleted = append(deleted, fn)
+		}
+		if len(deleted) == 0 && firstErr != nil {
+			writeError(w, http.StatusBadRequest, firstErr.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"deletedFiles": deleted, "deletedCount": len(deleted)})
 		return
 	}
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
