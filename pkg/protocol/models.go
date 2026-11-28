@@ -160,6 +160,8 @@ type SchoolConfig struct {
 	Semester1End         string                 `json:"semester1End,omitempty"`         // 1학기 종료일 (YYYY-MM-DD)
 	Semester2Start       string                 `json:"semester2Start,omitempty"`       // 2학기 시작일 (YYYY-MM-DD)
 	Semester2End         string                 `json:"semester2End,omitempty"`         // 2학기 종료일 (YYYY-MM-DD)
+	WinterBreakStart     string                 `json:"winterBreakStart,omitempty"`     // 겨울방학 시작일 (선택, 2학기 주수 자동 차감)
+	WinterBreakEnd       string                 `json:"winterBreakEnd,omitempty"`       // 겨울방학 종료일 (선택, 2학기 주수 자동 차감)
 	GradeClassCounts     map[int]int            `json:"gradeClassCounts"`               // 학년 -> 실제 학급수 (1~3)
 	VirtualClassCounts   map[int]int            `json:"virtualClassCounts"`             // 학년 -> 수준별/선택 가상학급수
 	DailyPeriodLimits    map[int]map[int]int    `json:"dailyPeriodLimits"`              // 학년 -> (요일 1~5 -> 기준 교시수)

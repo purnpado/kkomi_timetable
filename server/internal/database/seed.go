@@ -269,6 +269,8 @@ func buildSeedTimetable() []protocol.TimetableCell {
 		{ID: "c-4-2-22", DayOfWeek: 4, Period: 2, ClassName: "2-2", Grade: 2, Subject: "수학", SubjectCode: "MAT201", TeacherID: "t07", Room: "2-2교실"},
 		{ID: "c-5-3-12", DayOfWeek: 5, Period: 3, ClassName: "1-2", Grade: 1, Subject: "국어", SubjectCode: "KOR101", TeacherID: "t06", Room: "1-2교실"},
 		{ID: "c-5-4-12", DayOfWeek: 5, Period: 4, ClassName: "1-2", Grade: 1, Subject: "정보", SubjectCode: "INF101", TeacherID: "t11", Room: "컴퓨터실"},
+		{ID: "c-5-6-11", DayOfWeek: 5, Period: 6, ClassName: "1-1", Grade: 1, Subject: "창체", SubjectCode: "CA101", TeacherID: "t05", Room: "1-1교실"},
+		{ID: "c-5-6-12", DayOfWeek: 5, Period: 6, ClassName: "1-2", Grade: 1, Subject: "창체", SubjectCode: "CA101", TeacherID: "t06", Room: "1-2교실"},
 	}
 }
 
@@ -333,6 +335,13 @@ func buildSeedExternalExams(today string) []protocol.ExternalExamNotice {
 }
 
 func buildSeedSchoolEvents(today string) []protocol.SchoolEvent {
+	// 이번 주 금요일 날짜 계산 (창체·범교과 주제 연동 시연용)
+	now := time.Now()
+	wd := int(now.Weekday())
+	if wd == 0 {
+		wd = 7
+	}
+	thisFriday := now.AddDate(0, 0, 5-wd).Format("2006-01-02")
 	return []protocol.SchoolEvent{
 		{
 			ID:           "evt-seed-1",
@@ -350,6 +359,21 @@ func buildSeedSchoolEvents(today string) []protocol.SchoolEvent {
 			CommittedBy:  "정행사",
 		},
 		{
+			ID:           "evt-seed-creative-1",
+			Title:        "범교과 · 학교폭력예방 및 디지털 시민교육",
+			Department:   "창체·범교과",
+			EventDate:    thisFriday,
+			StartPeriod:  6,
+			EndPeriod:    6,
+			TargetGrades: []int{1},
+			LeadTeachers: []string{"t05", "t06"},
+			LinkType:     protocol.EventLinkSimpleNotice,
+			Description:  "1학년 금요일 6교시 창체 시간 주간 주제 자동 연동 시연",
+			Status:       protocol.StatusApproved,
+			ProposedBy:   "정행사",
+			CommittedBy:  "정행사",
+		},
+		{
 			ID:           "evt-seed-2",
 			Title:        "학생생활안전부 교내 흡연예방 교육(대기열)",
 			Department:   "학생생활안전부",
@@ -362,32 +386,6 @@ func buildSeedSchoolEvents(today string) []protocol.SchoolEvent {
 			Description:  "행사 담당교사 최종 선택 대기 중",
 			Status:       protocol.StatusStaging,
 			ProposedBy:   "송체육",
-		},
-	}
-}
-
-// DefaultSchoolConfig는 기본 학년별 학급수·요일별 기준시수·교과교실 설정을 반환합니다.
-func DefaultSchoolConfig() protocol.SchoolConfig {
-	return protocol.SchoolConfig{
-		ID:                 "default",
-		SchoolName:         "꼬미중·고등학교",
-		SchoolLevel:        "HIGH",
-		AcademicYear:       2026,
-		Semester:           1,
-		GradeClassCounts:   map[int]int{1: 2, 2: 2, 3: 2},
-		VirtualClassCounts: map[int]int{1: 0, 2: 1, 3: 0},
-		DailyPeriodLimits: map[int]map[int]int{
-			1: {1: 6, 2: 6, 3: 6, 4: 6, 5: 6},
-			2: {1: 6, 2: 6, 3: 6, 4: 6, 5: 6},
-			3: {1: 6, 2: 6, 3: 6, 4: 6, 5: 6},
-		},
-		SpecialRooms: []protocol.SpecialRoom{
-			{ID: "rm-sci1", Name: "과학실1", Subject: "과학", Capacity: 35},
-			{ID: "rm-comp", Name: "컴퓨터실", Subject: "정보", Capacity: 32},
-			{ID: "rm-music", Name: "음악실", Subject: "음악", Capacity: 35},
-			{ID: "rm-art", Name: "미술실", Subject: "미술", Capacity: 35},
-			{ID: "rm-gym", Name: "체육관", Subject: "체육", Capacity: 70, MaxConcurrent: 2},
-			{ID: "rm-math1", Name: "수학전용1실", Subject: "수학", Capacity: 30},
 		},
 	}
 }

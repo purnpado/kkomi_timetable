@@ -4,12 +4,26 @@ import { cloneCurriculumPreset, DAILY_LIMIT_PRESETS, getDailyLimitTotals } from 
 import { apiFetch } from "../../events/eventStore";
 import BellScheduleEditor from "../timetable/BellScheduleEditor";
 
-function calcSemesterWeeks(startISO, endISO) {
-  if (!startISO || !endISO) return 0;
-  const s = new Date(`${startISO}T00:00:00`);
-  const e = new Date(`${endISO}T00:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
-  return Math.max(1, Math.round((e.getTime() - s.getTime()) / (7 * 86400000)));
+function calcSemesterWeeks(startISO, endISO, breakStartISO = "", breakEndISO = "") {
+  if (!startISO || !endISO) return { weeks: 0, breakDays: 0 };
+  const s = new Date(`${startISO}T00:00:00`).getTime();
+  const e = new Date(`${endISO}T00:00:00`).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return { weeks: 0, breakDays: 0 };
+  let totalDays = Math.round((e - s) / 86400000) + 1;
+  let breakDays = 0;
+  if (breakStartISO && breakEndISO) {
+    const bs = new Date(`${breakStartISO}T00:00:00`).getTime();
+    const be = new Date(`${breakEndISO}T00:00:00`).getTime();
+    if (!Number.isNaN(bs) && !Number.isNaN(be) && be >= bs) {
+      const ovStart = Math.max(s, bs);
+      const ovEnd = Math.min(e, be);
+      if (ovEnd >= ovStart) {
+        breakDays = Math.round((ovEnd - ovStart) / 86400000) + 1;
+        totalDays = Math.max(7, totalDays - breakDays);
+      }
+    }
+  }
+  return { weeks: Math.max(1, Math.round(totalDays / 7)), breakDays };
 }
 
 const MIDDLE_BELLS = [
@@ -139,6 +153,8 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
                   semester1End: `${yr}-07-17`,
                   semester2Start: `${yr}-08-24`,
                   semester2End: `${yr + 1}-02-05`,
+                  winterBreakStart: `${yr + 1}-01-01`,
+                  winterBreakEnd: `${yr + 1}-01-31`,
                 });
               }}
             >
@@ -151,8 +167,8 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
               <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester1Start || ""} onChange={(e) => onChangeConfig({ ...config, semester1Start: e.target.value })} />
               <span style={{ color: "#64748b" }}>~</span>
               <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester1End || ""} onChange={(e) => onChangeConfig({ ...config, semester1End: e.target.value })} />
-              {calcSemesterWeeks(config.semester1Start, config.semester1End) > 0 && (
-                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>약 {calcSemesterWeeks(config.semester1Start, config.semester1End)}주</span>
+              {calcSemesterWeeks(config.semester1Start, config.semester1End).weeks > 0 && (
+                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>약 {calcSemesterWeeks(config.semester1Start, config.semester1End).weeks}주</span>
               )}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -160,10 +176,22 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
               <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester2Start || ""} onChange={(e) => onChangeConfig({ ...config, semester2Start: e.target.value })} />
               <span style={{ color: "#64748b" }}>~</span>
               <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester2End || ""} onChange={(e) => onChangeConfig({ ...config, semester2End: e.target.value })} />
-              {calcSemesterWeeks(config.semester2Start, config.semester2End) > 0 && (
-                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>약 {calcSemesterWeeks(config.semester2Start, config.semester2End)}주</span>
-              )}
+              {(() => {
+                const s2 = calcSemesterWeeks(config.semester2Start, config.semester2End, config.winterBreakStart, config.winterBreakEnd);
+                return s2.weeks > 0 ? (
+                  <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+                    약 {s2.weeks}주{s2.breakDays > 0 ? " (방학 제외)" : ""}
+                  </span>
+                ) : null;
+              })()}
             </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingTop: 4, borderTop: "1px dashed #cbd5e1" }}>
+            <span className="badge badge-amber">겨울방학 (선택·자동 차감)</span>
+            <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.winterBreakStart || ""} onChange={(e) => onChangeConfig({ ...config, winterBreakStart: e.target.value })} />
+            <span style={{ color: "#64748b" }}>~</span>
+            <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.winterBreakEnd || ""} onChange={(e) => onChangeConfig({ ...config, winterBreakEnd: e.target.value })} />
+            <span style={{ fontSize: 11.5, color: "#64748b" }}>2월 개학·종업식 학교만 입력 시 2학기 수업 주수·진행률에서 자동 차감됩니다.</span>
           </div>
         </div>
 

@@ -125,8 +125,27 @@ export default function DashboardView({ user, summary, teachers = [], requests =
     const sMs = new Date(`${s}T00:00:00`).getTime();
     const eMs = new Date(`${e}T00:00:00`).getTime();
     if (Number.isNaN(tMs) || Number.isNaN(sMs) || Number.isNaN(eMs) || eMs <= sMs) return `${sem}학기 (${s.slice(5)}~${e.slice(5)})`;
+    let totalMs = eMs - sMs;
+    let elapsedMs = tMs - sMs;
+    if (sem === 2 && cfg.winterBreakStart && cfg.winterBreakEnd) {
+      const bs = new Date(`${cfg.winterBreakStart}T00:00:00`).getTime();
+      const be = new Date(`${cfg.winterBreakEnd}T00:00:00`).getTime();
+      if (!Number.isNaN(bs) && !Number.isNaN(be) && be >= bs) {
+        if (tMs >= bs && tMs <= be) {
+          const dOpen = Math.max(0, Math.ceil((be - tMs) / 86400000));
+          return `겨울방학 중 (개학 D-${dOpen})`;
+        }
+        const ovS = Math.max(sMs, bs);
+        const ovE = Math.min(eMs, be);
+        if (ovE >= ovS) {
+          const breakSpan = ovE - ovS;
+          totalMs = Math.max(86400000, totalMs - breakSpan);
+          if (tMs > ovE) elapsedMs -= breakSpan;
+        }
+      }
+    }
     const dLeft = Math.ceil((eMs - tMs) / 86400000);
-    const pct = Math.max(0, Math.min(100, Math.round(((tMs - sMs) / (eMs - sMs)) * 100)));
+    const pct = Math.max(0, Math.min(100, Math.round((elapsedMs / totalMs) * 100)));
     return dLeft >= 0 ? `${sem}학기 진행 ${pct}% (종료 D-${dLeft})` : `${sem}학기 종료 (${s.slice(5)}~${e.slice(5)})`;
   }, [summary?.schoolConfig, summary?.todayDate]);
 

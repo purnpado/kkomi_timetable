@@ -16,16 +16,32 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
     const sDate = sem === 2 ? schoolConfig.semester2Start : schoolConfig.semester1Start;
     const eDate = sem === 2 ? schoolConfig.semester2End : schoolConfig.semester1End;
     let weeks = 17;
+    let deductedBreak = false;
     if (sDate && eDate) {
-      const diff = (new Date(`${eDate}T00:00:00`).getTime() - new Date(`${sDate}T00:00:00`).getTime()) / (7 * 86400000);
-      if (Number.isFinite(diff) && diff >= 1) weeks = Math.min(30, Math.max(1, Math.round(diff)));
+      const sMs = new Date(`${sDate}T00:00:00`).getTime();
+      const eMs = new Date(`${eDate}T00:00:00`).getTime();
+      let days = Math.round((eMs - sMs) / 86400000) + 1;
+      if (sem === 2 && schoolConfig.winterBreakStart && schoolConfig.winterBreakEnd) {
+        const bs = new Date(`${schoolConfig.winterBreakStart}T00:00:00`).getTime();
+        const be = new Date(`${schoolConfig.winterBreakEnd}T00:00:00`).getTime();
+        const ovS = Math.max(sMs, bs);
+        const ovE = Math.min(eMs, be);
+        if (!Number.isNaN(ovS) && !Number.isNaN(ovE) && ovE >= ovS) {
+          days = Math.max(7, days - (Math.round((ovE - ovS) / 86400000) + 1));
+          deductedBreak = true;
+        }
+      }
+      if (Number.isFinite(days) && days >= 7) weeks = Math.min(30, Math.max(1, Math.round(days / 7)));
     }
     setCfg((prev) => ({
       ...prev,
       semesterName: `${schoolConfig.academicYear || 2026}학년도 ${sem}학기`,
       totalWeeks: weeks,
     }));
-    onNotify?.("학교 학기 일정 연동", `${schoolConfig.academicYear || 2026}학년도 ${sem}학기 (${weeks}주) 기준을 채웠습니다. [기준 저장]을 눌러 확정하세요.`);
+    onNotify?.(
+      "학교 학기 일정 연동",
+      `${schoolConfig.academicYear || 2026}학년도 ${sem}학기 (${weeks}주${deductedBreak ? " · 겨울방학 자동 차감" : ""}) 기준을 채웠습니다. [기준 저장]을 눌러 확정하세요.`
+    );
   };
 
   const loadLedger = async () => {
