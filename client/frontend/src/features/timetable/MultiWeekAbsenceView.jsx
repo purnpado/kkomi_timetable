@@ -255,11 +255,12 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
           <input className="input" type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate < e.target.value) setEndDate(e.target.value); }} title="미출근 시작일" />
           <input className="input" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} title="미출근 종료일" />
           <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-            <select className="select" value={startPeriod} onChange={(e) => setStartPeriod(e.target.value)}>
-              {[1, 2, 3, 4, 5, 6, 7].map((p) => <option key={p} value={p}>{p}교시부터</option>)}
+            <select className="select" style={{ minWidth: 78 }} value={startPeriod} onChange={(e) => setStartPeriod(e.target.value)} title="시작 교시">
+              {[1, 2, 3, 4, 5, 6, 7].map((p) => <option key={p} value={p}>{p}교시</option>)}
             </select>
-            <select className="select" value={endPeriod} onChange={(e) => setEndPeriod(e.target.value)}>
-              {[1, 2, 3, 4, 5, 6, 7].map((p) => <option key={p} value={p}>{p}교시까지</option>)}
+            <span style={{ color: "#64748b", fontSize: 12 }}>~</span>
+            <select className="select" style={{ minWidth: 78 }} value={endPeriod} onChange={(e) => setEndPeriod(e.target.value)} title="종료 교시">
+              {[1, 2, 3, 4, 5, 6, 7].map((p) => <option key={p} value={p}>{p}교시</option>)}
             </select>
           </div>
           <select className="select" value={absenceReason} onChange={(e) => setAbsenceReason(e.target.value)}>

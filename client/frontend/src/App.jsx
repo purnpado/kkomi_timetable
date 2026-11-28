@@ -431,7 +431,7 @@ export default function App() {
               <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} onRefresh={() => refreshAll()} onNotify={pushToast} />
             )}
             {activeTab === "reports" && (
-              <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} onNotify={pushToast} />
+              <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />
             )}
             {activeTab === "admin-remote" && (
               <AdminRemoteView

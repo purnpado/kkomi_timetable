@@ -1,8 +1,16 @@
 import React from "react";
-import { Building2, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import { Building2, CalendarRange, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import { cloneCurriculumPreset, DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { apiFetch } from "../../events/eventStore";
 import BellScheduleEditor from "../timetable/BellScheduleEditor";
+
+function calcSemesterWeeks(startISO, endISO) {
+  if (!startISO || !endISO) return 0;
+  const s = new Date(`${startISO}T00:00:00`);
+  const e = new Date(`${endISO}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+  return Math.max(1, Math.round((e.getTime() - s.getTime()) / (7 * 86400000)));
+}
 
 const MIDDLE_BELLS = [
   { period: 1, label: "1교시", startTime: "08:50", endTime: "09:35" },
@@ -90,7 +98,7 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 1.8fr) 130px", gap: 12, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 1.8fr) 130px", gap: 12, marginBottom: 12 }}>
           <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12, fontWeight: 700, color: "#334155" }}>
             학교명
             <input
@@ -112,6 +120,51 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
               onChange={(e) => onChangeConfig({ ...config, academicYear: Number(e.target.value) || 2026 })}
             />
           </label>
+        </div>
+
+        <div className="surface-flat" style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b", display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <CalendarRange size={14} color="#3b5bdb" /> 1·2학기 학사 기간 (대시보드·시수원장·통계정산 자동 연동)
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ padding: "3px 9px", fontSize: 11.5 }}
+              onClick={() => {
+                const yr = Number(config.academicYear) || 2026;
+                onChangeConfig({
+                  ...config,
+                  semester1Start: `${yr}-03-02`,
+                  semester1End: `${yr}-07-17`,
+                  semester2Start: `${yr}-08-24`,
+                  semester2End: `${yr + 1}-02-05`,
+                });
+              }}
+            >
+              표준 학사 기간 자동 채우기
+            </button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span className="badge badge-blue">1학기</span>
+              <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester1Start || ""} onChange={(e) => onChangeConfig({ ...config, semester1Start: e.target.value })} />
+              <span style={{ color: "#64748b" }}>~</span>
+              <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester1End || ""} onChange={(e) => onChangeConfig({ ...config, semester1End: e.target.value })} />
+              {calcSemesterWeeks(config.semester1Start, config.semester1End) > 0 && (
+                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>약 {calcSemesterWeeks(config.semester1Start, config.semester1End)}주</span>
+              )}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span className="badge badge-green">2학기</span>
+              <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester2Start || ""} onChange={(e) => onChangeConfig({ ...config, semester2Start: e.target.value })} />
+              <span style={{ color: "#64748b" }}>~</span>
+              <input className="input" type="date" style={{ width: 138, padding: "5px 7px", fontSize: 12 }} value={config.semester2End || ""} onChange={(e) => onChangeConfig({ ...config, semester2End: e.target.value })} />
+              {calcSemesterWeeks(config.semester2Start, config.semester2End) > 0 && (
+                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>약 {calcSemesterWeeks(config.semester2Start, config.semester2End)}주</span>
+              )}
+            </div>
+          </div>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10, marginBottom: 12 }}>

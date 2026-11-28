@@ -21,6 +21,13 @@ func parsePeriodQuery(r *http.Request) (mode string, year, month int, startDate,
 
 func (a *ServerApp) buildPeriodReportFromReq(r *http.Request) (protocol.PeriodStatsReport, error) {
 	mode, year, month, startDate, endDate := parsePeriodQuery(r)
+	if cfg, err := a.Timetable.GetSchoolConfig(); err == nil {
+		if mode == "SEMESTER_1" && cfg.Semester1Start != "" && cfg.Semester1End != "" {
+			mode, startDate, endDate = "CUSTOM", cfg.Semester1Start, cfg.Semester1End
+		} else if mode == "SEMESTER_2" && cfg.Semester2Start != "" && cfg.Semester2End != "" {
+			mode, startDate, endDate = "CUSTOM", cfg.Semester2Start, cfg.Semester2End
+		}
+	}
 	return a.Stats.BuildPeriodReport(mode, year, month, startDate, endDate)
 }
 

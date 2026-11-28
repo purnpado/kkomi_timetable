@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { BookOpenCheck, History, Lock, Redo2, Sliders, Undo2, Unlock, Workflow, Wrench } from "lucide-react";
+import { BookOpenCheck, History, Lock, Redo2, ShieldCheck, Sliders, Undo2, Unlock, Workflow, Wrench } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -17,6 +17,12 @@ const PHASE_META = {
   DRAFT_REVIEW: { label: "2단계 · 가편성 검토 중", tone: "amber" },
   LOCKED: { label: "3단계 · 정규 시간표 확정 잠금", tone: "red" },
 };
+
+const WORKFLOW_PHASES = [
+  { key: "COLLECTING", label: "1단계 · 교과별 시수 취합", desc: "교과부장 시수표 입력·제출" },
+  { key: "DRAFT_REVIEW", label: "2단계 · 가편성 검토", desc: "교사 피드백 수집·조정" },
+  { key: "LOCKED", label: "3단계 · 최종 확정 잠금", desc: "정규 수정 잠금 · 일회성만 허용" },
+];
 
 // TimetablePlanningView는 그룹 1 [시간표 편성] 전용 화면입니다.
 // 일과계·최고관리자에게는 시수 배정·공강 제약·창체/협업·기초 시간표·A/B/C 시나리오 5개 탭을 제공하고,
@@ -69,6 +75,20 @@ export default function TimetablePlanningView({
     onNotify,
   });
 
+  const handlePhaseChange = async (nextPhase) => {
+    try {
+      const res = await apiFetch(serverUrl, "/api/timetable/workflow/phase", user.id, {
+        method: "POST",
+        body: JSON.stringify({ phase: nextPhase, note: `${user.name} 단계 전환` }),
+      });
+      setWorkflowState(res || { phase: nextPhase });
+      onNotify?.("편성 단계 전환 완료", `${WORKFLOW_PHASES.find((p) => p.key === nextPhase)?.label || nextPhase} 상태로 변경되었습니다.`);
+      onRefresh?.();
+    } catch (err) {
+      onNotify?.("단계 전환 실패", err.message, true);
+    }
+  };
+
   const handleUnlockWorkflow = async () => {
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/workflow/phase", user.id, {
@@ -108,7 +128,7 @@ export default function TimetablePlanningView({
                     <Wrench size={14} /> 4. 자동 편성
                   </Tabs.Trigger>
                   <Tabs.Trigger value="scenarios" className="radix-tabs-trigger">
-                    <History size={14} /> 5. A/B/C안
+                    <History size={14} /> 5. A/B/C안·확정
                   </Tabs.Trigger>
                 </>
               ) : (
@@ -225,20 +245,51 @@ export default function TimetablePlanningView({
           onNotify={onNotify}
         />
       ) : isAdmin && subTab === "scenarios" ? (
-        <ScenarioComparePanel
-          serverUrl={serverUrl}
-          user={user}
-          cells={cells}
-          teachers={teachers}
-          onJumpToBuilder={(cell) => {
-            if (cell) setBuilderTarget({ grade: cell.grade || 1, className: cell.className, day: cell.dayOfWeek, period: cell.period, nonce: Date.now() });
-            setSubTab("builder");
-          }}
-          onJumpToConstraints={() => setSubTab("constraints")}
-          onRefresh={onRefresh}
-          onHistoryRefresh={loadHistory}
-          onNotify={onNotify}
-        />
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <ScenarioComparePanel
+            serverUrl={serverUrl}
+            user={user}
+            cells={cells}
+            teachers={teachers}
+            onJumpToBuilder={(cell) => {
+              if (cell) setBuilderTarget({ grade: cell.grade || 1, className: cell.className, day: cell.dayOfWeek, period: cell.period, nonce: Date.now() });
+              setSubTab("builder");
+            }}
+            onJumpToConstraints={() => setSubTab("constraints")}
+            onRefresh={onRefresh}
+            onHistoryRefresh={loadHistory}
+            onNotify={onNotify}
+          />
+          <div className="card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, display: "flex", alignItems: "center", gap: 6 }}>
+                  <ShieldCheck size={17} color="#3b5bdb" /> 시간표 편성 3단계 상태 관리 & 최종 확정(Lock)
+                </h3>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                  최종 확정 잠금 상태에서는 실수로 인한 정규 시간표 영구 수정을 차단하며, 일회성(특정 주·일자) 결보강·교환만 허용됩니다.
+                </div>
+              </div>
+              {isLocked && (
+                <span className="badge badge-red"><Lock size={12} /> 정규 시간표 잠금 중 ({workflowState.lockedBy})</span>
+              )}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 12 }}>
+              {WORKFLOW_PHASES.map((p) => {
+                const active = workflowState.phase === p.key;
+                return (
+                  <div key={p.key} style={{ padding: 12, borderRadius: 10, border: active ? "2px solid #3b5bdb" : "1px solid #cbd5e1", background: active ? "#edf2ff" : "#fff" }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>{p.label}</div>
+                    <div style={{ fontSize: 11.5, color: "#475569", margin: "4px 0 8px" }}>{p.desc}</div>
+                    <button type="button" className={`btn btn-sm ${active ? "btn-primary" : ""}`} disabled={active} onClick={() => handlePhaseChange(p.key)}>
+                      {active ? "현재 단계" : "이 단계로 전환"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       ) : (
         <TimetableWorkflowPanel
           serverUrl={serverUrl}

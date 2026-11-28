@@ -195,7 +195,7 @@ export default function TimetableRequestAndNEISPanel({
                 </select>
                 <select className="select" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
                   {(cells || []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.className} {c.dayOfWeek}요일 {c.period}교시 ({c.subject})</option>
+                    <option key={c.id} value={c.id}>{c.className} {["", "월", "화", "수", "목", "금"][c.dayOfWeek] || c.dayOfWeek}요일 {c.period}교시 ({c.subject})</option>
                   ))}
                 </select>
               </div>

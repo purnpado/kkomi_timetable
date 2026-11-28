@@ -211,14 +211,15 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
         </>
       ) : (
         <>
-          <div className="grid-2">
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: 15 }}>1. 학년별 학급수 & 요일별 기준 시수</h3>
                 <button className="btn btn-sm btn-primary" onClick={handleSaveConfig}>
                   <Save size={13} /> 기본사항 저장
                 </button>
               </div>
+              <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr><th>학년</th><th>실제 학급수</th><th>가상(선택)반</th>{DAY_LABELS.map((d) => <th key={d.key}>{d.label}</th>)}<th>주 계</th></tr>
@@ -229,20 +230,21 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                     const rowSum = DAY_LABELS.reduce((acc, d) => acc + Number(limits[d.key] || 0), 0);
                     return (
                       <tr key={g}>
-                        <td><b>{g}학년</b></td>
-                        <td><input className="input" type="number" min={1} max={15} style={{ width: 54, padding: "4px 6px" }} value={config.gradeClassCounts?.[g] || 2} onChange={(e) => setConfig({ ...config, gradeClassCounts: { ...config.gradeClassCounts, [g]: Number(e.target.value) } })} /></td>
-                        <td><input className="input" type="number" min={0} max={10} style={{ width: 54, padding: "4px 6px" }} value={config.virtualClassCounts?.[g] || 0} onChange={(e) => setConfig({ ...config, virtualClassCounts: { ...config.virtualClassCounts, [g]: Number(e.target.value) } })} /></td>
+                        <td style={{ whiteSpace: "nowrap" }}><b>{g}학년</b></td>
+                        <td><input className="input" type="number" min={1} max={15} style={{ width: 64, padding: "4px 6px" }} value={config.gradeClassCounts?.[g] || 2} onChange={(e) => setConfig({ ...config, gradeClassCounts: { ...config.gradeClassCounts, [g]: Number(e.target.value) } })} /></td>
+                        <td><input className="input" type="number" min={0} max={10} style={{ width: 64, padding: "4px 6px" }} value={config.virtualClassCounts?.[g] || 0} onChange={(e) => setConfig({ ...config, virtualClassCounts: { ...config.virtualClassCounts, [g]: Number(e.target.value) } })} /></td>
                         {DAY_LABELS.map((d) => (
                           <td key={d.key}>
-                            <input className="input" type="number" min={0} max={8} style={{ width: 46, padding: "4px 5px" }} value={limits[d.key] ?? 6} onChange={(e) => setConfig({ ...config, dailyPeriodLimits: { ...config.dailyPeriodLimits, [g]: { ...limits, [d.key]: Number(e.target.value) } } })} />
+                            <input className="input" type="number" min={0} max={8} style={{ width: 54, padding: "4px 5px" }} value={limits[d.key] ?? 6} onChange={(e) => setConfig({ ...config, dailyPeriodLimits: { ...config.dailyPeriodLimits, [g]: { ...limits, [d.key]: Number(e.target.value) } } })} />
                           </td>
                         ))}
-                        <td><span className="badge badge-blue">{rowSum}시간</span></td>
+                        <td style={{ whiteSpace: "nowrap" }}><span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>{rowSum}시간</span></td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
 
             <div className="card">

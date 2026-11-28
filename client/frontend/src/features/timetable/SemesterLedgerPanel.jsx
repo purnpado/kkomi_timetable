@@ -5,10 +5,28 @@ import { apiFetch, hasRole } from "../../events/eventStore";
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
 // SemesterLedgerPanel은 학기당 과목별 필수 시수 확보 원장 및 미보충 행사/결강 부채 잔고를 관리합니다.
-export default function SemesterLedgerPanel({ serverUrl, user, onNotify }) {
+export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = null, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [report, setReport] = useState(null);
   const [cfg, setCfg] = useState({ semesterName: "2026학년도 1학기", totalWeeks: 17, minRatioPct: 95, includeCurrent: true });
+
+  const applySchoolSemesterPreset = () => {
+    if (!schoolConfig) return;
+    const sem = Number(schoolConfig.semester) === 2 ? 2 : 1;
+    const sDate = sem === 2 ? schoolConfig.semester2Start : schoolConfig.semester1Start;
+    const eDate = sem === 2 ? schoolConfig.semester2End : schoolConfig.semester1End;
+    let weeks = 17;
+    if (sDate && eDate) {
+      const diff = (new Date(`${eDate}T00:00:00`).getTime() - new Date(`${sDate}T00:00:00`).getTime()) / (7 * 86400000);
+      if (Number.isFinite(diff) && diff >= 1) weeks = Math.min(30, Math.max(1, Math.round(diff)));
+    }
+    setCfg((prev) => ({
+      ...prev,
+      semesterName: `${schoolConfig.academicYear || 2026}학년도 ${sem}학기`,
+      totalWeeks: weeks,
+    }));
+    onNotify?.("학교 학기 일정 연동", `${schoolConfig.academicYear || 2026}학년도 ${sem}학기 (${weeks}주) 기준을 채웠습니다. [기준 저장]을 눌러 확정하세요.`);
+  };
 
   const loadLedger = async () => {
     try {
@@ -76,6 +94,11 @@ export default function SemesterLedgerPanel({ serverUrl, user, onNotify }) {
               최소확보율(%)
               <input className="input" type="number" min={50} max={100} disabled={!isAdmin} style={{ width: 58, marginLeft: 4 }} value={cfg.minRatioPct} onChange={(e) => setCfg({ ...cfg, minRatioPct: e.target.value })} />
             </label>
+            {isAdmin && (schoolConfig?.semester1Start || schoolConfig?.semester2Start) && (
+              <button type="button" className="btn btn-sm" onClick={applySchoolSemesterPreset}>
+                초기설정 학기 연동
+              </button>
+            )}
             {isAdmin && (
               <button type="submit" className="btn btn-sm btn-primary"><Save size={13} /> 기준 저장</button>
             )}

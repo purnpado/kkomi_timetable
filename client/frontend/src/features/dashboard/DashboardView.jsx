@@ -113,6 +113,23 @@ export default function DashboardView({ user, summary, teachers = [], requests =
     return m;
   }, [teachers]);
 
+  const semesterBadge = useMemo(() => {
+    const cfg = summary?.schoolConfig;
+    const today = summary?.todayDate || "";
+    if (!cfg || !today) return "";
+    const sem = Number(cfg.semester) === 2 ? 2 : 1;
+    const s = sem === 2 ? cfg.semester2Start : cfg.semester1Start;
+    const e = sem === 2 ? cfg.semester2End : cfg.semester1End;
+    if (!s || !e) return `${cfg.academicYear || 2026} ${sem}학기`;
+    const tMs = new Date(`${today}T00:00:00`).getTime();
+    const sMs = new Date(`${s}T00:00:00`).getTime();
+    const eMs = new Date(`${e}T00:00:00`).getTime();
+    if (Number.isNaN(tMs) || Number.isNaN(sMs) || Number.isNaN(eMs) || eMs <= sMs) return `${sem}학기 (${s.slice(5)}~${e.slice(5)})`;
+    const dLeft = Math.ceil((eMs - tMs) / 86400000);
+    const pct = Math.max(0, Math.min(100, Math.round(((tMs - sMs) / (eMs - sMs)) * 100)));
+    return dLeft >= 0 ? `${sem}학기 진행 ${pct}% (종료 D-${dLeft})` : `${sem}학기 종료 (${s.slice(5)}~${e.slice(5)})`;
+  }, [summary?.schoolConfig, summary?.todayDate]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <PartnerAgreementBanner
@@ -124,8 +141,9 @@ export default function DashboardView({ user, summary, teachers = [], requests =
       />
       <div className="hero-banner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
         <div>
-          <div style={{ fontSize: 12, color: "#bae6fd", fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
-            <CalendarDays size={14} /> 꼬미시간 {summary?.serverVersion ? `v${summary.serverVersion}` : ""} · {summary?.todayDate} · {summary?.databaseMode}
+          <div style={{ fontSize: 12, color: "#bae6fd", fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <CalendarDays size={14} /> 꼬미시간 {summary?.serverVersion ? `v${summary.serverVersion}` : ""} · {summary?.todayDate}
+            {semesterBadge && <span style={{ background: "rgba(255,255,255,0.16)", color: "#fff", padding: "1px 8px", borderRadius: 999, fontSize: 11 }}>{semesterBadge}</span>}
           </div>
           <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
             안녕하세요, {formatUserDisplayName(user)}{user?.position && user?.position !== user?.name ? ` (${user.position})` : ""}

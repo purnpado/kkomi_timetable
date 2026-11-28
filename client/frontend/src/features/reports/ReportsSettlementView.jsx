@@ -8,7 +8,7 @@ import { InlineActivityBar, MonthlyTrendBarChart } from "./ReportsCharts";
 
 // ReportsSettlementView는 월별·학기별·학년도별 결보강, 수업교환, 내외부 시험감독 및 행사 실적을
 // 교원별로 통합 집계하고 공문 결재용 한글(.hwpx)·엑셀(.xlsx)·고대비 인쇄물을 생성합니다.
-export default function ReportsSettlementView({ serverUrl, user, teachers, onNotify }) {
+export default function ReportsSettlementView({ serverUrl, user, teachers, schoolConfig = null, onNotify }) {
   const now = new Date();
   const [mode, setMode] = useState("ALL"); // MONTH | SEMESTER_1 | SEMESTER_2 | YEAR | ALL | CUSTOM
   const [year, setYear] = useState(now.getFullYear());
@@ -95,11 +95,19 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, onNot
         </div>
 
         <div className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10, padding: "7px 10px" }}>
-          <select className="select" style={{ width: 145, padding: "4px 7px" }} value={mode} onChange={(e) => setMode(e.target.value)}>
+          <select className="select" style={{ width: 175, padding: "4px 7px" }} value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="ALL">전체 누적 기간</option>
             <option value="MONTH">월별 정산</option>
-            <option value="SEMESTER_1">1학기 (3~8월)</option>
-            <option value="SEMESTER_2">2학기 (9~익년 2월)</option>
+            <option value="SEMESTER_1">
+              {schoolConfig?.semester1Start && schoolConfig?.semester1End
+                ? `1학기 (${schoolConfig.semester1Start.slice(5)}~${schoolConfig.semester1End.slice(5)})`
+                : "1학기 (3~8월)"}
+            </option>
+            <option value="SEMESTER_2">
+              {schoolConfig?.semester2Start && schoolConfig?.semester2End
+                ? `2학기 (${schoolConfig.semester2Start.slice(5)}~${schoolConfig.semester2End.slice(5)})`
+                : "2학기 (9~익년 2월)"}
+            </option>
             <option value="YEAR">학년도 전체</option>
             <option value="CUSTOM">기간 직접 지정</option>
           </select>

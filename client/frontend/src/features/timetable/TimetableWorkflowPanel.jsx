@@ -156,38 +156,6 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 16, display: "flex", alignItems: "center", gap: 6 }}>
-              <ShieldCheck size={17} color="#3b5bdb" /> 시간표 편성 3단계 상태 관리 & 최종 확정(Lock)
-            </h3>
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              최종 확정 잠금 상태에서는 실수로 인한 정규 시간표 영구 수정을 차단하며, 일회성(특정 주·일자) 결보강·교환만 허용됩니다.
-            </div>
-          </div>
-          {workflow.phase === "LOCKED" && (
-            <span className="badge badge-red"><Lock size={12} /> 정규 시간표 잠금 중 ({workflow.lockedBy})</span>
-          )}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 12 }}>
-          {PHASES.map((p) => {
-            const active = workflow.phase === p.key;
-            return (
-              <div key={p.key} style={{ padding: 12, borderRadius: 10, border: active ? "2px solid #3b5bdb" : "1px solid #cbd5e1", background: active ? "#edf2ff" : "#fff" }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{p.label}</div>
-                <div style={{ fontSize: 11.5, color: "#475569", margin: "4px 0 8px" }}>{p.desc}</div>
-                {isAdmin && (
-                  <button type="button" className={`btn btn-sm ${active ? "btn-primary" : ""}`} disabled={active} onClick={() => handlePhaseChange(p.key)}>
-                    {active ? "현재 단계" : "이 단계로 전환"}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
       {isAdmin && (
         <CreativeActivityBatchCard
           serverUrl={serverUrl}

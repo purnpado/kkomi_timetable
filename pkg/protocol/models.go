@@ -156,6 +156,10 @@ type SchoolConfig struct {
 	SchoolLevel          string                 `json:"schoolLevel,omitempty"`          // "MIDDLE"(중학교) | "HIGH"(고등학교)
 	AcademicYear         int                    `json:"academicYear"`
 	Semester             int                    `json:"semester,omitempty"`             // 1 또는 2 (기본 1)
+	Semester1Start       string                 `json:"semester1Start,omitempty"`       // 1학기 시작일 (YYYY-MM-DD)
+	Semester1End         string                 `json:"semester1End,omitempty"`         // 1학기 종료일 (YYYY-MM-DD)
+	Semester2Start       string                 `json:"semester2Start,omitempty"`       // 2학기 시작일 (YYYY-MM-DD)
+	Semester2End         string                 `json:"semester2End,omitempty"`         // 2학기 종료일 (YYYY-MM-DD)
 	GradeClassCounts     map[int]int            `json:"gradeClassCounts"`               // 학년 -> 실제 학급수 (1~3)
 	VirtualClassCounts   map[int]int            `json:"virtualClassCounts"`             // 학년 -> 수준별/선택 가상학급수
 	DailyPeriodLimits    map[int]map[int]int    `json:"dailyPeriodLimits"`              // 학년 -> (요일 1~5 -> 기준 교시수)

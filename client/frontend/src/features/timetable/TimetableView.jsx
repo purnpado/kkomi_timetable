@@ -319,7 +319,7 @@ export default function TimetableView({
         />
       ) : subTab === "ledger" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SemesterLedgerPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
+          <SemesterLedgerPanel serverUrl={serverUrl} user={user} schoolConfig={schoolConfig} onNotify={onNotify} />
           <TimetableRequestAndNEISPanel
             mode="neis"
             serverUrl={serverUrl}

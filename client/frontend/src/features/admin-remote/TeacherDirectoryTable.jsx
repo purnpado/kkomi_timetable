@@ -86,7 +86,8 @@ export default function TeacherDirectoryTable({
                     {subEx && <span className="badge badge-red">대타제외</span>}
                   </td>
                   <td>{t.transferDate || "-"} · {renderItinerantBadge(t)}</td>
-                  <td style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <div style={{ display: "inline-flex", gap: 4, flexWrap: "nowrap", alignItems: "center" }}>
                     <button type="button" className="btn btn-sm" onClick={() => onStartEdit(t)}>
                       <Pencil size={12} /> 수정
                     </button>
@@ -102,6 +103,7 @@ export default function TeacherDirectoryTable({
                         <Trash2 size={12} /> 삭제
                       </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               );
