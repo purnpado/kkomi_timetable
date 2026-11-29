@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
 import { getRequestParticipants } from "./PartnerAgreementBanner";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const REJECT_CHIPS = ["동시간대 시간표 충돌", "학년 행사 중복", "담임교사 협의 필요", "연강 제한 초과"];
+const FORCE_APPROVE_CHIPS = ["교무실 구두 합의 확인", "업무 메신저 합의 확인", "긴급 결보강 일과계 직권 반영"];
 const REQUEST_TYPE_LABELS = {
   MOVE: "교시 이동",
   SWAP: "맞교환",
@@ -33,8 +34,16 @@ function formatSlot(day, period, dateStr) {
 // [최종 선택(서버 반영)] 또는 연속 승인을 수행하는 Radix Dialog 모달입니다.
 export default function ApprovalModal({ open, onOpenChange, queue, currentIndex, teachersMap = {}, onCommit }) {
   const [rejectReason, setRejectReason] = useState("");
-  if (!queue || queue.length === 0) return null;
-  const item = queue[Math.min(currentIndex, queue.length - 1)];
+  const [forceApprove, setForceApprove] = useState(false);
+  const [forceApproveReason, setForceApproveReason] = useState("");
+  const item = queue && queue.length > 0 ? queue[Math.min(currentIndex, queue.length - 1)] : null;
+
+  useEffect(() => {
+    setRejectReason("");
+    setForceApprove(false);
+    setForceApproveReason("");
+  }, [item?.id, open]);
+
   if (!item) return null;
 
   const src = item.sourceCell || {};
@@ -43,6 +52,9 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const isMultiChain = chainSteps.length >= 2;
   const participants = getRequestParticipants(item, teachersMap);
   const agreedCount = participants.filter((p) => p.agreed).length;
+  const needsForceApprove = participants.length > 0 && !item.partnerAgreed;
+  const canApprove = !needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0);
+  const approveOpts = needsForceApprove ? { forceApprove: true, forceApproveReason: forceApproveReason.trim() } : undefined;
 
   const getTeacherAgreeBadge = (teacherId) => {
     if (!teacherId) return null;
@@ -211,6 +223,56 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             </div>
           )}
 
+          {needsForceApprove && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "#fff9db",
+                border: "1px solid #fcc419",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 800, color: "#9c4221" }}>
+                  <AlertTriangle size={14} /> 참여 교사 미동의 상태 · 일반 확정 차단
+                </span>
+                <span className="badge badge-red">예외 확정 시 사유 필수</span>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "#1e293b", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={forceApprove}
+                  onChange={(e) => setForceApprove(e.target.checked)}
+                />
+                구두·메신저 합의를 확인하여 일과계 예외 확정으로 반영합니다
+              </label>
+              {forceApprove && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+                    {FORCE_APPROVE_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="btn btn-sm"
+                        style={forceApproveReason === chip ? { borderColor: "#d9480f", color: "#d9480f", background: "#fff4e6" } : {}}
+                        onClick={() => setForceApproveReason(chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    className="input"
+                    placeholder="예외 확정 사유를 입력하세요 (감사 로그에 처리자와 함께 영구 기록)"
+                    value={forceApproveReason}
+                    onChange={(e) => setForceApproveReason(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>반려 시 사유 칩 선택 (또는 직접 입력)</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
@@ -249,12 +311,20 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
               <Dialog.Close asChild>
                 <button className="btn">닫기</button>
               </Dialog.Close>
-              <button className="btn btn-green" onClick={() => onCommit(item.id, true, "", false)}>
-                <CheckCircle2 size={15} /> 최종 선택(서버 반영)
+              <button
+                className="btn btn-green"
+                disabled={!canApprove}
+                onClick={() => onCommit(item.id, true, "", false, approveOpts)}
+              >
+                <CheckCircle2 size={15} /> {needsForceApprove ? "예외 확정(서버 반영)" : "최종 선택(서버 반영)"}
               </button>
               {queue.length > 1 && (
-                <button className="btn btn-primary" onClick={() => onCommit(item.id, true, "", true)}>
-                  승인 후 다음 건 열기
+                <button
+                  className="btn btn-primary"
+                  disabled={!canApprove}
+                  onClick={() => onCommit(item.id, true, "", true, approveOpts)}
+                >
+                  {needsForceApprove ? "예외 확정 후 다음 건" : "승인 후 다음 건 열기"}
                 </button>
               )}
             </div>
