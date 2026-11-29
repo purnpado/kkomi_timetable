@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"strings"
 
@@ -32,6 +33,7 @@ type ServerApp struct {
 	RoomBooking  *room_booking.Service
 	Stats        *stats.Service
 	OnShutdown   func()
+	loginLimiter *loginRateLimiter
 }
 
 // NewServerApp은 모든 도메인 모듈을 초기화하고 이벤트 버스·WebSocket 토큰 검증을 연결합니다.
@@ -40,9 +42,16 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 	hub := ws.NewHub()
 	authSvc := auth.NewService(store, bus)
 
+	authSvc.OnRevokeToken = hub.DisconnectToken
+	authSvc.OnRevokeTeacher = hub.DisconnectTeacher
+	authSvc.OnRevokeAll = hub.DisconnectAll
+
 	hub.TokenVerifier = func(token string) (string, bool) {
 		t, err := authSvc.VerifySessionToken(token)
 		if err != nil || t == nil {
+			return "", false
+		}
+		if mustEnforcePasswordChange(t) {
 			return "", false
 		}
 		return t.ID, true
@@ -50,7 +59,9 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 
 	// 모든 도메인 이벤트를 감사 로그에 저장하고 실시간 WebSocket 클라이언트로 브로드캐스트
 	bus.SubscribeAll(func(evt protocol.DomainEvent) {
-		_ = store.AppendAuditLog(evt)
+		if err := store.AppendAuditLog(evt); err != nil {
+			log.Printf("[경고] 도메인 이벤트 감사 로그 저장 실패 (type=%s, actor=%s): %v", evt.Type, evt.ActorName, err)
+		}
 		hub.BroadcastEvent(evt)
 	})
 
@@ -66,6 +77,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		RoomBooking:  room_booking.NewService(store, bus),
 		Stats:        stats.NewService(store),
 		OnShutdown:   onShutdown,
+		loginLimiter: newLoginRateLimiter(),
 	}
 	app.InternalExam.StartScheduler()
 	return app
@@ -233,10 +245,34 @@ func (a *ServerApp) currentActor(r *http.Request) *protocol.Teacher {
 	return t
 }
 
-func (a *ServerApp) requireAuth(w http.ResponseWriter, r *http.Request) (*protocol.Teacher, bool) {
+// mustEnforcePasswordChange는 초기 비밀번호 변경이 완료되지 않은 계정의 업무 API·WS 접근을 차단해야 하는지 판별합니다.
+// 공개 체험 모드에서는 공용 체험용 일반 계정만 예외로 두고, 시스템 관리자 계정은 항상 변경을 강제합니다.
+func mustEnforcePasswordChange(actor *protocol.Teacher) bool {
+	if actor == nil || !actor.MustChangePassword {
+		return false
+	}
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) && !auth.HasRole(actor, protocol.RoleMaster) {
+		return false
+	}
+	return true
+}
+
+func (a *ServerApp) requireAuthAllowPasswordChange(w http.ResponseWriter, r *http.Request) (*protocol.Teacher, bool) {
 	actor := a.currentActor(r)
 	if actor == nil {
 		writeError(w, http.StatusUnauthorized, "로그인이 필요합니다 (유효한 인증 토큰 없음)")
+		return nil, false
+	}
+	return actor, true
+}
+
+func (a *ServerApp) requireAuth(w http.ResponseWriter, r *http.Request) (*protocol.Teacher, bool) {
+	actor, ok := a.requireAuthAllowPasswordChange(w, r)
+	if !ok {
+		return nil, false
+	}
+	if mustEnforcePasswordChange(actor) {
+		writeError(w, http.StatusForbidden, "초기 비밀번호를 먼저 변경해야 서비스를 이용할 수 있습니다")
 		return nil, false
 	}
 	return actor, true

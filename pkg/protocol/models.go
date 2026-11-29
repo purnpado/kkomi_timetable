@@ -248,11 +248,14 @@ type TimetableChangeRequest struct {
 	TargetCell    TimetableCell   `json:"targetCell"`           // 변경 후/대상 셀
 	ChainSteps    []ChainSwapStep `json:"chainSteps,omitempty"` // 다단계 연쇄 교환 1~4단계 목록
 	Reason        string          `json:"reason"`               // 신청 사유 또는 비고
-	Status        ApprovalStatus  `json:"status"`               // STAGING, APPROVED, REJECTED
-	RejectReason  string          `json:"rejectReason"`         // 반려 사유 칩
-	ReviewedBy    string          `json:"reviewedBy"`
-	CreatedAt     string          `json:"createdAt"`
-	CommittedAt   string          `json:"committedAt"`
+	Status             ApprovalStatus  `json:"status"`                       // STAGING, APPROVED, REJECTED
+	RejectReason       string          `json:"rejectReason"`                 // 반려 사유 칩
+	ForceApproved      bool            `json:"forceApproved,omitempty"`      // 참여 교사 미동의 상태에서 일과계 예외 확정 여부
+	ForceApproveReason string          `json:"forceApproveReason,omitempty"` // 미동의 예외 확정 사유
+	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
+	ReviewedBy         string          `json:"reviewedBy"`
+	CreatedAt          string          `json:"createdAt"`
+	CommittedAt        string          `json:"committedAt"`
 }
 
 // SubjectHandlingMode는 담당과목 시험 교시 배정 옵션을 정의합니다.

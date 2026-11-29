@@ -155,7 +155,7 @@ func TestSameNameDisambiguationAndQuadChainSteps(t *testing.T) {
 		_ = store.SaveRecord("timetable_cells", c.ID, c)
 	}
 	req, err := ttSvc.SubmitRequest(protocol.TimetableChangeRequest{
-		RequestType: "QUAD", RequesterID: "tA", RequesterName: "교사A",
+		RequestType: "QUAD", RequesterID: "tA", RequesterName: "교사A", PartnerAgreed: true,
 		SourceCell: cells[0], TargetCell: cells[3], ChainSteps: res.ChainSteps, Reason: "4단계 테스트",
 	})
 	if err != nil {

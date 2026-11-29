@@ -62,7 +62,7 @@ func doRecorderReq(t *testing.T, h http.Handler, method, path, token string, bod
 	return rec.Code, rec.Body.Bytes()
 }
 
-func loginForToken(t *testing.T, h http.Handler, username, password string) string {
+func loginRawToken(t *testing.T, h http.Handler, username, password string) (string, bool) {
 	t.Helper()
 	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{
 		"username": username, "password": password,
@@ -71,10 +71,48 @@ func loginForToken(t *testing.T, h http.Handler, username, password string) stri
 		t.Fatalf("로그인 실패(%s): status=%d, body=%s", username, code, string(raw))
 	}
 	var res struct {
-		Token string `json:"token"`
+		Token              string `json:"token"`
+		MustChangePassword bool   `json:"mustChangePassword"`
 	}
 	if err := json.Unmarshal(raw, &res); err != nil || res.Token == "" {
 		t.Fatalf("세션 토큰 추출 실패(%s): err=%v, body=%s", username, err, string(raw))
+	}
+	return res.Token, res.MustChangePassword
+}
+
+func loginForToken(t *testing.T, h http.Handler, username, password string) string {
+	t.Helper()
+	const changedPW = "testpass1234"
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{
+		"username": username, "password": password,
+	})
+	if code != http.StatusOK && password == "1234" {
+		code, raw = doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{
+			"username": username, "password": changedPW,
+		})
+	}
+	if code != http.StatusOK {
+		t.Fatalf("로그인 실패(%s): status=%d, body=%s", username, code, string(raw))
+	}
+	var res struct {
+		Token              string `json:"token"`
+		MustChangePassword bool   `json:"mustChangePassword"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.Token == "" {
+		t.Fatalf("세션 토큰 추출 실패(%s): err=%v, body=%s", username, err, string(raw))
+	}
+	if res.MustChangePassword {
+		pwCode, pwRaw := doRecorderReq(t, h, http.MethodPost, "/api/auth/change-password", res.Token, map[string]string{
+			"currentPassword": password, "newPassword": changedPW,
+		})
+		if pwCode == http.StatusOK {
+			var pwRes struct {
+				Token string `json:"token"`
+			}
+			if err := json.Unmarshal(pwRaw, &pwRes); err == nil && pwRes.Token != "" {
+				return pwRes.Token
+			}
+		}
 	}
 	return res.Token
 }
@@ -116,7 +154,7 @@ func TestFullAPIEndpointsE2E(t *testing.T) {
 	tokInternal := loginForToken(t, h, "internal", "1234")
 	tokExternal := loginForToken(t, h, "external", "1234")
 	tokEvent := loginForToken(t, h, "event", "1234")
-	tokT06 := loginForToken(t, h, "t06", "1234")
+	tokT06, _ := loginRawToken(t, h, "t06", "1234")
 
 	// 비밀번호 변경 및 새 비밀번호 로그인·새 토큰 발급 확인 (t06)
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/auth/change-password", tokT06, map[string]string{

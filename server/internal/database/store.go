@@ -379,6 +379,21 @@ func (s *Store) CountCollection(collection string) (int, error) {
 	return cnt, err
 }
 
+// AppendAuditLog는 트랜잭션 내부에서 도메인 이벤트 감사 로그를 원자적으로 기록합니다.
+func (t *TxStore) AppendAuditLog(evt protocol.DomainEvent) error {
+	if evt.ID == "" {
+		evt.ID = fmt.Sprintf("evt-%d", time.Now().UnixNano())
+	}
+	if evt.OccurredAt == "" {
+		evt.OccurredAt = time.Now().Format("2006-01-02 15:04:05")
+	}
+	_, err := t.tx.Exec(
+		`INSERT INTO audit_logs (id, event_type, actor_id, actor_name, title, message, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		evt.ID, string(evt.Type), evt.ActorID, evt.ActorName, evt.Title, evt.Message, evt.OccurredAt,
+	)
+	return err
+}
+
 // AppendAuditLog는 도메인 이벤트 감사 로그를 DB에 기록합니다.
 func (s *Store) AppendAuditLog(evt protocol.DomainEvent) error {
 	s.mu.Lock()

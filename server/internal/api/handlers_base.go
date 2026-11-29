@@ -175,7 +175,7 @@ func (a *ServerApp) handleChangePassword(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
 		return
 	}
-	actor, ok := a.requireAuth(w, r)
+	actor, ok := a.requireAuthAllowPasswordChange(w, r)
 	if !ok {
 		return
 	}

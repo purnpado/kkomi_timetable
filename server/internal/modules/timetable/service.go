@@ -121,6 +121,11 @@ func (s *Service) AgreeRequest(requestID, actorID, actorName string, agreed bool
 
 // CommitRequest는 시간표 담당교사가 대기열 항목을 [최종 선택(서버 반영)]할 때 원자적 트랜잭션으로 마스터 시간표를 갱신합니다.
 func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, rejectReason string) (*protocol.TimetableChangeRequest, error) {
+	return s.CommitRequestWithOptions(requestID, "", reviewerName, approve, rejectReason, false, "")
+}
+
+// CommitRequestWithOptions는 참여 교사 전원 동의 여부를 검증하고, 미동의 시 일과계 예외 확정(사유 필수)을 동일 트랜잭션에 원자적으로 기록합니다.
+func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string) (*protocol.TimetableChangeRequest, error) {
 	var target *protocol.TimetableChangeRequest
 	cellsChanged := false
 
@@ -132,6 +137,7 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 		if loaded.Status != protocol.StatusStaging {
 			return fmt.Errorf("이미 처리된 요청입니다 (현재 상태: %s)", loaded.Status)
 		}
+		loaded.ReviewedByID = strings.TrimSpace(reviewerID)
 		loaded.ReviewedBy = reviewerName
 		loaded.CommittedAt = time.Now().Format("2006-01-02 15:04:05")
 
@@ -143,6 +149,19 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 			}
 			target = loaded
 			return nil
+		}
+
+		participants := CollectParticipantTeacherIDs(*loaded)
+		if len(participants) > 0 && !loaded.PartnerAgreed {
+			if !forceApprove {
+				return fmt.Errorf("참여 교사 전원의 동의가 완료되지 않아 확정할 수 없습니다 (예외 확정이 필요하면 사유를 입력해 주세요)")
+			}
+			trimmedForceReason := strings.TrimSpace(forceApproveReason)
+			if trimmedForceReason == "" {
+				return fmt.Errorf("미동의 예외 확정 시에는 사유를 반드시 입력해야 합니다")
+			}
+			loaded.ForceApproved = true
+			loaded.ForceApproveReason = trimmedForceReason
 		}
 
 		if loaded.RequestType != "CROSS_WEEK_SWAP" && loaded.Scope != "DATE_ONLY" {
@@ -182,6 +201,18 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 		loaded.Status = protocol.StatusApproved
 		if sErr := tx.SaveRecord("timetable_requests", loaded.ID, *loaded); sErr != nil {
 			return sErr
+		}
+		if loaded.ForceApproved {
+			if aErr := tx.AppendAuditLog(protocol.DomainEvent{
+				Type:       protocol.EventTimetableApproved,
+				ActorID:    loaded.ReviewedByID,
+				ActorName:  reviewerName,
+				Title:      fmt.Sprintf("[예외 확정] %s반 %d교시 미동의 수업 변경 반영", loaded.SourceCell.ClassName, loaded.SourceCell.Period),
+				Message:    fmt.Sprintf("요청(%s) 미동의 예외 확정 · 처리자: %s · 사유: %s", loaded.ID, reviewerName, loaded.ForceApproveReason),
+				OccurredAt: loaded.CommittedAt,
+			}); aErr != nil {
+				return fmt.Errorf("예외 확정 감사 로그 기록 실패: %w", aErr)
+			}
 		}
 		target = loaded
 		return nil

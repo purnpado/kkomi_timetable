@@ -1,6 +1,8 @@
 package ws
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -29,7 +31,17 @@ var upgrader = websocket.Upgrader{
 type clientConn struct {
 	conn      *websocket.Conn
 	teacherID string
+	tokenHash string
 	send      chan []byte
+}
+
+func hashWSToken(token string) string {
+	raw := strings.TrimSpace(token)
+	if raw == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 // Hub는 업무망 교사 클라이언트들과의 실시간 WebSocket 연결을 관리합니다.
@@ -57,8 +69,8 @@ func extractWSToken(r *http.Request) string {
 // ServeWS는 토큰 검증 후 WebSocket 업그레이드를 처리하고 Ping/Pong 하트비트를 유지합니다.
 func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	teacherID := ""
+	token := extractWSToken(r)
 	if h.TokenVerifier != nil {
-		token := extractWSToken(r)
 		tid, ok := h.TokenVerifier(token)
 		if !ok || strings.TrimSpace(tid) == "" {
 			http.Error(w, "유효한 WebSocket 인증 토큰이 필요합니다", http.StatusUnauthorized)
@@ -77,6 +89,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	c := &clientConn{
 		conn:      conn,
 		teacherID: teacherID,
+		tokenHash: hashWSToken(token),
 		send:      make(chan []byte, 64),
 	}
 
@@ -125,6 +138,57 @@ func (h *Hub) ConnectedCount() int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return len(h.clients)
+}
+
+// DisconnectToken은 로그아웃 등으로 폐기된 특정 세션 토큰의 활성 WebSocket 연결을 즉시 종료합니다.
+func (h *Hub) DisconnectToken(token string) {
+	targetHash := hashWSToken(token)
+	if targetHash == "" {
+		return
+	}
+	h.mu.RLock()
+	var targets []*clientConn
+	for c := range h.clients {
+		if c.tokenHash == targetHash {
+			targets = append(targets, c)
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range targets {
+		h.removeClient(c)
+	}
+}
+
+// DisconnectTeacher는 비밀번호 변경·초기화·계정 삭제 시 해당 교사의 모든 활성 WebSocket 연결을 즉시 종료합니다.
+func (h *Hub) DisconnectTeacher(teacherID string) {
+	tid := strings.TrimSpace(teacherID)
+	if tid == "" {
+		return
+	}
+	h.mu.RLock()
+	var targets []*clientConn
+	for c := range h.clients {
+		if c.teacherID == tid {
+			targets = append(targets, c)
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range targets {
+		h.removeClient(c)
+	}
+}
+
+// DisconnectAll은 백업 복원·시스템 초기화 시 모든 활성 WebSocket 연결을 즉시 종료합니다.
+func (h *Hub) DisconnectAll() {
+	h.mu.RLock()
+	targets := make([]*clientConn, 0, len(h.clients))
+	for c := range h.clients {
+		targets = append(targets, c)
+	}
+	h.mu.RUnlock()
+	for _, c := range targets {
+		h.removeClient(c)
+	}
 }
 
 func (h *Hub) removeClient(c *clientConn) {

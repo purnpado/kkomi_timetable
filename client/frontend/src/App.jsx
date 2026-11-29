@@ -135,7 +135,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.mustChangePassword) return;
     refreshAll(serverUrl, user);
 
     const handleIncomingEvent = (evt) => {

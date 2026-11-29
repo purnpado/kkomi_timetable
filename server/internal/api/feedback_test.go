@@ -154,7 +154,7 @@ func TestDemoResetPreservesSystemAdminPassword(t *testing.T) {
 	app, handler := newTestServerApp(t)
 
 	// 1. 공개 체험 모드에서 절대관리자(purnpadosori) 비밀번호를 임의의 새 비밀번호로 변경
-	adminTok := loginForToken(t, handler, "purnpadosori", "1234")
+	adminTok, _ := loginRawToken(t, handler, "purnpadosori", "1234")
 	codePw, bodyPw := doRecorderReq(t, handler, http.MethodPost, "/api/auth/change-password", adminTok, map[string]string{
 		"currentPassword": "1234",
 		"newPassword":     "MySecretAdmin#2026",

@@ -67,11 +67,18 @@ func (a *ServerApp) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "잘못된 로그인 요청 형식입니다")
 		return
 	}
+	limitKey := buildLoginLimitKey(r, body.Username, body.Name, body.Subject)
+	if allowed, msg := a.loginLimiter.Check(limitKey); !allowed {
+		writeError(w, http.StatusTooManyRequests, msg)
+		return
+	}
 	t, tok, err := a.Auth.LoginWithToken(body.Username, body.Name, body.Subject, body.Password)
 	if err != nil {
+		a.loginLimiter.RecordFailure(limitKey)
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
+	a.loginLimiter.Reset(limitKey)
 	writeJSON(w, http.StatusOK, struct {
 		protocol.Teacher
 		Token string `json:"token"`
@@ -388,7 +395,7 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if req.AutoApprove && auth.HasRole(actor, protocol.RoleTimetableAdmin) {
-			committed, cErr := a.Timetable.CommitRequest(saved.ID, actor.Name, true, "")
+			committed, cErr := a.Timetable.CommitRequestWithOptions(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason)
 			if cErr != nil {
 				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
 				writeError(w, http.StatusBadRequest, cErr.Error())
@@ -440,15 +447,17 @@ func (a *ServerApp) handleCommitTimetableRequest(w http.ResponseWriter, r *http.
 		return
 	}
 	var body struct {
-		RequestID    string `json:"requestId"`
-		Approve      bool   `json:"approve"`
-		RejectReason string `json:"rejectReason"`
+		RequestID          string `json:"requestId"`
+		Approve            bool   `json:"approve"`
+		RejectReason       string `json:"rejectReason"`
+		ForceApprove       bool   `json:"forceApprove"`
+		ForceApproveReason string `json:"forceApproveReason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	updated, err := a.Timetable.CommitRequest(body.RequestID, actor.Name, body.Approve, body.RejectReason)
+	updated, err := a.Timetable.CommitRequestWithOptions(body.RequestID, actor.ID, actor.Name, body.Approve, body.RejectReason, body.ForceApprove, body.ForceApproveReason)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

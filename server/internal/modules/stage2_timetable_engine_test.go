@@ -121,13 +121,14 @@ func TestStage2DateOnlyVsPermanentAndAgreement(t *testing.T) {
 
 	// 2. 정규 시간표 영구 수정(Scope == "") 승인 시 마스터 DB 영구 반영 검증
 	reqPerm, _ := ttSvc.SubmitRequest(protocol.TimetableChangeRequest{
-		RequestType: "SWAP",
-		Scope:       "",
-		RequesterID: c1.TeacherID,
-		PartnerID:   c2.TeacherID,
-		SourceCell:  c1,
-		TargetCell:  c2,
-		Reason:      "정규 시간표 영구 교체",
+		RequestType:   "SWAP",
+		Scope:         "",
+		RequesterID:   c1.TeacherID,
+		PartnerID:     c2.TeacherID,
+		PartnerAgreed: true,
+		SourceCell:    c1,
+		TargetCell:    c2,
+		Reason:        "정규 시간표 영구 교체",
 	})
 	if _, err := ttSvc.CommitRequest(reqPerm.ID, "일과계", true, ""); err != nil {
 		t.Fatalf("정규 영구 변경 승인 실패: %v", err)
@@ -354,7 +355,7 @@ func TestStage2CreativeActivitiesWorkflowLockAndSemesterLedger(t *testing.T) {
 	}
 	reqOneOff, _ := ttSvc.SubmitRequest(protocol.TimetableChangeRequest{
 		RequestType: "SWAP", Scope: "DATE_ONLY", SourceDate: "2026-11-23", TargetDate: "2026-11-23",
-		RequesterID: c1.TeacherID, PartnerID: c2.TeacherID, SourceCell: c1, TargetCell: c2, Reason: "확정 후 일회성 교환",
+		RequesterID: c1.TeacherID, PartnerID: c2.TeacherID, PartnerAgreed: true, SourceCell: c1, TargetCell: c2, Reason: "확정 후 일회성 교환",
 	})
 	if _, err := ttSvc.CommitRequest(reqOneOff.ID, "시간표담당", true, ""); err != nil {
 		t.Fatalf("LOCKED 상태에서도 일회성 변경은 허용되어야 합니다: %v", err)

@@ -17,9 +17,12 @@ import (
 
 // Service는 로그인 인증, 서명된 세션 토큰 관리, 6종 업무분장(RBAC) 권한 관리 및 학년도 교사 승계를 담당합니다.
 type Service struct {
-	store    *database.Store
-	bus      *eventbus.Bus
-	sessions *SessionManager
+	store           *database.Store
+	bus             *eventbus.Bus
+	sessions        *SessionManager
+	OnRevokeToken   func(token string)
+	OnRevokeTeacher func(teacherID string)
+	OnRevokeAll     func()
 }
 
 // NewService는 인증/권한 모듈 서비스를 생성합니다.
@@ -31,7 +34,7 @@ func NewService(store *database.Store, buses ...*eventbus.Bus) *Service {
 	return &Service{
 		store:    store,
 		bus:      bus,
-		sessions: NewSessionManager(store.MasterKey()),
+		sessions: NewSessionManager(store.MasterKey(), store),
 	}
 }
 
@@ -96,14 +99,20 @@ func (s *Service) VerifySessionToken(token string) (*protocol.Teacher, error) {
 	return t, nil
 }
 
-// LogoutToken은 단일 로그인 세션을 즉시 폐기합니다.
+// LogoutToken은 단일 로그인 세션을 즉시 폐기하고 해당 토큰의 활성 실시간 연결도 종료합니다.
 func (s *Service) LogoutToken(token string) {
 	s.sessions.RevokeToken(token)
+	if s.OnRevokeToken != nil {
+		s.OnRevokeToken(token)
+	}
 }
 
-// RevokeAllSessions는 시스템 초기화·복원 후 모든 기존 세션을 즉시 무효화합니다.
+// RevokeAllSessions는 시스템 초기화·복원 후 모든 기존 세션과 활성 실시간 연결을 즉시 무효화합니다.
 func (s *Service) RevokeAllSessions() {
 	s.sessions.RevokeAll()
+	if s.OnRevokeAll != nil {
+		s.OnRevokeAll()
+	}
 }
 
 // AuthenticateLogin은 아이디 또는 [성명 + 담당과목(동명이인 구분)] + 비밀번호로 로그인을 검증합니다.
@@ -309,6 +318,9 @@ func (s *Service) ChangePasswordWithToken(teacherID, currentPassword, newPasswor
 		return nil, "", err
 	}
 	s.sessions.RevokeTeacher(t.ID)
+	if s.OnRevokeTeacher != nil {
+		s.OnRevokeTeacher(t.ID)
+	}
 	newTok, err := s.sessions.IssueToken(t.ID, 7*24*time.Hour)
 	if err != nil {
 		return nil, "", err
@@ -334,6 +346,9 @@ func (s *Service) ResetTeacherPassword(teacherID string) error {
 		return err
 	}
 	s.sessions.RevokeTeacher(t.ID)
+	if s.OnRevokeTeacher != nil {
+		s.OnRevokeTeacher(t.ID)
+	}
 	s.publishTeacherEvent(nil, fmt.Sprintf("%s 비밀번호 초기화", t.Name), t.ID)
 	return nil
 }
@@ -354,6 +369,9 @@ func (s *Service) DeleteTeacher(id string) error {
 		return err
 	}
 	s.sessions.RevokeTeacher(cleanID)
+	if s.OnRevokeTeacher != nil {
+		s.OnRevokeTeacher(cleanID)
+	}
 	s.publishTeacherEvent(nil, "교사 계정 삭제", cleanID)
 	return nil
 }
