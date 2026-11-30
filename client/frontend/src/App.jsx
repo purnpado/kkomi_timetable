@@ -302,16 +302,9 @@ export default function App() {
           activeTab={activeTab}
           pendingQueueCount={pendingQueue.length}
           pendingEventCount={pendingEventCount}
-          updateSlot={
-            <UpdateNotificationBanner
-              variant="sidebar"
-              serverUrl={serverUrl}
-              user={user}
-              wsUpdateEvent={updateBanner}
-              onDismissWsEvent={() => setUpdateBanner(null)}
-              onNotify={pushToast}
-            />
-          }
+          updateSlot={!user?.mustChangePassword && (
+            <UpdateNotificationBanner variant="sidebar" serverUrl={serverUrl} user={user} wsUpdateEvent={updateBanner} onDismissWsEvent={() => setUpdateBanner(null)} onNotify={pushToast} />
+          )}
           onSelectTab={(tabId) => handleNavigate(tabId)}
           onOpenPassword={() => setPwModalOpen(true)}
           onLogout={handleLogout}

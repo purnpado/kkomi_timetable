@@ -58,7 +58,7 @@ export default function PasswordChangeModal({ open, onOpenChange, serverUrl, use
             </div>
             <div>
               <Dialog.Title style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
-                {forced ? "최초 로그인 비밀번호 변경 권장" : "비밀번호 변경"}
+                {forced ? "최초 로그인 비밀번호 변경 필수" : "비밀번호 변경"}
               </Dialog.Title>
               <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
                 {user.name} 선생님 ({user.username})
@@ -89,11 +89,7 @@ export default function PasswordChangeModal({ open, onOpenChange, serverUrl, use
             {error && <div className="badge badge-red" style={{ padding: "8px 10px", borderRadius: 8 }}>{error}</div>}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
-              {forced ? (
-                <button type="button" className="btn btn-sm" onClick={() => onOpenChange(false)}>
-                  나중에 변경 (건너뛰기)
-                </button>
-              ) : (
+              {!forced && (
                 <Dialog.Close asChild>
                   <button type="button" className="btn">취소</button>
                 </Dialog.Close>

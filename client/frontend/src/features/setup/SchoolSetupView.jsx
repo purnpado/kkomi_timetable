@@ -36,6 +36,7 @@ export default function SchoolSetupView({
   }, [initialStep]);
 
   useEffect(() => {
+    if (user?.mustChangePassword) return undefined;
     let alive = true;
     apiFetch(serverUrl, "/api/timetable/config", user.id)
       .then((loaded) => {
@@ -48,7 +49,11 @@ export default function SchoolSetupView({
         if (alive && schoolConfig) setConfig(schoolConfig);
       });
     return () => { alive = false; };
-  }, [serverUrl, user?.id]);
+  }, [serverUrl, user?.id, user?.mustChangePassword]);
+
+  useEffect(() => {
+    if (!config && schoolConfig) setConfig(schoolConfig);
+  }, [config, schoolConfig]);
 
   const progress = useMemo(
     () =>
@@ -62,8 +67,8 @@ export default function SchoolSetupView({
     [config, schoolConfig, bellSchedule, teachers, teachingLoadsCount, cellsCount]
   );
 
-  const handleConfigChange = (updater) => {
-    setDirty(true);
+  const handleConfigChange = (updater, opts = {}) => {
+    if (!opts.alreadySaved) setDirty(true);
     setConfig((prev) => (typeof updater === "function" ? updater(prev) : updater));
   };
 

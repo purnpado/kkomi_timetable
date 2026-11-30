@@ -83,7 +83,7 @@ export default function Step5PlacementPanel({ serverUrl, user, config, teachers 
 
   const persistRooms = async (nextRooms, toastTitle, toastMsg) => {
     const nextConfig = { ...config, specialRooms: nextRooms };
-    onChangeConfig(nextConfig);
+    onChangeConfig(nextConfig, { alreadySaved: true });
     try {
       await apiFetch(serverUrl, "/api/timetable/config", user.id, {
         method: "POST",
