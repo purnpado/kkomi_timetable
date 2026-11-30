@@ -238,6 +238,21 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
     }
   };
 
+  const handleBatchDeleteTeachers = async (ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    try {
+      const res = await apiFetch(serverUrl, "/api/teachers", user.id, {
+        method: "DELETE",
+        body: JSON.stringify({ ids }),
+      });
+      if (ids.includes(editingId)) resetForm();
+      onNotify("교사 일괄 삭제 완료", `선택한 ${res?.deletedCount ?? ids.length}명의 교직원이 삭제되었습니다.`);
+      onRefresh();
+    } catch (err) {
+      onNotify("교사 일괄 삭제 실패", err.message, true);
+    }
+  };
+
   const handleResetPassword = async (tid, tname) => {
     try {
       await apiFetch(serverUrl, "/api/auth/reset-password", user.id, {
@@ -435,6 +450,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
         setConfirmTarget={setConfirmTarget}
         onStartEdit={handleStartEdit}
         onDeleteTeacher={handleDeleteTeacher}
+        onBatchDeleteTeachers={handleBatchDeleteTeachers}
         onResetPassword={handleResetPassword}
       />
     </div>

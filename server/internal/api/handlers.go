@@ -140,15 +140,36 @@ func (a *ServerApp) handleTeachers(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, saved)
 		return
 	case http.MethodDelete:
-		if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+		actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+		if !ok {
 			return
 		}
-		tid := r.URL.Query().Get("id")
-		if err := a.Auth.DeleteTeacher(tid); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if tid := strings.TrimSpace(r.URL.Query().Get("id")); tid != "" {
+			if err := a.Auth.DeleteTeacher(tid); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"deleted": tid, "deletedCount": 1})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"deleted": tid})
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+			writeError(w, http.StatusBadRequest, "삭제할 교사 ID 목록이 필요합니다")
+			return
+		}
+		deleted := make([]string, 0, len(body.IDs))
+		for _, id := range body.IDs {
+			clean := strings.TrimSpace(id)
+			if clean == "" || clean == actor.ID {
+				continue
+			}
+			if err := a.Auth.DeleteTeacher(clean); err == nil {
+				deleted = append(deleted, clean)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"deletedIds": deleted, "deletedCount": len(deleted)})
 		return
 	}
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")

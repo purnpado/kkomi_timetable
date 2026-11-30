@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { KeyRound, Pencil, Search, ShieldAlert, Trash2 } from "lucide-react";
 import {
   effectiveTeacherType,
@@ -11,7 +11,7 @@ import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import AppTooltip from "../../components/ui/AppTooltip";
 import { renderItinerantBadge } from "./TeacherItinerantField";
 
-// TeacherDirectoryTable은 등록된 교원 검색·필터링, 겸임/부전공 과목 표시, 수정·비번초기화·삭제 및 시스템 계정 격리 표시를 담당합니다.
+// TeacherDirectoryTable은 등록된 교원 검색·필터링, 체크박스 선택·전체 일괄 삭제, 겸임/부전공 과목 표시, 수정·비번초기화·삭제를 담당합니다.
 export default function TeacherDirectoryTable({
   user,
   filteredTeachers,
@@ -25,8 +25,32 @@ export default function TeacherDirectoryTable({
   setConfirmTarget,
   onStartEdit,
   onDeleteTeacher,
+  onBatchDeleteTeachers,
   onResetPassword,
 }) {
+  const [selectedIds, setSelectedIds] = useState([]);
+  const isMaster = hasRole(user, "MASTER");
+
+  const deletableVisibleIds = useMemo(
+    () => (filteredTeachers || []).filter((t) => t.id !== user?.id).map((t) => t.id),
+    [filteredTeachers, user?.id]
+  );
+
+  useEffect(() => {
+    const valid = new Set(deletableVisibleIds);
+    setSelectedIds((prev) => prev.filter((id) => valid.has(id)));
+  }, [deletableVisibleIds]);
+
+  const allSelected = deletableVisibleIds.length > 0 && deletableVisibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAll = () => {
+    setSelectedIds(allSelected ? [] : [...deletableVisibleIds]);
+  };
+
+  const toggleSelectOne = (tid) => {
+    setSelectedIds((prev) => (prev.includes(tid) ? prev.filter((id) => id !== tid) : [...prev, tid]));
+  };
+
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
@@ -40,7 +64,16 @@ export default function TeacherDirectoryTable({
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <div style={{ display: "flex", gap: 5 }}>
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+          {isMaster && selectedIds.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => setConfirmTarget({ type: "batch-delete", ids: [...selectedIds] })}
+            >
+              <Trash2 size={12} /> 선택 삭제 ({selectedIds.length}명)
+            </button>
+          )}
           {[["ALL", "전체"], ["SUBJECT", "교과"], ["NON_SUBJECT", "비교과·특수"]].map(([val, lbl]) => (
             <button key={val} type="button" className={`btn btn-sm ${typeFilter === val ? "btn-primary" : ""}`} onClick={() => setTypeFilter(val)}>
               {lbl}
@@ -52,7 +85,20 @@ export default function TeacherDirectoryTable({
       <div style={{ maxHeight: 260, overflowY: "auto" }}>
         <table className="table">
           <thead>
-            <tr><th>성명 (아이디)</th><th>구분 · 주과목 / 겸임</th><th>담임 / 전용실</th><th>수업 · 대타</th><th>전입일 · 순회</th><th>관리</th></tr>
+            <tr>
+              {isMaster && (
+                <th style={{ width: 34, textAlign: "center" }}>
+                  <input
+                    type="checkbox"
+                    aria-label="전체 교직원 선택"
+                    checked={allSelected}
+                    disabled={deletableVisibleIds.length === 0}
+                    onChange={toggleSelectAll}
+                  />
+                </th>
+              )}
+              <th>성명 (아이디)</th><th>구분 · 주과목 / 겸임</th><th>담임 / 전용실</th><th>수업 · 대타</th><th>전입일 · 순회</th><th>관리</th>
+            </tr>
           </thead>
           <tbody>
             {filteredTeachers.map((t) => {
@@ -60,8 +106,20 @@ export default function TeacherDirectoryTable({
               const meta = getTeacherTypeMeta(effType);
               const clsOn = hasRegularClasses(t);
               const subEx = isSubstituteExcluded(t);
+              const canDelete = isMaster && t.id !== user?.id;
               return (
                 <tr key={t.id}>
+                  {isMaster && (
+                    <td style={{ textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`${t.name} 선택`}
+                        checked={selectedIds.includes(t.id)}
+                        disabled={!canDelete}
+                        onChange={() => toggleSelectOne(t.id)}
+                      />
+                    </td>
+                  )}
                   <td><b>{t.name}</b> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span></td>
                   <td>
                     <span className={`badge ${effType === "SUBJECT" ? "badge-blue" : effType === "SPECIAL" ? "badge-amber" : "badge-gray"}`} style={{ marginRight: 5 }}>
@@ -129,19 +187,36 @@ export default function TeacherDirectoryTable({
       <ConfirmDialog
         open={Boolean(confirmTarget)}
         onOpenChange={(open) => !open && setConfirmTarget(null)}
-        danger={confirmTarget?.type === "delete"}
-        title={confirmTarget?.type === "delete" ? "교사 계정 삭제 확인" : "비밀번호 초기화 확인"}
-        description={
-          confirmTarget?.type === "delete"
-            ? `${confirmTarget?.name} 선생님을 교사 명렬표에서 삭제하시겠습니까?\n기존 시간표/시험감독 배정에 영향이 있을 수 있습니다.`
-            : `${confirmTarget?.name} 계정의 비밀번호를 초기값(1234)으로 재설정하시겠습니까?\n기존 로그인 세션이 만료되며 다음 로그인 시 변경 안내가 표시됩니다.`
+        danger={confirmTarget?.type === "delete" || confirmTarget?.type === "batch-delete"}
+        title={
+          confirmTarget?.type === "batch-delete"
+            ? `선택한 교직원 ${confirmTarget?.ids?.length || 0}명 일괄 삭제`
+            : confirmTarget?.type === "delete"
+              ? "교사 계정 삭제 확인"
+              : "비밀번호 초기화 확인"
         }
-        confirmLabel={confirmTarget?.type === "delete" ? "삭제 실행" : "비밀번호 초기화"}
+        description={
+          confirmTarget?.type === "batch-delete"
+            ? `선택한 ${confirmTarget?.ids?.length || 0}명의 교직원을 명렬표에서 일괄 삭제하시겠습니까?\n시스템 최고관리자 및 본인 계정은 자동 보호됩니다.`
+            : confirmTarget?.type === "delete"
+              ? `${confirmTarget?.name} 선생님을 교사 명렬표에서 삭제하시겠습니까?\n기존 시간표/시험감독 배정에 영향이 있을 수 있습니다.`
+              : `${confirmTarget?.name} 계정의 비밀번호를 초기값(1234)으로 재설정하시겠습니까?\n기존 로그인 세션이 만료되며 다음 로그인 시 변경 안내가 표시됩니다.`
+        }
+        confirmLabel={
+          confirmTarget?.type === "batch-delete"
+            ? `${confirmTarget?.ids?.length || 0}명 일괄 삭제`
+            : confirmTarget?.type === "delete"
+              ? "삭제 실행"
+              : "비밀번호 초기화"
+        }
         onConfirm={async () => {
           const target = confirmTarget;
           setConfirmTarget(null);
           if (!target) return;
-          if (target.type === "delete") {
+          if (target.type === "batch-delete") {
+            await onBatchDeleteTeachers?.(target.ids);
+            setSelectedIds([]);
+          } else if (target.type === "delete") {
             await onDeleteTeacher(target.id, target.name);
           } else {
             await onResetPassword(target.id, target.name);

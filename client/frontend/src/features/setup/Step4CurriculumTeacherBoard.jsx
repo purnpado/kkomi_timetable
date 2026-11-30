@@ -187,12 +187,44 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
   };
 
   const handleQuickRemove = async (t) => {
+    if (!t || t.id === user?.id) return;
     try {
       await apiFetch(serverUrl, `/api/teachers?id=${encodeURIComponent(t.id)}`, user.id, { method: "DELETE" });
       onNotify("교직원 삭제", `${t.name} 선생님이 명렬에서 제거되었습니다.`);
       await onRefresh?.();
     } catch (err) {
       onNotify("삭제 실패", err.message, true);
+    }
+  };
+
+  const handleClickSubjectTeacher = async (t, subjectName, isSub) => {
+    if (!t || savingKey) return;
+    if (isSub) {
+      setSavingKey(`rm-${t.id}-${subjectName}`);
+      try {
+        const nextSubs = (t.subSubjects || []).filter((s) => s !== subjectName);
+        await apiFetch(serverUrl, "/api/teachers", user.id, {
+          method: "POST",
+          body: JSON.stringify({ teacher: { ...t, subSubjects: nextSubs }, password: "" }),
+        });
+        onNotify("겸임 과목 해제", `${t.name} 선생님의 ${subjectName} 겸임 배치가 해제되었습니다.`);
+        await onRefresh?.();
+      } catch (err) {
+        onNotify("겸임 해제 실패", err.message, true);
+      } finally {
+        setSavingKey("");
+      }
+      return;
+    }
+    if (t.id === user?.id) {
+      onNotify("삭제 불가", "현재 로그인 중인 본인 계정은 삭제할 수 없습니다.", true);
+      return;
+    }
+    setSavingKey(`rm-${t.id}`);
+    try {
+      await handleQuickRemove(t);
+    } finally {
+      setSavingKey("");
     }
   };
 
@@ -212,7 +244,7 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
               </span>
             </div>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              과목 옆 입력칸에 담당 교사 성명만 쉼표(,)로 적고 <b>Enter</b>를 누르면 아이디·단축명·전용실이 자동 생성됩니다. (다른 과목에 같은 성명을 넣으면 겸임으로 자동 연결)
+              과목 옆 입력칸에 담당 교사 성명만 쉼표(,)로 적고 <b>Enter</b>를 누르면 자동 생성됩니다. (다른 과목에 같은 성명 입력 시 겸임 연결 · <b>등록된 교사명 클릭 시 즉시 삭제/겸임 해제</b>)
             </div>
           </div>
         </div>
@@ -257,14 +289,26 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                           {row.matched.map((t) => {
                             const isSub = t.subject !== row.subject && (t.subSubjects || []).includes(row.subject);
+                            const isSelf = !isSub && t.id === user?.id;
                             return (
-                              <span
+                              <button
                                 key={t.id}
+                                type="button"
+                                disabled={Boolean(savingKey) || isSelf}
+                                title={isSelf ? "현재 로그인한 본인 계정은 삭제할 수 없습니다" : isSub ? `${t.name} 겸임 해제 (클릭)` : `${t.name} 선생님 삭제 (클릭)`}
+                                onClick={() => handleClickSubjectTeacher(t, row.subject, isSub)}
                                 className={`badge ${isSub ? "badge-amber" : "badge-blue"}`}
-                                style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                                style={{
+                                  border: 0,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  cursor: isSelf ? "default" : "pointer",
+                                }}
                               >
                                 {t.name}{isSub ? "(겸임)" : ""}
-                              </span>
+                                {!isSelf && <X size={11} style={{ opacity: 0.75 }} />}
+                              </button>
                             );
                           })}
                         </div>
