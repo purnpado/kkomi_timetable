@@ -1,5 +1,15 @@
 // 2022 개정 교육과정 중·고등학교 표준 편제표 프리셋, 요일 시수 프리셋 및 학교 초기 설정 5단계 진행률 계산기
 
+export const DEFAULT_SCHOOL_DEPARTMENTS = [
+  "교무기획부",
+  "교육연구부",
+  "학생생활안전부",
+  "진로진학부",
+  "창의적체험활동부",
+  "교육정보부",
+  "행정실",
+];
+
 export const MIDDLE_CURRICULUM_PRESET = [
   { id: "mid-kor", group: "국어", subject: "국어", shortSubject: "국어", gradeHours: { 1: 4, 2: 4, 3: 4 }, gradeHasExam: { 1: false, 2: true, 3: true }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
   { id: "mid-soc", group: "사회/역사/도덕", subject: "사회", shortSubject: "사회", gradeHours: { 1: 2, 2: 2, 3: 2 }, gradeHasExam: { 1: false, 2: true, 3: true }, isFreeSemester: { 1: true }, dedicatedRoom: "", blockHours: 1 },
@@ -182,11 +192,15 @@ export function computeSetupProgress({
     ? [1, 2, 3].filter((g) => Number(cfg.gradeClassCounts?.[g] || 0) > 0 && currTotals[g] !== dailyTotals[g])
     : [];
 
+  const departments = Array.isArray(cfg.departments) ? cfg.departments.filter((d) => String(d || "").trim()) : [];
+  const homeroomAssignedCount = faculty.filter((t) => String(t.homeroomClass || "").trim()).length;
+  const deptAssignedCount = faculty.filter((t) => String(t.department || "").trim()).length;
+
   const step1Done = completedKeys.has("school") || (hasSchoolName && periodBells.length >= 6);
   const step2Done = completedKeys.has("classes") || (classTotal > 0 && dailyTotals[1] > 0 && dailyTotals[2] > 0 && dailyTotals[3] > 0);
   const step3Done = completedKeys.has("curriculum") || (subjects.length > 0 && mismatchedGrades.length === 0);
   const step4Done = completedKeys.has("teachers") || (faculty.length >= 3 && (subjects.length === 0 || missingTeacherSubjects.length === 0));
-  const step5Done = completedKeys.has("timetable") || (cellsCount > 0 && teachingLoadsCount > 0);
+  const step5Done = completedKeys.has("assignments") || (classTotal > 0 && homeroomAssignedCount >= classTotal);
 
   const steps = [
     {
@@ -201,10 +215,10 @@ export function computeSetupProgress({
     {
       id: "classes",
       stepNo: 2,
-      title: "학급수·요일시수·특별실",
-      shortTitle: "학급·특별실",
+      title: "학급수·특별실·업무부서",
+      shortTitle: "학급·특별실·부서",
       status: step2Done ? "done" : classTotal > 0 ? "in_progress" : "pending",
-      badgeText: `총 ${classTotal}학급 · 특별실 ${(cfg.specialRooms || []).length}실`,
+      badgeText: `${classTotal}학급 · ${(cfg.specialRooms || []).length}실 · ${departments.length}부서`,
       summary: `기준시수 1학년 ${dailyTotals[1]}h · 2학년 ${dailyTotals[2]}h · 3학년 ${dailyTotals[3]}h`,
     },
     {
@@ -219,20 +233,20 @@ export function computeSetupProgress({
     {
       id: "teachers",
       stepNo: 4,
-      title: "과목별 교사·순회·권한",
-      shortTitle: "교사·권한",
+      title: "편제표 과목별 교사 생성",
+      shortTitle: "교사 생성",
       status: step4Done ? "done" : faculty.length > 0 ? "in_progress" : "pending",
       badgeText: `교원 ${faculty.length}명`,
       summary: missingTeacherSubjects.length > 0 ? `미배정 ${missingTeacherSubjects.length}과목` : "교과별 교원 등록됨",
     },
     {
-      id: "timetable",
+      id: "assignments",
       stepNo: 5,
-      title: "시수 배정 · 시간표 편성",
-      shortTitle: "시수·편성",
-      status: step5Done ? "done" : teachingLoadsCount > 0 || cellsCount > 0 ? "in_progress" : "pending",
-      badgeText: `시수 ${teachingLoadsCount}건 · ${cellsCount}셀`,
-      summary: cellsCount > 0 ? "정규 시간표 생성됨" : "시수 배정 후 자동 편성 실행",
+      title: "담임·특별실·부서·권한 배치",
+      shortTitle: "배치·권한",
+      status: step5Done ? "done" : homeroomAssignedCount > 0 || deptAssignedCount > 0 ? "in_progress" : "pending",
+      badgeText: `담임 ${homeroomAssignedCount}/${classTotal} · 부서 ${deptAssignedCount}명`,
+      summary: cellsCount > 0 ? `정규 시간표 ${cellsCount}셀` : "교사 카드를 끌어다 놓기",
     },
   ];
 

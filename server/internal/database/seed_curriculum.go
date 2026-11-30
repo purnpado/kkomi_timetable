@@ -50,5 +50,14 @@ func DefaultSchoolConfig() protocol.SchoolConfig {
 			{ID: "rm-gym", Name: "체육관", Subject: "체육", Capacity: 70, MaxConcurrent: 2},
 			{ID: "rm-math1", Name: "수학전용1실", Subject: "수학", Capacity: 30},
 		},
+		Departments: []string{
+			"교무기획부",
+			"교육연구부",
+			"학생생활안전부",
+			"진로진학부",
+			"창의적체험활동부",
+			"교육정보부",
+			"행정실",
+		},
 	}
 }

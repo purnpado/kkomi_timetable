@@ -48,6 +48,8 @@ type Teacher struct {
 	MustChangePassword       bool        `json:"mustChangePassword"`
 	Name                     string      `json:"name"`
 	Position                 string      `json:"position"`                           // 직위 (예: 교무부장, 연구부장, 평교사)
+	Department               string      `json:"department,omitempty"`               // 주 소속 업무부서 (예: 교무기획부, 학생생활안전부)
+	SubDepartments           []string    `json:"subDepartments,omitempty"`           // 겸임 업무부서 목록 (소규모 학교 지원)
 	IsDepartmentHead         bool        `json:"isDepartmentHead"`                   // 부장교사 여부
 	Subject                  string   `json:"subject"`                            // 주 담당 과목 (예: 수학, 영어, 국어)
 	SubSubjects              []string `json:"subSubjects,omitempty"`              // 소규모학교 다교과 겸임·스포츠클럽·자유학기 담당 가능 과목 목록
@@ -166,6 +168,7 @@ type SchoolConfig struct {
 	VirtualClassCounts   map[int]int            `json:"virtualClassCounts"`             // 학년 -> 수준별/선택 가상학급수
 	DailyPeriodLimits    map[int]map[int]int    `json:"dailyPeriodLimits"`              // 학년 -> (요일 1~5 -> 기준 교시수)
 	SpecialRooms         []SpecialRoom          `json:"specialRooms"`                   // 교과교실·특별실 등록부
+	Departments          []string               `json:"departments,omitempty"`          // 우리 학교 업무부서 목록 (주중·월중행사 및 교직원 배치 연동)
 	SubjectClassroomMode *bool                  `json:"subjectClassroomMode,omitempty"` // 교과교실제 활성화 여부 (nil이면 기본 true)
 	CreativeActivities   []CreativeActivitySlot `json:"creativeActivities,omitempty"`   // 창체 동시/고정 편성 슬롯
 	CurriculumSubjects   []CurriculumSubject    `json:"curriculumSubjects,omitempty"`   // 2022 개정 교육과정 편제표 과목 목록
@@ -378,6 +381,8 @@ type SchoolEvent struct {
 	ID              string         `json:"id"`
 	Title           string         `json:"title"`
 	Department      string         `json:"department"`                // 제안 부서 (예: 학생생활안전부, 교무기획부)
+	ManagerID       string         `json:"managerId,omitempty"`       // 주관 부서 담당자 교사 ID
+	ManagerName     string         `json:"managerName,omitempty"`     // 주관 부서 담당자 성명
 	EventDate       string         `json:"eventDate"`                 // 시작 일자 YYYY-MM-DD
 	EndDate         string         `json:"endDate,omitempty"`         // 종료 일자 YYYY-MM-DD (다일 연속 행사)
 	StartPeriod     int            `json:"startPeriod"`               // 시작 교시 (0이면 종일/해당없음)

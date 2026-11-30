@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Building2, Layers, Plus, Trash2 } from "lucide-react";
-import { DAILY_LIMIT_PRESETS, getCurriculumGradeTotals, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
-import { isFacultyTeacher } from "../../events/eventStore";
+import { Briefcase, Building2, Layers, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { DAILY_LIMIT_PRESETS, DEFAULT_SCHOOL_DEPARTMENTS, getCurriculumGradeTotals, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { HelpTip, NumberStepper, SwitchToggle } from "../../components/ui/SmartVisualKit";
 
 const DAY_LABELS = [
@@ -12,19 +11,44 @@ const DAY_LABELS = [
   { key: 5, label: "금" },
 ];
 
-// Step2ClassesRoomsPanel은 2단계(학년별 학급수 · 요일별 기준시수 · 특별실)를 1단 여유 배치와 스테퍼 입력기로 제공합니다.
-export default function Step2ClassesRoomsPanel({ config, teachers = [], onChangeConfig }) {
+// Step2ClassesRoomsPanel은 2단계(학년별 학급수 · 요일별 기준시수 · 특별실 · 업무부서)를 1단 여유 배치와 스테퍼 입력기로 제공합니다.
+export default function Step2ClassesRoomsPanel({ config, onChangeConfig }) {
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomSubj, setNewRoomSubj] = useState("과학");
   const [newRoomMax, setNewRoomMax] = useState(1);
+  const [newDeptName, setNewDeptName] = useState("");
 
   const hasVirtualAny = [1, 2, 3].some((g) => Number(config?.virtualClassCounts?.[g] || 0) > 0);
   const [showVirtualCol, setShowVirtualCol] = useState(config?.schoolLevel === "HIGH" || hasVirtualAny);
 
-  const facultyList = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
+  const departments = useMemo(
+    () => (Array.isArray(config?.departments) ? config.departments.map((d) => String(d || "").trim()).filter(Boolean) : []),
+    [config?.departments]
+  );
   const dailyTotals = getDailyLimitTotals(config?.dailyPeriodLimits || {});
   const currTotals = useMemo(() => getCurriculumGradeTotals(config?.curriculumSubjects || []), [config?.curriculumSubjects]);
   const totalClasses = [1, 2, 3].reduce((acc, g) => acc + Number(config?.gradeClassCounts?.[g] || 0), 0);
+
+  const handleAddDepartment = (e) => {
+    e.preventDefault();
+    const clean = newDeptName.trim();
+    if (!clean) return;
+    if (departments.includes(clean)) {
+      setNewDeptName("");
+      return;
+    }
+    onChangeConfig({ ...config, departments: [...departments, clean] });
+    setNewDeptName("");
+  };
+
+  const handleRemoveDepartment = (dept) => {
+    onChangeConfig({ ...config, departments: departments.filter((d) => d !== dept) });
+  };
+
+  const handleLoadDefaultDepartments = () => {
+    const merged = Array.from(new Set([...departments, ...DEFAULT_SCHOOL_DEPARTMENTS]));
+    onChangeConfig({ ...config, departments: merged });
+  };
 
   const updateSpecialRoom = (rmId, patch) => {
     onChangeConfig({
@@ -274,25 +298,11 @@ export default function Step2ClassesRoomsPanel({ config, teachers = [], onChange
                       </span>
                     </td>
                     <td>
-                      <select
-                        className="select"
-                        style={{ maxWidth: 190, padding: "5px 8px", fontSize: 12.5 }}
-                        aria-label={`${rm.name} 담당교사`}
-                        value={rm.managerTeacherId || ""}
-                        onChange={(e) => {
-                          const tid = e.target.value;
-                          const found = facultyList.find((t) => t.id === tid);
-                          updateSpecialRoom(rm.id, {
-                            managerTeacherId: tid,
-                            managerTeacherName: found?.name || "",
-                          });
-                        }}
-                      >
-                        <option value="">담당교사 미지정</option>
-                        {facultyList.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name} ({t.subject || "교원"})</option>
-                        ))}
-                      </select>
+                      {rm.managerTeacherName ? (
+                        <span className="badge badge-blue">{rm.managerTeacherName}</span>
+                      ) : (
+                        <span style={{ fontSize: 12, color: "#94a3b8" }}>5단계에서 배치</span>
+                      )}
                     </td>
                     <td>
                       <button
@@ -320,6 +330,68 @@ export default function Step2ClassesRoomsPanel({ config, teachers = [], onChange
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="setup-section-head">
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Briefcase size={16} color="#3b5bdb" />
+              <h3 style={{ margin: 0, fontSize: 15.5 }}>2-3. 우리 학교 업무부서 목록</h3>
+              <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {departments.length}개 부서
+              </span>
+              <HelpTip
+                label="업무부서 · 주중·월중행사 연동"
+                text="여기서 등록한 업무부서에 5단계에서 교직원을 끌어다 놓으면, 주중·월중행사 입력 시 본인 부서와 부서별 담당자가 자동으로 표시됩니다."
+              />
+            </div>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+              학교마다 다른 업무부서 이름을 먼저 만들어 두면, 5단계에서 교직원을 끌어다 배치할 수 있습니다.
+            </div>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={handleLoadDefaultDepartments}>
+            <Sparkles size={13} /> 표준 부서 불러오기
+          </button>
+        </div>
+
+        <form onSubmit={handleAddDepartment} className="surface-flat" style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+          <input
+            className="input"
+            placeholder="업무부서명 입력 (예: 교무기획부, 학생생활안전부, 교육정보부, 행정실)"
+            value={newDeptName}
+            onChange={(e) => setNewDeptName(e.target.value)}
+          />
+          <button type="submit" className="btn btn-sm btn-primary" style={{ whiteSpace: "nowrap" }}>
+            <Plus size={13} /> 부서 추가
+          </button>
+        </form>
+
+        {departments.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "18px 12px", color: "#64748b", fontSize: 13 }}>
+            등록된 업무부서가 없습니다. 위 입력 칸이나 [표준 부서 불러오기] 버튼으로 우리 학교 부서를 추가하세요.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {departments.map((dept) => (
+              <span
+                key={dept}
+                className="badge badge-blue"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", fontSize: 12.5 }}
+              >
+                {dept}
+                <button
+                  type="button"
+                  aria-label={`${dept} 삭제`}
+                  onClick={() => handleRemoveDepartment(dept)}
+                  style={{ border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: 0, display: "inline-flex" }}
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            ))}
           </div>
         )}
       </div>

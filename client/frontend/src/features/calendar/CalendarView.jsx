@@ -11,7 +11,7 @@ import { MonthlyCalendarGrid, StagingQueueTable, WeeklyBriefingTable } from "./C
 import { DEFAULT_BELL_PRESETS, formatLocalYMD } from "./calendarUtils";
 
 // CalendarView는 월간 달력·주간업무표·취합 대기함 3종 뷰 전환과 다일·휴업일·시종 프리셋·반복 일정 관리를 제공합니다.
-export default function CalendarView({ serverUrl, user, events, teachers, onRefresh, onNotify }) {
+export default function CalendarView({ serverUrl, user, events, teachers, schoolConfig, onRefresh, onNotify }) {
   const [viewMode, setViewMode] = useState("month");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
   const [showForm, setShowForm] = useState(false);
@@ -37,9 +37,17 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
   }, [serverUrl, user.id]);
 
   const departments = useMemo(() => {
-    const set = new Set((events || []).map((ev) => String(ev.department || "").trim()).filter(Boolean));
-    return ["ALL", ...Array.from(set).sort()];
-  }, [events]);
+    const set = new Set();
+    (schoolConfig?.departments || []).forEach((d) => {
+      const clean = String(d || "").trim();
+      if (clean) set.add(clean);
+    });
+    (events || []).forEach((ev) => {
+      const clean = String(ev.department || "").trim();
+      if (clean) set.add(clean);
+    });
+    return ["ALL", ...Array.from(set)];
+  }, [events, schoolConfig?.departments]);
 
   const filteredEvents = useMemo(() => {
     if (departmentFilter === "ALL") return events || [];
@@ -244,6 +252,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, onRefr
             serverUrl={serverUrl}
             user={user}
             teachers={teachers}
+            schoolConfig={schoolConfig}
             bellPresets={bellPresets}
             editingEvent={editingEvent}
             initialDate={quickDate}

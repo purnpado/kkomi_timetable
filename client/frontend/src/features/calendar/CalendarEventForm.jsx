@@ -9,14 +9,35 @@ import {
   formatLocalYMD,
 } from "./calendarUtils";
 
-const BLANK_FORM = (user, initialDate, teachers) => {
+function getDeptMembers(teachers, dept) {
+  const clean = String(dept || "").trim();
+  if (!clean) return [];
+  return (teachers || [])
+    .filter((t) => isFacultyTeacher(t) && (t.department === clean || (t.subDepartments || []).includes(clean)))
+    .sort((a, b) => Number(Boolean(b.isDepartmentHead)) - Number(Boolean(a.isDepartmentHead)));
+}
+
+function pickDefaultManager(teachers, dept, user) {
+  const members = getDeptMembers(teachers, dept);
+  if (members.length === 0) return { managerId: "", managerName: "" };
+  const selfInDept = members.find((m) => m.id === user?.id);
+  const chosen = selfInDept || members[0];
+  return { managerId: chosen.id, managerName: chosen.name };
+}
+
+const BLANK_FORM = (user, initialDate, teachers, schoolConfig) => {
   const faculty = (teachers || []).filter(isFacultyTeacher);
   const preferred = faculty.find((t) => t.id === user?.id) || faculty[0];
+  const cfgDepts = (schoolConfig?.departments || []).map((d) => String(d || "").trim()).filter(Boolean);
+  const defaultDept = String(preferred?.department || "").trim() || cfgDepts[0] || "교무기획부";
+  const defaultMgr = pickDefaultManager(faculty, defaultDept, user);
   const today = initialDate || formatLocalYMD(new Date());
   return {
     id: "",
     title: "",
-    department: "교무기획부",
+    department: defaultDept,
+    managerId: defaultMgr.managerId,
+    managerName: defaultMgr.managerName,
     eventDate: today,
     endDate: today,
     startPeriod: 5,
@@ -35,11 +56,12 @@ const BLANK_FORM = (user, initialDate, teachers) => {
   };
 };
 
-// CalendarEventForm은 다일·공휴일·단축수업 프리셋·복수학년/반·복수인솔·반복일정 등록 및 실시간 충돌 검사를 제공합니다.
+// CalendarEventForm은 다일·공휴일·단축수업 프리셋·복수학년/반·복수인솔·반복일정 등록 및 부서별 담당자 자동 연동을 제공합니다.
 export default function CalendarEventForm({
   serverUrl,
   user,
   teachers,
+  schoolConfig,
   bellPresets,
   editingEvent,
   initialDate,
@@ -48,17 +70,25 @@ export default function CalendarEventForm({
   onNotify,
 }) {
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
+  const schoolDepartments = useMemo(
+    () => (schoolConfig?.departments || []).map((d) => String(d || "").trim()).filter(Boolean),
+    [schoolConfig?.departments]
+  );
   const presets = bellPresets?.length > 0 ? bellPresets : DEFAULT_BELL_PRESETS;
-  const [form, setForm] = useState(() => BLANK_FORM(user, initialDate, teachers));
+  const [form, setForm] = useState(() => BLANK_FORM(user, initialDate, teachers, schoolConfig));
   const [conflicts, setConflicts] = useState([]);
   const [saving, setSaving] = useState(false);
+
+  const deptMembers = useMemo(() => getDeptMembers(facultyTeachers, form.department), [facultyTeachers, form.department]);
 
   useEffect(() => {
     if (editingEvent) {
       setForm({
         id: editingEvent.id || "",
         title: editingEvent.title || "",
-        department: editingEvent.department || "교무기획부",
+        department: editingEvent.department || schoolDepartments[0] || "교무기획부",
+        managerId: editingEvent.managerId || "",
+        managerName: editingEvent.managerName || "",
         eventDate: editingEvent.eventDate || formatLocalYMD(new Date()),
         endDate: editingEvent.endDate || editingEvent.eventDate || formatLocalYMD(new Date()),
         startPeriod: Number(editingEvent.startPeriod ?? 0),
@@ -76,9 +106,19 @@ export default function CalendarEventForm({
         description: editingEvent.description || "",
       });
     } else {
-      setForm(BLANK_FORM(user, initialDate, teachers));
+      setForm(BLANK_FORM(user, initialDate, teachers, schoolConfig));
     }
-  }, [editingEvent, initialDate, teachers, user]);
+  }, [editingEvent, initialDate, teachers, user, schoolConfig, schoolDepartments]);
+
+  const handleDepartmentChange = (nextDept) => {
+    const nextMgr = pickDefaultManager(facultyTeachers, nextDept, user);
+    setForm((prev) => ({
+      ...prev,
+      department: nextDept,
+      managerId: nextMgr.managerId,
+      managerName: nextMgr.managerName,
+    }));
+  };
 
   const parsedClasses = useMemo(
     () => form.targetClassesText.split(",").map((s) => s.trim()).filter(Boolean),
@@ -147,6 +187,8 @@ export default function CalendarEventForm({
         id: form.id || undefined,
         title: form.title.trim(),
         department: form.department.trim() || "교무기획부",
+        managerId: form.managerId || "",
+        managerName: form.managerName || "",
         eventDate: form.eventDate,
         endDate: form.endDate && form.endDate >= form.eventDate ? form.endDate : form.eventDate,
         startPeriod: form.linkType === "HOLIDAY" ? 0 : Number(form.startPeriod),
@@ -205,7 +247,45 @@ export default function CalendarEventForm({
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10 }}>
           <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="행사명 (예: 1학년 현장체험학습)" required />
-          <input className="input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="주관 부서" />
+          <div>
+            <input
+              className="input"
+              list="kkomi-school-departments"
+              value={form.department}
+              onChange={(e) => handleDepartmentChange(e.target.value)}
+              placeholder="주관 부서 선택 또는 입력"
+            />
+            <datalist id="kkomi-school-departments">
+              {schoolDepartments.map((d) => <option key={d} value={d} />)}
+            </datalist>
+          </div>
+          <select
+            className="select"
+            value={form.managerId}
+            onChange={(e) => {
+              const found = facultyTeachers.find((t) => t.id === e.target.value);
+              setForm((p) => ({ ...p, managerId: e.target.value, managerName: found?.name || "" }));
+            }}
+            title="주관 부서 담당자"
+          >
+            <option value="">{deptMembers.length > 0 ? "부서 담당자 선택" : "담당자 미지정 (5단계 부서 배치 연동)"}</option>
+            {deptMembers.length > 0 && (
+              <optgroup label={`${form.department} 소속 교직원`}>
+                {deptMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}{m.isDepartmentHead ? " (부장)" : ""} · {m.subject || m.position}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="전체 교직원">
+              {facultyTeachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}{t.department ? ` (${t.department})` : ""}
+                </option>
+              ))}
+            </optgroup>
+          </select>
           <input className="input" type="date" value={form.eventDate} onChange={(e) => setForm((p) => ({ ...p, eventDate: e.target.value, endDate: p.endDate < e.target.value ? e.target.value : p.endDate }))} title="시작 일자" />
           <input className="input" type="date" value={form.endDate} min={form.eventDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} title="종료 일자(다일 연속 행사)" />
           <select className="select" value={form.linkType} onChange={(e) => setForm({ ...form, linkType: e.target.value })}>

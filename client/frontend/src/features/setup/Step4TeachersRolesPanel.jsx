@@ -1,111 +1,45 @@
 import React, { useMemo } from "react";
-import { Shield, Users } from "lucide-react";
-import { hasRole, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
-import { isCreativeSubject } from "../../constants/curriculumPresets2022";
+import { Users } from "lucide-react";
+import { isFacultyTeacher } from "../../events/eventStore";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
+import Step4CurriculumTeacherBoard from "./Step4CurriculumTeacherBoard";
 import TeacherManagerCard from "../admin-remote/TeacherManagerCard";
-import RoleMatrixPanel from "../admin-remote/RoleMatrixPanel";
 
-// Step4TeachersRolesPanel은 4단계(편제 과목별 교사 매칭 현황·스마트 교사 명렬 등록·업무분장 권한 설정) 패널입니다.
+// Step4TeachersRolesPanel은 4단계(편제표 과목별 교사 빠른 생성 · 비교과 등록 · 상세 명렬표/엑셀 입출력) 패널입니다.
 export default function Step4TeachersRolesPanel({ serverUrl, user, config, teachers, onRefresh, onNotify }) {
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
-  const systemAdmin = useMemo(() => (teachers || []).find(isSystemAdminAccount), [teachers]);
-  const roleTargets = useMemo(() => (systemAdmin ? [...facultyTeachers, systemAdmin] : facultyTeachers), [facultyTeachers, systemAdmin]);
-
-  const subjectCoverage = useMemo(() => {
-    const subjects = (config?.curriculumSubjects || []).filter(
-      (s) => !isCreativeSubject(s) && [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)
-    );
-    return subjects.map((s) => {
-      const totalHours = [1, 2, 3].reduce(
-        (acc, g) => acc + Number(s.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
-        0
-      );
-      const matched = facultyTeachers.filter((t) =>
-        [t.subject, ...(t.subSubjects || [])].some(
-          (subjName) => subjName && (String(subjName).includes(s.subject) || s.subject.includes(String(subjName)))
-        )
-      );
-      const avgHours = matched.length > 0 ? (totalHours / matched.length).toFixed(1) : "-";
-      return { subject: s.subject, totalHours, teacherCount: matched.length, avgHours, names: matched.map((t) => t.name) };
-    });
-  }, [config, facultyTeachers]);
-
-  const missingCount = subjectCoverage.filter((c) => c.teacherCount === 0).length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {subjectCoverage.length > 0 && (
-        <FoldCard
-          title="4-1. 교육과정 편제 과목별 교사 확보 현황"
-          subtitle="등록된 교사 명렬을 3단계 편제표 과목과 자동 매칭해 부족 과목을 점검합니다."
-          badge={missingCount > 0 ? `교사 미등록 ${missingCount}과목` : "전 과목 확보 완료"}
-          defaultOpen={missingCount > 0}
-          actions={
-            <span className={`badge ${missingCount > 0 ? "badge-amber" : "badge-green"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
-              <Users size={11} /> {subjectCoverage.length}개 편제과목 대조
-            </span>
-          }
-        >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: 8 }}>
-            {subjectCoverage.map((row) => (
-              <div
-                key={row.subject}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: 10,
-                  border: row.teacherCount === 0 ? "1px solid #ffc9c9" : "1px solid var(--border)",
-                  background: row.teacherCount === 0 ? "#fff5f5" : "var(--surface-alt)",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 }}>
-                  <b style={{ fontSize: 13 }}>{row.subject}</b>
-                  <span className={`badge ${row.teacherCount === 0 ? "badge-red" : "badge-green"}`}>
-                    {row.teacherCount === 0 ? "미등록" : `${row.teacherCount}명`}
-                  </span>
-                </div>
-                <div style={{ fontSize: 11.5, color: "#475569" }}>
-                  총 {row.totalHours}시간 · 1인 평균 {row.avgHours}{row.avgHours !== "-" ? "h" : ""}
-                </div>
-                {row.names.length > 0 && (
-                  <div style={{ fontSize: 11, color: "#64748b", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {row.names.join(", ")}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </FoldCard>
-      )}
-
-      <TeacherManagerCard
+      <Step4CurriculumTeacherBoard
         serverUrl={serverUrl}
         user={user}
+        config={config}
         teachers={teachers}
         onRefresh={onRefresh}
         onNotify={onNotify}
-        defaultSchoolLevel={config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH"}
       />
 
-      {hasRole(user, "MASTER") && (
-        <FoldCard
-          title="4-2. 업무분장 권한 매트릭스 (시간표·시험감독·행사 담당자 지정)"
-          badge={`교원 ${facultyTeachers.length}명`}
-          defaultOpen={false}
-          actions={<span className="badge badge-blue"><Shield size={11} /> 최고관리자 전용</span>}
-        >
-          <RoleMatrixPanel
-            serverUrl={serverUrl}
-            user={user}
-            facultyTeachers={facultyTeachers}
-            systemAdmin={systemAdmin}
-            roleTargets={roleTargets}
-            onRefresh={onRefresh}
-            onNotify={onNotify}
-          />
-        </FoldCard>
-      )}
+      <FoldCard
+        title="4-3. 전체 교사 명렬표 · 엑셀 업로드 · 순회/상세 수정"
+        subtitle="엑셀 명부 일괄 업로드, 한글·인쇄 출력, 순회근무·전입일·겸임과목 등 상세 편집이 필요할 때 펼치세요."
+        badge={`전체 ${facultyTeachers.length}명`}
+        defaultOpen={false}
+        actions={
+          <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+            <Users size={11} /> 상세 관리
+          </span>
+        }
+      >
+        <TeacherManagerCard
+          serverUrl={serverUrl}
+          user={user}
+          teachers={teachers}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+          defaultSchoolLevel={config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH"}
+        />
+      </FoldCard>
     </div>
   );
 }

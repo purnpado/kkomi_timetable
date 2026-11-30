@@ -7,6 +7,7 @@ import Step1SchoolBellPanel from "./Step1SchoolBellPanel";
 import Step2ClassesRoomsPanel from "./Step2ClassesRoomsPanel";
 import Step3CurriculumMatrixPanel from "./Step3CurriculumMatrixPanel";
 import Step4TeachersRolesPanel from "./Step4TeachersRolesPanel";
+import Step5PlacementPanel from "./Step5PlacementPanel";
 
 // SchoolSetupView는 학교명·학교급·일과시간 → 학급수·특별실 → 2022 편제표 → 교사·권한 등록까지
 // 학교 기초 데이터를 실무 순서대로 설정하고 5단계(시수 배정·시간표 편성)로 연결하는 통합 마법사 허브입니다.
@@ -29,7 +30,7 @@ export default function SchoolSetupView({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (initialStep >= 1 && initialStep <= 4) {
+    if (initialStep >= 1 && initialStep <= 5) {
       setStep(initialStep);
     }
   }, [initialStep]);
@@ -70,9 +71,9 @@ export default function SchoolSetupView({
     if (!config) return true;
     setSaving(true);
     try {
-      const stepKeyMap = { 1: "school", 2: "classes", 3: "curriculum", 4: "teachers" };
+      const stepKeyMap = { 1: "school", 2: "classes", 3: "curriculum", 4: "teachers", 5: "assignments" };
       const curKey = stepKeyMap[step];
-      const mergedDone = Array.from(new Set([...(config.setupCompletedSteps || []), ...(curKey && step <= 3 ? [curKey] : [])]));
+      const mergedDone = Array.from(new Set([...(config.setupCompletedSteps || []), ...(curKey ? [curKey] : [])]));
       const payload = { ...config, setupCompletedSteps: mergedDone };
       const saved = await apiFetch(serverUrl, "/api/timetable/config", user.id, {
         method: "POST",
@@ -109,7 +110,7 @@ export default function SchoolSetupView({
               {dirty && <span className="badge badge-amber">저장되지 않은 변경사항 있음</span>}
             </div>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              학교 기본정보부터 교육과정 편제표·교사 명렬까지 순서대로 입력하면 5단계 교과별 시수 자동 배분·시간표 편성으로 자동 연결됩니다.
+              학교 기본정보·그릇(학급·특별실·부서)·편제표·교사 생성·드래그 앤 드롭 배치까지 5단계로 완료하면 시간표·특별실 예약·주중/월중행사까지 자동 연동됩니다.
             </div>
           </div>
 
@@ -136,11 +137,7 @@ export default function SchoolSetupView({
                 className={`setup-step-btn ${active ? "active" : ""} ${done ? "done" : ""}`}
                 aria-current={active ? "step" : undefined}
                 onClick={() => {
-                  if (st.stepNo === 5) {
-                    onNavigate?.("timetable-planning", { subTab: "curriculum" });
-                  } else {
-                    setStep(st.stepNo);
-                  }
+                  setStep(st.stepNo);
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, width: "100%" }}>
@@ -191,6 +188,17 @@ export default function SchoolSetupView({
           onNotify={onNotify}
         />
       )}
+      {step === 5 && (
+        <Step5PlacementPanel
+          serverUrl={serverUrl}
+          user={user}
+          config={config}
+          teachers={teachers}
+          onChangeConfig={handleConfigChange}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
+      )}
 
       <div className="setup-sticky-bar no-print">
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -206,20 +214,20 @@ export default function SchoolSetupView({
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {step < 4 ? (
+          {step < 5 ? (
             <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={() => handleSaveConfig(step + 1)}>
-              <CheckCircle2 size={13} /> 저장 후 {step + 1}단계로 이동 <ArrowRight size={13} />
+              <CheckCircle2 size={13} /> {step <= 3 ? `저장 후 ${step + 1}단계로 이동` : `${step + 1}단계: 배치·권한으로 이동`} <ArrowRight size={13} />
             </button>
           ) : (
             <button
               type="button"
               className="btn btn-sm btn-green"
               onClick={async () => {
-                if (dirty) await handleSaveConfig(null);
+                await handleSaveConfig(null);
                 onNavigate?.("timetable-planning", { subTab: "curriculum" });
               }}
             >
-              5단계: 교과 시수 배정·시간표 편성으로 이동 <ArrowRight size={13} />
+              초기 설정 완료 · 시수 배정·시간표 편성으로 이동 <ArrowRight size={13} />
             </button>
           )}
         </div>

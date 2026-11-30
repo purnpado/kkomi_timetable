@@ -144,7 +144,10 @@ export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCo
                 return (
                   <tr key={ev.id}>
                     <td><div>{formatEventPeriods(ev)}</div><div style={{ fontSize: 11.5, color: "#64748b" }}>{formatEventDateRange(ev)}</div></td>
-                    <td>{ev.department || "-"}</td>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{ev.department || "-"}</div>
+                      {ev.managerName && <div style={{ fontSize: 11.5, color: "#475569" }}>담당: {ev.managerName}</div>}
+                    </td>
                     <td>
                       <b>{ev.title}</b>
                       {ev.holidayKind && <span className="badge badge-red" style={{ marginLeft: 6 }}>{HOLIDAY_KIND_LABELS[ev.holidayKind] || ev.holidayKind}</span>}
@@ -210,7 +213,9 @@ export function WeeklyBriefingTable({ events, teachers, user, isEventAdmin, onCo
                         <StatusBadge status={ev.status} />
                       </div>
                       <b style={{ fontSize: 13 }}>{ev.title}</b>
-                      <div style={{ color: "#475569" }}>{formatEventPeriods(ev)} · {ev.department || "부서미정"}</div>
+                      <div style={{ color: "#475569" }}>
+                        {formatEventPeriods(ev)} · {ev.department || "부서미정"}{ev.managerName ? ` (${ev.managerName})` : ""}
+                      </div>
                       {ev.location && <div style={{ color: "#475569" }}>장소: {ev.location}</div>}
                       <div style={{ color: "#475569" }}>대상: {formatEventTargets(ev)}</div>
                       <div style={{ color: "#475569" }}>인솔: {formatTeacherNames(ev, teachers)}</div>
@@ -254,7 +259,10 @@ export function StagingQueueTable({ events, teachers, user, isEventAdmin, onComm
             return (
               <tr key={ev.id}>
                 <td><div>{formatEventDateRange(ev)}</div><div style={{ fontSize: 12, color: "#475569" }}>{formatEventPeriods(ev)}</div></td>
-                <td>{ev.department}</td>
+                <td>
+                  <div style={{ fontWeight: 700 }}>{ev.department || "-"}</div>
+                  {ev.managerName && <div style={{ fontSize: 11.5, color: "#475569" }}>담당: {ev.managerName}</div>}
+                </td>
                 <td><b>{ev.title}</b>{ev.location && <div style={{ fontSize: 12, color: "#475569" }}>장소: {ev.location}</div>}</td>
                 <td><div>{formatEventTargets(ev)}</div><div style={{ fontSize: 12, color: "#475569" }}>{formatTeacherNames(ev, teachers)}</div></td>
                 <td><span className={`badge ${meta.badgeClass}`}>{meta.label}</span></td>

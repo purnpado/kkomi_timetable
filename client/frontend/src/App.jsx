@@ -253,7 +253,7 @@ export default function App() {
   };
 
   const handleNavigate = (tab, options = {}) => {
-    if (options.setupStep >= 1 && options.setupStep <= 4) setSetupStep(options.setupStep);
+    if (options.setupStep >= 1 && options.setupStep <= 5) setSetupStep(options.setupStep);
     if (tab === "timetable-planning") setPlanningSubTab(options.subTab || "");
     else if (tab === "timetable") setTimetableSubTab(options.subTab || "");
     setActiveTab(tab);
@@ -428,7 +428,7 @@ export default function App() {
               <ExternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} onRefresh={() => refreshAll()} />
             )}
             {activeTab === "calendar" && (
-              <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} onRefresh={() => refreshAll()} onNotify={pushToast} />
+              <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onNotify={pushToast} />
             )}
             {activeTab === "reports" && (
               <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />
