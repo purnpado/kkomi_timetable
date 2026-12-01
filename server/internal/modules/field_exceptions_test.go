@@ -6,6 +6,7 @@ import (
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/modules/event_calendar"
+	"kkomi-timetable/server/internal/modules/internal_exam"
 	"kkomi-timetable/server/internal/modules/timetable"
 )
 
@@ -213,5 +214,36 @@ func TestFieldExceptionsFiveScenarios(t *testing.T) {
 	}
 	if repFinal.Summary["holidayDeductedHours"] < 1 {
 		t.Fatalf("대체 재량휴업일(월요일 국어) 시수 차감이 반영되지 않았습니다: %+v", repFinal.Summary)
+	}
+}
+
+func TestInternalExamRoleEligibility(t *testing.T) {
+	// 포함 대상: 교과교사, 보건교사, 전문상담, 사서, 시간강사, 순회오심교사
+	included := []protocol.Teacher{
+		{Name: "교과", TeacherType: protocol.TeacherTypeSubject, Subject: "국어"},
+		{Name: "보건", TeacherType: protocol.TeacherTypeHealth, Subject: "보건", Position: "보건교사"},
+		{Name: "상담", TeacherType: protocol.TeacherTypeCounselor, Subject: "상담", Position: "전문상담교사"},
+		{Name: "사서", TeacherType: protocol.TeacherTypeLibrarian, Subject: "사서", Position: "사서교사"},
+		{Name: "강사", TeacherType: protocol.TeacherTypePartTime, Subject: "수학", ItinerantDays: []int{1, 3, 5}},
+		{Name: "순회", TeacherType: protocol.TeacherTypeSubject, Subject: "음악", ItinerantType: "INCOMING", ItinerantDays: []int{2, 4}},
+	}
+	for _, tc := range included {
+		if exempt, reason := internal_exam.IsEffectiveExamExempt(tc); exempt {
+			t.Fatalf("%s 교원은 기본 교내 시험감독 포함 대상이어야 합니다: reason=%s", tc.Name, reason)
+		}
+	}
+
+	// 자동 제외 대상: 특수교사, 영양교사, 교장, 교감, 행정실
+	excluded := []protocol.Teacher{
+		{Name: "특수", TeacherType: protocol.TeacherTypeSpecial, Subject: "특수학급", Position: "특수교사"},
+		{Name: "영양", TeacherType: protocol.TeacherTypeNutrition, Subject: "영양", Position: "영양교사"},
+		{Name: "교장", TeacherType: protocol.TeacherTypeOther, Subject: "교장", Position: "교장"},
+		{Name: "교감", TeacherType: protocol.TeacherTypeOther, Subject: "교감", Position: "교감"},
+		{Name: "행정", TeacherType: protocol.TeacherTypeOther, Subject: "행정", Position: "행정실무사"},
+	}
+	for _, tc := range excluded {
+		if exempt, _ := internal_exam.IsEffectiveExamExempt(tc); !exempt {
+			t.Fatalf("%s 교원은 기본 교내 시험감독 자동 제외 대상이어야 합니다", tc.Name)
+		}
 	}
 }

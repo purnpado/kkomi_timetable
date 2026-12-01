@@ -22,10 +22,23 @@ func IsEffectiveExamExempt(t protocol.Teacher) (bool, string) {
 	if protocol.IsSpecialEducationTeacher(t) {
 		return true, "특수반(개별고사장 전담)"
 	}
+	if protocol.EffectiveTeacherType(t) == protocol.TeacherTypeNutrition {
+		return true, "영양교사(시험기간 급식 운영)"
+	}
 	joined := strings.Join([]string{t.Position, t.Subject, t.InternalExamExemptReason}, " ")
 	for _, kw := range []string{"특수반", "특수학급", "특수교육", "특수"} {
 		if strings.Contains(joined, kw) {
 			return true, "특수반(개별고사장 전담)"
+		}
+	}
+	for _, kw := range []string{"영양"} {
+		if strings.Contains(joined, kw) {
+			return true, "영양교사(시험기간 급식 운영)"
+		}
+	}
+	for _, kw := range []string{"교장", "교감", "행정실", "행정실무", "행정", "주무관"} {
+		if strings.Contains(joined, kw) {
+			return true, "관리직·행정실(감독 제외)"
 		}
 	}
 	return false, ""
