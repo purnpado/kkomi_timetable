@@ -5,6 +5,7 @@ import { deriveShortSubject, findSubjectMeta, generateUniqueUsername } from "../
 import { isCreativeSubject } from "../../constants/curriculumPresets2022";
 
 const NON_SUBJECT_PRESETS = [
+  { label: "시간강사", teacherType: "PART_TIME", subject: "시간강사", position: "시간강사", hasClasses: true, substituteExempt: true, internalExamExempt: true },
   { label: "교장", teacherType: "OTHER", subject: "교장", position: "교장", hasClasses: false, substituteExempt: true },
   { label: "교감", teacherType: "OTHER", subject: "교감", position: "교감", hasClasses: false, substituteExempt: true },
   { label: "보건", teacherType: "HEALTH", subject: "보건", position: "보건교사", hasClasses: false, substituteExempt: true },

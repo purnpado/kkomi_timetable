@@ -31,6 +31,7 @@ type TeacherType string
 
 const (
 	TeacherTypeSubject   TeacherType = "SUBJECT"   // 교과 교사
+	TeacherTypePartTime  TeacherType = "PART_TIME" // 시간강사 (수업 담당, 시험감독·일반 대타 기본 제외)
 	TeacherTypeSpecial   TeacherType = "SPECIAL"   // 특수 교사
 	TeacherTypeHealth    TeacherType = "HEALTH"    // 보건 교사
 	TeacherTypeCounselor TeacherType = "COUNSELOR" // 전문상담 교사
@@ -169,8 +170,9 @@ type SchoolConfig struct {
 	DailyPeriodLimits    map[int]map[int]int    `json:"dailyPeriodLimits"`              // 학년 -> (요일 1~5 -> 기준 교시수)
 	SpecialRooms         []SpecialRoom          `json:"specialRooms"`                   // 교과교실·특별실 등록부
 	Departments          []string               `json:"departments,omitempty"`          // 우리 학교 업무부서 목록 (주중·월중행사 및 교직원 배치 연동)
-	SubjectClassroomMode *bool                  `json:"subjectClassroomMode,omitempty"` // 교과교실제 활성화 여부 (nil이면 기본 true)
-	CreativeActivities   []CreativeActivitySlot `json:"creativeActivities,omitempty"`   // 창체 동시/고정 편성 슬롯
+	SubjectClassroomMode  *bool                  `json:"subjectClassroomMode,omitempty"`  // 교과교실제 활성화 여부 (nil이면 기본 true)
+	CrossSubjectSubCredit bool                   `json:"crossSubjectSubCredit,omitempty"` // 타교과 대강 시수 인정 여부 (기본 false=같은 교과만 인정, true=타교과도 인정)
+	CreativeActivities    []CreativeActivitySlot `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
 	CurriculumSubjects   []CurriculumSubject    `json:"curriculumSubjects,omitempty"`   // 2022 개정 교육과정 편제표 과목 목록
 	SetupCompletedSteps  []string               `json:"setupCompletedSteps,omitempty"`  // 완료 처리된 초기 설정 단계 키
 }
@@ -255,6 +257,7 @@ type TimetableChangeRequest struct {
 	RejectReason       string          `json:"rejectReason"`                 // 반려 사유 칩
 	ForceApproved      bool            `json:"forceApproved,omitempty"`      // 참여 교사 미동의 상태에서 일과계 예외 확정 여부
 	ForceApproveReason string          `json:"forceApproveReason,omitempty"` // 미동의 예외 확정 사유
+	SameSubjectSub     *bool           `json:"sameSubjectSub,omitempty"`     // 대강 시 같은 교과 시수 인정 여부 (nil이면 과목 비교 자동 판정)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
 	ReviewedBy         string          `json:"reviewedBy"`
 	CreatedAt          string          `json:"createdAt"`
@@ -374,24 +377,28 @@ const (
 	EventLinkTeacherTrip  EventLinkType = "TEACHER_TRIP"  // [특정교사 출장/결보강]
 	EventLinkBellChange   EventLinkType = "BELL_CHANGE"   // [시종시간 변경]
 	EventLinkHoliday      EventLinkType = "HOLIDAY"       // [공휴일/휴업일]
+	EventLinkDaySwap      EventLinkType = "DAY_SWAP"      // [요일째 시간표 대체] (예: 수요일에 월요일 시간표 운영)
 )
 
 // SchoolEvent는 주중·월중 행사 취합 및 확정 항목입니다.
 type SchoolEvent struct {
-	ID              string         `json:"id"`
-	Title           string         `json:"title"`
-	Department      string         `json:"department"`                // 제안 부서 (예: 학생생활안전부, 교무기획부)
-	ManagerID       string         `json:"managerId,omitempty"`       // 주관 부서 담당자 교사 ID
-	ManagerName     string         `json:"managerName,omitempty"`     // 주관 부서 담당자 성명
-	EventDate       string         `json:"eventDate"`                 // 시작 일자 YYYY-MM-DD
-	EndDate         string         `json:"endDate,omitempty"`         // 종료 일자 YYYY-MM-DD (다일 연속 행사)
-	StartPeriod     int            `json:"startPeriod"`               // 시작 교시 (0이면 종일/해당없음)
-	EndPeriod       int            `json:"endPeriod"`
-	TargetGrades    []int          `json:"targetGrades"`              // 대상 학년 (예: [1,2] 또는 [1,2,3])
-	TargetClasses   []string       `json:"targetClasses"`             // 특정 학급 지정 시
-	LeadTeachers    []string       `json:"leadTeachers"`              // 인솔/담당 교사 ID 목록
-	LinkType        EventLinkType  `json:"linkType"`                  // 5종 연동 속성
-	HolidayKind     string         `json:"holidayKind,omitempty"`     // PUBLIC_HOLIDAY, DISCRETIONARY, FOUNDATION, ETC
+	ID                       string         `json:"id"`
+	Title                    string         `json:"title"`
+	Department               string         `json:"department"`                         // 제안 부서 (예: 학생생활안전부, 교무기획부)
+	ManagerID                string         `json:"managerId,omitempty"`                // 주관 부서 담당자 교사 ID
+	ManagerName              string         `json:"managerName,omitempty"`              // 주관 부서 담당자 성명
+	EventDate                string         `json:"eventDate"`                          // 시작 일자 YYYY-MM-DD
+	EndDate                  string         `json:"endDate,omitempty"`                  // 종료 일자 YYYY-MM-DD (다일 연속 행사)
+	StartPeriod              int            `json:"startPeriod"`                        // 시작 교시 (0이면 종일/해당없음)
+	EndPeriod                int            `json:"endPeriod"`
+	TargetGrades             []int          `json:"targetGrades"`                       // 대상 학년 (예: [1,2] 또는 [1,2,3])
+	TargetClasses            []string       `json:"targetClasses"`                      // 특정 학급 지정 시
+	LeadTeachers             []string       `json:"leadTeachers"`                       // 인솔/담당 교사 ID 목록
+	LinkType                 EventLinkType  `json:"linkType"`                           // 6종 연동 속성
+	SubstituteWeekday        int            `json:"substituteWeekday,omitempty"`        // DAY_SWAP 시 적용할 대체 요일 (1=월~5=금)
+	CompensatoryHolidayDates []string       `json:"compensatoryHolidayDates,omitempty"` // 주말 체험학습 등에 연동할 평일 재량휴업일 목록
+	ParentEventID            string         `json:"parentEventId,omitempty"`            // 자동 연동 생성된 대체 휴업일의 원본 행사 ID
+	HolidayKind              string         `json:"holidayKind,omitempty"`              // PUBLIC_HOLIDAY, DISCRETIONARY, FOUNDATION, ETC
 	Location        string         `json:"location,omitempty"`        // 행사 장소 (강당, 시청각실 등)
 	BellPreset      string         `json:"bellPreset,omitempty"`      // SHORT_40, SHORT_45, MORNING_EVENT, CUSTOM
 	BellOverride    []BellPeriod   `json:"bellOverride"`              // [시종시간 변경] 시 적용할 교시별 시각

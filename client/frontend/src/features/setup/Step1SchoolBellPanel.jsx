@@ -240,6 +240,31 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
           })}
         </div>
 
+        <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b" }}>결보강 대강 시수 인정 기준 (선택)</div>
+            <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+              학교 내규에 따라 타교과 교사의 대강 수업을 원 교과 시수로 인정할지 선택합니다.
+            </div>
+          </div>
+          <div className="segmented-control" role="group" aria-label="대강 시수 인정 정책">
+            <button
+              type="button"
+              className={`segmented-btn ${!config.crossSubjectSubCredit ? "active" : ""}`}
+              onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: false })}
+            >
+              같은 교과만 인정 (타교과 미인정)
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${config.crossSubjectSubCredit ? "active" : ""}`}
+              onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: true })}
+            >
+              타교과 대강도 시수 인정
+            </button>
+          </div>
+        </div>
+
         <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <span style={{ fontSize: 12, color: "#475569", fontWeight: 600 }}>
             처음 시작하신다면 학교급에 맞는 표준 일과·편제표를 한 번에 채울 수 있습니다.

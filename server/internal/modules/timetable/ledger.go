@@ -124,11 +124,12 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 
 	var debts []protocol.MakeupDebtItem
 
-	// 1. 확정 학교 행사(CLASS_BLOCK) 및 공휴일/휴업일(HOLIDAY) 처리 (다일 연속 행사 지원)
+	// 1. 확정 학교 행사(CLASS_BLOCK), 공휴일/휴업일(HOLIDAY), 요일째 시간표 대체(DAY_SWAP) 처리
 	holidayDeductedHours := 0
+	daySwapCount := 0
 	for _, ev := range events {
 		if ev.Status != protocol.StatusApproved ||
-			(ev.LinkType != protocol.EventLinkClassBlock && ev.LinkType != protocol.EventLinkHoliday) {
+			(ev.LinkType != protocol.EventLinkClassBlock && ev.LinkType != protocol.EventLinkHoliday && ev.LinkType != protocol.EventLinkDaySwap) {
 			continue
 		}
 		dates := protocol.EventDates(ev)
@@ -140,6 +141,27 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 			}
 			wd := int(parsed.Weekday())
 			if wd < 1 || wd > 5 {
+				continue
+			}
+			if ev.LinkType == protocol.EventLinkDaySwap {
+				if ev.SubstituteWeekday >= 1 && ev.SubstituteWeekday <= 5 && ev.SubstituteWeekday != wd {
+					daySwapCount++
+					for _, c := range cells {
+						if !matchesEventTarget(ev, c.Grade, c.ClassName) {
+							continue
+						}
+						if c.DayOfWeek == wd {
+							if row, ok := rowAcc[rowKey{c.ClassName, c.Subject}]; ok {
+								row.BlockedHours++
+							}
+						}
+						if c.DayOfWeek == ev.SubstituteWeekday {
+							if row, ok := rowAcc[rowKey{c.ClassName, c.Subject}]; ok {
+								row.AddedHours++
+							}
+						}
+					}
+				}
 				continue
 			}
 			for _, c := range cells {
@@ -195,10 +217,32 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		}
 	}
 
-	// 2. 확정된 결보강·외부감독·인솔출장 내역 반영
+	// 2. 확정된 결보강·외부감독·인솔출장 및 개별 시수확보 보충(MAKEUP_CLASS) 내역 반영
+	//    학교 설정(CrossSubjectSubCredit)에 따라 타교과 대강 시수 인정 여부를 선택 적용
+	//    기본(false): 같은 교과 대강만 시수 인정, 타교과 대강은 시수 미인정(결손+부채 생성)
+	crossSubjectCredit := false
+	if sc, scErr := database.LoadRecord[protocol.SchoolConfig](s.store, "school_config", "default"); scErr == nil && sc != nil {
+		crossSubjectCredit = sc.CrossSubjectSubCredit
+	}
+	sameSubjectCreditedCount := 0
+	diffSubjectUncreditedCount := 0
 	if cfg.IncludeCurrent {
 		for _, rq := range reqs {
 			if rq.Status != protocol.StatusApproved {
+				continue
+			}
+			if rq.RequestType == "MAKEUP_CLASS" {
+				cls := rq.TargetCell.ClassName
+				if cls == "" {
+					cls = rq.SourceCell.ClassName
+				}
+				subj := rq.TargetCell.Subject
+				if subj == "" {
+					subj = rq.SourceCell.Subject
+				}
+				if rAdd, ok := rowAcc[rowKey{cls, subj}]; ok {
+					rAdd.AddedHours++
+				}
 				continue
 			}
 			if isSubstitutionType(rq.RequestType) {
@@ -209,10 +253,43 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 					if b := ensureBal(rq.PartnerID); b != nil {
 						b.CoveredHours++
 					}
-					if rq.TargetCell.Subject != "" && rq.TargetCell.Subject != rq.SourceCell.Subject {
-						if rOld, ok := rowAcc[rowKey{rq.SourceCell.ClassName, rq.SourceCell.Subject}]; ok {
-							rOld.BlockedHours++
+					if crossSubjectCredit || isSameSubjectSubstitution(rq, tMap) {
+						sameSubjectCreditedCount++
+						continue
+					}
+					// 타교과 대강: 원 교과 시수 미인정 (결손 처리 + 미보충 부채 등록)
+					diffSubjectUncreditedCount++
+					debtID := fmt.Sprintf("debt-diffsub-%s", rq.ID)
+					isResolved := resolvedMap[debtID]
+					status := "UNRESOLVED"
+					if isResolved {
+						status = "RESOLVED"
+					}
+					debts = append(debts, protocol.MakeupDebtItem{
+						ID:          debtID,
+						CellID:      rq.SourceCell.ID,
+						Date:        rq.TargetDate,
+						DayOfWeek:   rq.SourceCell.DayOfWeek,
+						Period:      rq.SourceCell.Period,
+						ClassName:   rq.SourceCell.ClassName,
+						Subject:     rq.SourceCell.Subject,
+						TeacherID:   rq.RequesterID,
+						TeacherName: rq.RequesterName,
+						Reason:      fmt.Sprintf("[타교과 대강·시수 미인정] %s(%s)", rq.PartnerName, rq.Reason),
+						Status:      status,
+					})
+					if rOld, ok := rowAcc[rowKey{rq.SourceCell.ClassName, rq.SourceCell.Subject}]; ok {
+						rOld.BlockedHours++
+						if isResolved {
+							rOld.AddedHours++
 						}
+					}
+					if !isResolved {
+						if b := ensureBal(rq.RequesterID); b != nil {
+							b.PendingDebts++
+						}
+					}
+					if rq.TargetCell.Subject != "" && rq.TargetCell.Subject != rq.SourceCell.Subject && rq.TargetCell.Subject != "자습" {
 						rNew, exists := rowAcc[rowKey{rq.SourceCell.ClassName, rq.TargetCell.Subject}]
 						if !exists {
 							rNew = &protocol.SemesterLedgerRow{
@@ -264,12 +341,15 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 
 	var rows []protocol.SemesterLedgerRow
 	summary := map[string]int{
-		"totalTargetHours":     0,
-		"totalActualHours":     0,
-		"totalDeficitHours":    0,
-		"shortRowCount":        0,
-		"unresolvedDebtCount":  0,
-		"holidayDeductedHours": holidayDeductedHours,
+		"totalTargetHours":           0,
+		"totalActualHours":           0,
+		"totalDeficitHours":          0,
+		"shortRowCount":              0,
+		"unresolvedDebtCount":        0,
+		"holidayDeductedHours":       holidayDeductedHours,
+		"daySwapCount":               daySwapCount,
+		"sameSubjectCreditedCount":   sameSubjectCreditedCount,
+		"diffSubjectUncreditedCount": diffSubjectUncreditedCount,
 	}
 	for _, r := range rowAcc {
 		r.ActualHours = r.TargetHours - r.BlockedHours + r.AddedHours
@@ -343,4 +423,32 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		Debts:           debts,
 		TeacherBalances: balances,
 	}, nil
+}
+
+// isSameSubjectSubstitution은 대강 교사가 원 수업과 같은 교과(또는 겸임 교과)인지 판별합니다.
+// 같은 교과 대강이면 시수 인정(true), 타교과 대강이면 시수 미인정(false)을 반환합니다.
+func isSameSubjectSubstitution(rq protocol.TimetableChangeRequest, tMap map[string]protocol.Teacher) bool {
+	if rq.SameSubjectSub != nil {
+		return *rq.SameSubjectSub
+	}
+	srcSubj := strings.TrimSpace(rq.SourceCell.Subject)
+	if srcSubj == "" {
+		return true
+	}
+	tgtSubj := strings.TrimSpace(rq.TargetCell.Subject)
+	if tgtSubj != "" && tgtSubj != srcSubj {
+		return false
+	}
+	partner, ok := tMap[rq.PartnerID]
+	if !ok {
+		return tgtSubj == "" || tgtSubj == srcSubj
+	}
+	candidates := append([]string{partner.Subject}, partner.SubSubjects...)
+	for _, cand := range candidates {
+		c := strings.TrimSpace(cand)
+		if c != "" && (c == srcSubj || strings.Contains(c, srcSubj) || strings.Contains(srcSubj, c)) {
+			return true
+		}
+	}
+	return false
 }

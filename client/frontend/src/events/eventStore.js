@@ -170,6 +170,7 @@ export function checkInClassNow(bellSchedule = []) {
 
 export const TEACHER_TYPES = [
   { value: "SUBJECT", label: "교과 교사", shortLabel: "교과", defaultHasClasses: true, defaultSubstituteExempt: false, defaultPosition: "평교사", defaultSubject: "국어" },
+  { value: "PART_TIME", label: "시간강사", shortLabel: "강사", defaultHasClasses: true, defaultSubstituteExempt: true, defaultPosition: "시간강사", defaultSubject: "국어" },
   { value: "SPECIAL", label: "특수 교사", shortLabel: "특수", defaultHasClasses: false, defaultSubstituteExempt: true, defaultPosition: "특수교사", defaultSubject: "특수학급" },
   { value: "HEALTH", label: "보건 교사", shortLabel: "보건", defaultHasClasses: false, defaultSubstituteExempt: true, defaultPosition: "보건교사", defaultSubject: "보건" },
   { value: "COUNSELOR", label: "전문상담 교사", shortLabel: "상담", defaultHasClasses: false, defaultSubstituteExempt: true, defaultPosition: "전문상담교사", defaultSubject: "전문상담" },
@@ -198,6 +199,7 @@ export function effectiveTeacherType(t) {
   if (TEACHER_TYPES.some((item) => item.value === explicit)) return explicit;
   if (isSystemAdminAccount(t) || t.isParentHonorary) return "OTHER";
   const joined = `${t.position || ""} ${t.subject || ""}`.toLowerCase();
+  if (joined.includes("시간강사") || joined.includes("강사")) return "PART_TIME";
   if (joined.includes("특수")) return "SPECIAL";
   if (joined.includes("보건")) return "HEALTH";
   if (joined.includes("상담") || joined.includes("위클래스") || joined.includes("wee")) return "COUNSELOR";
@@ -209,7 +211,8 @@ export function effectiveTeacherType(t) {
 export function hasRegularClasses(t) {
   if (!isFacultyTeacher(t)) return false;
   if (typeof t.hasClasses === "boolean") return t.hasClasses;
-  return effectiveTeacherType(t) === "SUBJECT";
+  const typ = effectiveTeacherType(t);
+  return typ === "SUBJECT" || typ === "PART_TIME";
 }
 
 export function isSubstituteExcluded(t) {

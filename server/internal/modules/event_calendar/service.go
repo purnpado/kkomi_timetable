@@ -213,6 +213,23 @@ func normalizeAndValidateEvent(ev protocol.SchoolEvent) (protocol.SchoolEvent, e
 			ev.HolidayKind = "PUBLIC_HOLIDAY"
 		}
 	}
+	if ev.LinkType == protocol.EventLinkDaySwap {
+		ev.StartPeriod = 0
+		ev.EndPeriod = 0
+		if ev.SubstituteWeekday < 1 || ev.SubstituteWeekday > 5 {
+			return ev, fmt.Errorf("요일째 시간표 대체 시 적용할 요일(1=월~5=금)을 선택해 주세요")
+		}
+		if len(ev.TargetGrades) == 0 && len(ev.TargetClasses) == 0 {
+			ev.TargetGrades = []int{1, 2, 3}
+		}
+	}
+	if len(ev.CompensatoryHolidayDates) > 0 {
+		cleanDates, cErr := sanitizeCompensatoryDates(ev.CompensatoryHolidayDates)
+		if cErr != nil {
+			return ev, cErr
+		}
+		ev.CompensatoryHolidayDates = cleanDates
+	}
 	if ev.LinkType == protocol.EventLinkBellChange && ev.BellPreset != "" && len(ev.BellOverride) == 0 {
 		if periods := BuildBellOverrideFromPreset(ev.BellPreset); len(periods) > 0 {
 			ev.BellOverride = periods
@@ -266,6 +283,22 @@ func (s *Service) ProposeEvent(ev protocol.SchoolEvent) (protocol.SchoolEvent, e
 	}
 
 	norm.ID = baseID
+	if len(norm.CompensatoryHolidayDates) > 0 {
+		if err := s.store.WithTx(func(tx *database.TxStore) error {
+			if sErr := tx.SaveRecord("school_events", norm.ID, norm); sErr != nil {
+				return sErr
+			}
+			for _, hEvt := range buildCompensatoryHolidayEvents(norm) {
+				if sErr := tx.SaveRecord("school_events", hEvt.ID, hEvt); sErr != nil {
+					return sErr
+				}
+			}
+			return nil
+		}); err != nil {
+			return norm, err
+		}
+		return norm, nil
+	}
 	if err := s.store.SaveRecord("school_events", norm.ID, norm); err != nil {
 		return norm, err
 	}
@@ -359,6 +392,17 @@ func (s *Service) CommitEvent(eventID, reviewerName string, approve bool) (*prot
 		}
 		if sErr := tx.SaveRecord("school_events", loaded.ID, *loaded); sErr != nil {
 			return sErr
+		}
+		// 주말 체험학습 등에 연동 생성된 대체 재량휴업일도 동일 트랜잭션으로 함께 확정·반려
+		allEvts, _ := database.LoadCollectionTx[protocol.SchoolEvent](tx, "school_events")
+		for _, child := range allEvts {
+			if child.ParentEventID == loaded.ID && child.Status == protocol.StatusStaging {
+				child.Status = loaded.Status
+				child.CommittedBy = reviewerName
+				if cErr := tx.SaveRecord("school_events", child.ID, child); cErr != nil {
+					return cErr
+				}
+			}
 		}
 		target = loaded
 		return nil

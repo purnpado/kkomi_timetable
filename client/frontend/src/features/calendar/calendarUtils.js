@@ -1,10 +1,19 @@
 export const LINK_META = {
   SIMPLE_NOTICE: { label: "단순안내", badgeClass: "badge-gray" },
   CLASS_BLOCK: { label: "수업블록", badgeClass: "badge-blue" },
+  DAY_SWAP: { label: "요일째 시간표 대체", badgeClass: "badge-blue" },
   TEACHER_TRIP: { label: "인솔출장", badgeClass: "badge-amber" },
   BELL_CHANGE: { label: "시종변경", badgeClass: "badge-amber" },
   HOLIDAY: { label: "공휴일/휴업일", badgeClass: "badge-red" },
 };
+
+export const WEEKDAY_SWAP_OPTIONS = [
+  { value: 1, label: "월요일 시간표 적용" },
+  { value: 2, label: "화요일 시간표 적용" },
+  { value: 3, label: "수요일 시간표 적용" },
+  { value: 4, label: "목요일 시간표 적용" },
+  { value: 5, label: "금요일 시간표 적용" },
+];
 
 export const HOLIDAY_KIND_LABELS = {
   PUBLIC_HOLIDAY: "법정 공휴일",

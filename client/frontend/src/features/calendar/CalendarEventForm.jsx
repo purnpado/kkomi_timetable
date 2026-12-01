@@ -6,6 +6,7 @@ import {
   HOLIDAY_KIND_LABELS,
   LINK_META,
   QUICK_LOCATIONS,
+  WEEKDAY_SWAP_OPTIONS,
   formatLocalYMD,
 } from "./calendarUtils";
 
@@ -43,6 +44,8 @@ const BLANK_FORM = (user, initialDate, teachers, schoolConfig) => {
     startPeriod: 5,
     endPeriod: 6,
     linkType: "CLASS_BLOCK",
+    substituteWeekday: 1,
+    compensatoryHolidayDate: "",
     holidayKind: "PUBLIC_HOLIDAY",
     location: "",
     bellPreset: "",
@@ -94,6 +97,8 @@ export default function CalendarEventForm({
         startPeriod: Number(editingEvent.startPeriod ?? 0),
         endPeriod: Number(editingEvent.endPeriod ?? 0),
         linkType: editingEvent.linkType || "SIMPLE_NOTICE",
+        substituteWeekday: Number(editingEvent.substituteWeekday || 1),
+        compensatoryHolidayDate: Array.isArray(editingEvent.compensatoryHolidayDates) ? (editingEvent.compensatoryHolidayDates[0] || "") : "",
         holidayKind: editingEvent.holidayKind || "PUBLIC_HOLIDAY",
         location: editingEvent.location || "",
         bellPreset: editingEvent.bellPreset || "",
@@ -191,14 +196,16 @@ export default function CalendarEventForm({
         managerName: form.managerName || "",
         eventDate: form.eventDate,
         endDate: form.endDate && form.endDate >= form.eventDate ? form.endDate : form.eventDate,
-        startPeriod: form.linkType === "HOLIDAY" ? 0 : Number(form.startPeriod),
-        endPeriod: form.linkType === "HOLIDAY" ? 0 : Number(form.endPeriod),
+        startPeriod: form.linkType === "HOLIDAY" || form.linkType === "DAY_SWAP" ? 0 : Number(form.startPeriod),
+        endPeriod: form.linkType === "HOLIDAY" || form.linkType === "DAY_SWAP" ? 0 : Number(form.endPeriod),
         linkType: form.linkType,
+        substituteWeekday: form.linkType === "DAY_SWAP" ? Number(form.substituteWeekday) || 1 : 0,
+        compensatoryHolidayDates: form.linkType !== "HOLIDAY" && form.compensatoryHolidayDate ? [form.compensatoryHolidayDate] : [],
         holidayKind: form.linkType === "HOLIDAY" ? form.holidayKind : "",
         location: form.location.trim(),
         bellPreset: form.linkType === "BELL_CHANGE" ? form.bellPreset : "",
         bellOverride: form.linkType === "BELL_CHANGE" ? form.bellOverride : [],
-        targetGrades: form.linkType === "HOLIDAY" && form.targetGrades.length === 0 && parsedClasses.length === 0 ? [1, 2, 3] : form.targetGrades,
+        targetGrades: (form.linkType === "HOLIDAY" || form.linkType === "DAY_SWAP") && form.targetGrades.length === 0 && parsedClasses.length === 0 ? [1, 2, 3] : form.targetGrades,
         targetClasses: parsedClasses,
         leadTeachers: form.leadTeachers,
         recurrence: isEdit ? "NONE" : form.recurrence,
@@ -295,6 +302,10 @@ export default function CalendarEventForm({
             <select className="select" value={form.holidayKind} onChange={(e) => setForm({ ...form, holidayKind: e.target.value })}>
               {Object.entries(HOLIDAY_KIND_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
+          ) : form.linkType === "DAY_SWAP" ? (
+            <select className="select" value={form.substituteWeekday} onChange={(e) => setForm({ ...form, substituteWeekday: Number(e.target.value) })} title="대체 적용할 요일 시간표">
+              {WEEKDAY_SWAP_OPTIONS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
           ) : (
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               <input className="input" type="number" min={0} max={7} value={form.startPeriod} onChange={(e) => setForm({ ...form, startPeriod: e.target.value })} title="시작 교시(0=종일)" />
@@ -339,6 +350,32 @@ export default function CalendarEventForm({
         {form.linkType === "HOLIDAY" && (
           <div style={{ padding: "8px 12px", borderRadius: 8, background: "var(--red-soft)", color: "#991b1b", fontSize: 12.5 }}>
             공휴일·재량휴업일은 확정 시 해당 주간 시간표를 휴업 처리하고 학기 필수 시수 원장에서 자동 차감하며 교사 결강 부채를 만들지 않습니다.
+          </div>
+        )}
+
+        {form.linkType === "DAY_SWAP" && (
+          <div style={{ padding: "8px 12px", borderRadius: 8, background: "var(--primary-soft)", color: "#1e3a8a", fontSize: 12.5 }}>
+            요일째 시간표 대체는 확정 시 해당 날짜의 원래 요일 수업을 선택한 요일 시간표로 통째로 치환하고, 학기 시수 원장에 원래 요일 차감·대체 요일 가산을 자동 반영합니다.
+          </div>
+        )}
+
+        {!form.id && form.linkType !== "HOLIDAY" && (
+          <div className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "7px 10px" }}>
+            <span className="badge badge-amber">연동 대체 재량휴업일 (선택)</span>
+            <input
+              className="input"
+              style={{ width: 155, padding: "4px 8px", fontSize: 12 }}
+              type="date"
+              value={form.compensatoryHolidayDate}
+              onChange={(e) => setForm({ ...form, compensatoryHolidayDate: e.target.value })}
+              title="주말(토·일) 체험학습 등에 따른 평일 대체 재량휴업일"
+            />
+            {form.compensatoryHolidayDate && (
+              <button type="button" className="btn btn-sm" onClick={() => setForm({ ...form, compensatoryHolidayDate: "" })}>지우기</button>
+            )}
+            <span style={{ fontSize: 11.5, color: "#64748b" }}>
+              토·일 체험학습 시 월/화요일 등을 지정하면 대체 재량휴업일이 자동 동반 생성·확정됩니다.
+            </span>
           </div>
         )}
 

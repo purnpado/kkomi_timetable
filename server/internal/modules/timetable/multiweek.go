@@ -82,6 +82,47 @@ func buildEffectiveWeekCells(
 		out[i] = c
 	}
 
+	// 0. 확정된 요일째 시간표 대체(DAY_SWAP: 예 수요일에 월요일 시간표 운영) 선반영
+	wdNames := []string{"", "월", "화", "수", "목", "금"}
+	for _, ev := range events {
+		if ev.Status != protocol.StatusApproved || ev.LinkType != protocol.EventLinkDaySwap ||
+			ev.SubstituteWeekday < 1 || ev.SubstituteWeekday > 5 || !protocol.EventOverlapsRange(ev, monStr, friStr) {
+			continue
+		}
+		for _, dateStr := range protocol.EventDates(ev) {
+			if dateStr < monStr || dateStr > friStr {
+				continue
+			}
+			parsed, err := time.Parse("2006-01-02", dateStr)
+			if err != nil {
+				continue
+			}
+			origWD := int(parsed.Weekday())
+			if origWD < 1 || origWD > 5 || origWD == ev.SubstituteWeekday {
+				continue
+			}
+			kept := make([]protocol.TimetableCell, 0, len(out))
+			for _, c := range out {
+				if c.DayOfWeek == origWD && matchesEventTarget(ev, c.Grade, c.ClassName) {
+					continue
+				}
+				kept = append(kept, c)
+			}
+			for _, bc := range baseCells {
+				if bc.DayOfWeek != ev.SubstituteWeekday || !matchesEventTarget(ev, bc.Grade, bc.ClassName) {
+					continue
+				}
+				cloned := bc
+				cloned.ID = fmt.Sprintf("dayswap-%s-%s", dateStr, bc.ID)
+				cloned.DayOfWeek = origWD
+				cloned.LessonDate = dateStr
+				cloned.ChangeNote = fmt.Sprintf("[요일대체·%s요일 시간표] %s", wdNames[ev.SubstituteWeekday], ev.Title)
+				kept = append(kept, cloned)
+			}
+			out = kept
+		}
+	}
+
 	// 1. 해당 주차 확정 행사(CLASS_BLOCK) 및 공휴일/휴업일(HOLIDAY) 반영
 	for _, ev := range events {
 		if !protocol.EventBlocksClasses(ev) || !protocol.EventOverlapsRange(ev, monStr, friStr) {
@@ -165,6 +206,20 @@ func buildEffectiveWeekCells(
 						out[idx].Subject = rq.TargetCell.Subject
 					}
 					out[idx].ChangeNote = fmt.Sprintf("[일일보강] %s(%s)", rq.PartnerName, shortMD(applyDate))
+				}
+			}
+		case "MAKEUP_CLASS":
+			if rq.TargetDate >= monStr && rq.TargetDate <= friStr {
+				parsed, err := time.Parse("2006-01-02", rq.TargetDate)
+				if err == nil && int(parsed.Weekday()) >= 1 && int(parsed.Weekday()) <= 5 {
+					mc := rq.TargetCell
+					if mc.ID == "" {
+						mc.ID = fmt.Sprintf("makeup-%s", rq.ID)
+					}
+					mc.DayOfWeek = int(parsed.Weekday())
+					mc.LessonDate = rq.TargetDate
+					mc.ChangeNote = fmt.Sprintf("[시수확보 보충] %s", rq.Reason)
+					out = append(out, mc)
 				}
 			}
 		case "MOVE", "SWAP", "TRIANGLE", "QUAD", "BLOCK_MOVE":

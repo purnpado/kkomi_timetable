@@ -105,11 +105,13 @@ func NormalizeTeacherType(raw TeacherType) TeacherType {
 	}
 	upper := strings.ToUpper(s)
 	switch TeacherType(upper) {
-	case TeacherTypeSubject, TeacherTypeSpecial, TeacherTypeHealth, TeacherTypeCounselor, TeacherTypeLibrarian, TeacherTypeNutrition, TeacherTypeOther:
+	case TeacherTypeSubject, TeacherTypePartTime, TeacherTypeSpecial, TeacherTypeHealth, TeacherTypeCounselor, TeacherTypeLibrarian, TeacherTypeNutrition, TeacherTypeOther:
 		return TeacherType(upper)
 	}
 	lower := strings.ToLower(s)
 	switch {
+	case strings.Contains(lower, "시간강사") || strings.Contains(lower, "강사"):
+		return TeacherTypePartTime
 	case strings.Contains(lower, "특수"):
 		return TeacherTypeSpecial
 	case strings.Contains(lower, "보건"):
@@ -139,6 +141,8 @@ func EffectiveTeacherType(t Teacher) TeacherType {
 	}
 	joined := strings.ToLower(strings.Join([]string{t.Position, t.Subject}, " "))
 	switch {
+	case strings.Contains(joined, "시간강사") || strings.Contains(joined, "강사"):
+		return TeacherTypePartTime
 	case strings.Contains(joined, "특수"):
 		return TeacherTypeSpecial
 	case strings.Contains(joined, "보건"):
@@ -172,7 +176,8 @@ func HasRegularClasses(t Teacher) bool {
 	if t.HasClasses != nil {
 		return *t.HasClasses
 	}
-	return EffectiveTeacherType(t) == TeacherTypeSubject
+	eff := EffectiveTeacherType(t)
+	return eff == TeacherTypeSubject || eff == TeacherTypePartTime
 }
 
 // IsSubstituteExcluded는 교원이 결보강 대타 후보에서 제외되어야 하는지 여부를 반환합니다.
@@ -209,6 +214,10 @@ func PopulateTeacherDefaults(t *Teacher) {
 	t.TeacherType = effType
 	t.HasClasses = BoolPtr(hasCls)
 	t.SubstituteExempt = BoolPtr(subEx)
+	if effType == TeacherTypePartTime && !t.InternalExamExempt && strings.TrimSpace(t.InternalExamExemptReason) == "" {
+		t.InternalExamExempt = true
+		t.InternalExamExemptReason = "시간강사"
+	}
 
 	t.ItinerantDays = normalizeWeekdays(t.ItinerantDays)
 	t.ItinerantOutDays = normalizeWeekdays(t.ItinerantOutDays)
