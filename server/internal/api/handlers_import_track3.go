@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -159,7 +160,8 @@ func (a *ServerApp) handleImportInternalExamSpecsXLSX(w http.ResponseWriter, r *
 	})
 }
 
-// handleImportCurriculumFile은 학교별 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv)를 파싱해 미리보기용 편제 목록을 반환합니다.
+// handleImportCurriculumFile은 학교별 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv) 및
+// 나이스(NEIS) 학년·학기별 편제 보고서 다중 파일을 파싱·병합해 미리보기용 편제 목록을 반환합니다.
 func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
@@ -168,19 +170,14 @@ func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Re
 	if _, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin, protocol.RoleMaster); !ok {
 		return
 	}
-	if err := r.ParseMultipartForm(16 << 20); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("업로드 파일 파싱 실패: %v", err))
 		return
 	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "편제표 파일(file)이 첨부되지 않았습니다")
-		return
-	}
-	defer func() { _ = file.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(file, 16<<20))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	headers := append([]*multipart.FileHeader{}, r.MultipartForm.File["files"]...)
+	headers = append(headers, r.MultipartForm.File["file"]...)
+	if len(headers) == 0 {
+		writeError(w, http.StatusBadRequest, "편제표 파일(file 또는 files)이 첨부되지 않았습니다")
 		return
 	}
 	sem, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("semester")))
@@ -188,27 +185,43 @@ func (a *ServerApp) handleImportCurriculumFile(w http.ResponseWriter, r *http.Re
 		sem = 1
 	}
 
-	ext := strings.ToLower(filepath.Ext(header.Filename))
-	var res exporter.CurriculumImportResult
-	switch ext {
-	case ".hwpx":
-		res, err = exporter.ParseCurriculumHWPX(raw, sem)
-	case ".hwp":
-		writeError(w, http.StatusBadRequest, "구형 한글(.hwp) 파일은 직접 읽을 수 없습니다. 한글 프로그램에서 [다른 이름으로 저장 → 한글 표준 문서(.hwpx) 또는 PDF(.pdf)]로 저장 후 업로드해 주세요")
-		return
-	case ".pdf":
-		res, err = exporter.ParseCurriculumPDF(raw, sem)
-	case ".csv":
-		res, err = exporter.ParseCurriculumCSV(raw, sem)
-	case ".xlsx", ".xlsm":
-		res, err = exporter.ParseCurriculumXLSX(raw, sem)
-	default:
-		writeError(w, http.StatusBadRequest, "지원하는 편제표 형식은 엑셀(.xlsx), 한글(.hwpx), PDF(.pdf), CSV(.csv)입니다")
-		return
+	parsedList := make([]exporter.CurriculumImportResult, 0, len(headers))
+	for _, header := range headers {
+		f, err := header.Open()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("파일(%s) 열기 실패: %v", header.Filename, err))
+			return
+		}
+		raw, rErr := io.ReadAll(io.LimitReader(f, 16<<20))
+		_ = f.Close()
+		if rErr != nil {
+			writeError(w, http.StatusBadRequest, rErr.Error())
+			return
+		}
+		ext := strings.ToLower(filepath.Ext(header.Filename))
+		var res exporter.CurriculumImportResult
+		switch ext {
+		case ".hwpx":
+			res, err = exporter.ParseCurriculumHWPX(raw, sem)
+		case ".hwp":
+			writeError(w, http.StatusBadRequest, "구형 한글(.hwp) 파일은 직접 읽을 수 없습니다. 한글 프로그램에서 [다른 이름으로 저장 → 한글 표준 문서(.hwpx) 또는 PDF(.pdf)]로 저장 후 업로드해 주세요")
+			return
+		case ".pdf":
+			res, err = exporter.ParseCurriculumPDF(raw, sem)
+		case ".csv":
+			res, err = exporter.ParseCurriculumCSV(raw, sem)
+		case ".xlsx", ".xlsm":
+			res, err = exporter.ParseCurriculumXLSX(raw, sem)
+		default:
+			writeError(w, http.StatusBadRequest, "지원하는 편제표 형식은 엑셀(.xlsx), 한글(.hwpx), PDF(.pdf), CSV(.csv)입니다")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("파일(%s) 분석 실패: %v", header.Filename, err))
+			return
+		}
+		parsedList = append(parsedList, res)
 	}
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	merged := exporter.MergeCurriculumImports(parsedList, sem)
+	writeJSON(w, http.StatusOK, merged)
 }

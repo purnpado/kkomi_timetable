@@ -145,7 +145,7 @@ export default function CurriculumImportModal({
               className="btn btn-sm"
               onClick={() => onApply(rows, false, applySchoolName ? importResult.schoolName : "")}
             >
-              기존 편제표에 추가
+              기존 편제표에 병합
             </button>
             <button
               type="button"

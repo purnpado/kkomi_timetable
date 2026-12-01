@@ -241,6 +241,9 @@ func ParseCurriculumTableRows(rows [][]string, semester int) (CurriculumImportRe
 	if len(rows) < 2 {
 		return CurriculumImportResult{}, fmt.Errorf("편제표 데이터가 비어 있습니다")
 	}
+	if isNEISCurriculumReport(rows) {
+		return parseNEISCurriculumReportRows(rows)
+	}
 
 	schoolName := ""
 	for r := 0; r < min(4, len(rows)); r++ {

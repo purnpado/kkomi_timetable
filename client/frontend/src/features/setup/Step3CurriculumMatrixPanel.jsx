@@ -9,6 +9,7 @@ import {
   getCurriculumGradeTotals,
   getDailyLimitTotals,
   isNonGradedSubjectRow,
+  mergeImportedCurriculumSubjects,
   SCHOOL_AUTONOMOUS_PRESET,
 } from "../../constants/curriculumPresets2022";
 import { apiFetch } from "../../events/eventStore";
@@ -119,22 +120,23 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     onNotify?.("학교자율시간 추가", "2022 개정 중학교 학교자율시간 과목이 추가되었습니다. 학교 개설 과목명과 시수를 조정해 주세요.");
   };
 
-  const uploadCurriculumFile = async (file, sem) => {
-    if (!file) return;
+  const uploadCurriculumFiles = async (fileList, sem) => {
+    const files = Array.isArray(fileList) ? fileList.filter(Boolean) : fileList ? [fileList] : [];
+    if (files.length === 0) return;
     setUploading(true);
     setUploadError("");
     try {
       const form = new FormData();
-      form.append("file", file);
+      files.forEach((f) => form.append("files", f));
       const res = await apiFetch(serverUrl, `/api/timetable/import-curriculum?semester=${sem}`, user?.id || "", {
         method: "POST",
         body: form,
       });
       if (!res || !Array.isArray(res.subjects) || res.subjects.length === 0) {
-        throw new Error("파일에서 교과목·시수 표를 찾지 못했습니다. 교육청 편제표(.xlsx·.hwpx·.pdf·.csv)인지 확인해 주세요.");
+        throw new Error("파일에서 교과목·시수 표를 찾지 못했습니다. 나이스 편제 보고서 또는 교육청 편제표(.xlsx·.hwpx·.pdf·.csv)인지 확인해 주세요.");
       }
-      setImportFile(file);
-      setImportSemester(sem);
+      setImportFile(files);
+      setImportSemester(res.semester === 2 ? 2 : 1);
       setImportResult(res);
       setImportOpen(true);
     } catch (err) {
@@ -147,17 +149,12 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
   };
 
   const handleApplyImported = (importedRows, replaceAll, detectedSchoolName) => {
-    const nextSubjects = replaceAll ? importedRows : [...subjects, ...importedRows];
+    const nextSubjects = mergeImportedCurriculumSubjects(subjects, importedRows, replaceAll);
     const nextCfg = { ...config, curriculumSubjects: nextSubjects };
-    if (detectedSchoolName) {
-      nextCfg.schoolName = detectedSchoolName;
-    }
+    if (detectedSchoolName) nextCfg.schoolName = detectedSchoolName;
     onChangeConfig(nextCfg);
     setImportOpen(false);
-    onNotify?.(
-      "교육과정 편제표 반영 완료",
-      `${importedRows.length}개 과목이 편제표에 ${replaceAll ? "교체" : "추가"} 반영되었습니다. 상단/하단 저장을 눌러 확정하세요.`
-    );
+    onNotify?.("교육과정 편제표 반영 완료", `${importedRows.length}개 과목이 편제표에 ${replaceAll ? "교체" : "병합"} 반영되었습니다. 저장을 눌러 확정하세요.`);
   };
 
   const updateRow = (idx, updater) => {
@@ -182,9 +179,20 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <input ref={fileInputRef} type="file" accept=".xlsx,.xlsm,.hwpx,.pdf,.csv,.hwp" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadCurriculumFile(f, Number(config?.semester) === 2 ? 2 : 1); e.target.value = ""; }} />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".xlsx,.xlsm,.hwpx,.pdf,.csv,.hwp"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const picked = Array.from(e.target.files || []);
+                if (picked.length > 0) uploadCurriculumFiles(picked, Number(config?.semester) === 2 ? 2 : 1);
+                e.target.value = "";
+              }}
+            />
             <button type="button" className="btn btn-sm btn-primary" disabled={uploading} aria-busy={uploading} onClick={() => fileInputRef.current?.click()}>
-              <Upload size={13} /> {uploading ? "편제표 분석 중..." : "편제표 파일 업로드 (.xlsx·.hwpx·.pdf)"}
+              <Upload size={13} /> {uploading ? "편제표 분석 중..." : "편제표·나이스 보고서 업로드 (다중 선택)"}
             </button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
@@ -470,7 +478,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         onOpenChange={setImportOpen}
         importResult={importResult}
         semester={importSemester}
-        onReparseSemester={(nextSem) => importFile && uploadCurriculumFile(importFile, nextSem)}
+        onReparseSemester={(nextSem) => importFile && uploadCurriculumFiles(importFile, nextSem)}
         onApply={handleApplyImported}
       />
     </div>

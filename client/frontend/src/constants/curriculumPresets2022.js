@@ -1,5 +1,30 @@
 // 2022 개정 교육과정 중·고등학교 표준 편제표 프리셋, 요일 시수 프리셋 및 학교 초기 설정 5단계 진행률 계산기
 
+export function mergeImportedCurriculumSubjects(existingSubjects = [], importedRows = [], replaceAll = true) {
+  if (replaceAll) return importedRows;
+  const merged = existingSubjects.map((s) => ({
+    ...s,
+    gradeHours: { ...(s.gradeHours || {}) },
+    gradeHasExam: { ...(s.gradeHasExam || {}) },
+    isFreeSemester: { ...(s.isFreeSemester || {}) },
+  }));
+  importedRows.forEach((imp) => {
+    const idx = merged.findIndex((m) => m.subject === imp.subject && m.group === imp.group);
+    if (idx >= 0) {
+      [1, 2, 3].forEach((g) => {
+        if (Number(imp.gradeHours?.[g] || 0) > 0) {
+          merged[idx].gradeHours[g] = Number(imp.gradeHours[g]);
+          if (imp.gradeHasExam && g in imp.gradeHasExam) merged[idx].gradeHasExam[g] = imp.gradeHasExam[g];
+          if (imp.isFreeSemester && g in imp.isFreeSemester) merged[idx].isFreeSemester[g] = imp.isFreeSemester[g];
+        }
+      });
+    } else {
+      merged.push(imp);
+    }
+  });
+  return merged;
+}
+
 export const DEFAULT_SCHOOL_DEPARTMENTS = [
   "교무기획부",
   "교육연구부",
