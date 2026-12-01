@@ -1,34 +1,15 @@
 // apricot-paddle 전문가 모드의 교과 시수 배정 시뮬레이션 알고리즘 및 꼬미시간 TeachingLoad 변환기
-import { deriveShortSubject } from "../../constants/curriculum2022";
 import { effectiveItinerantType } from "../admin-remote/TeacherItinerantField";
+import {
+  convertPlanToTeachingLoads,
+  GRADE_PREF_OPTIONS,
+  homeroomMatchBonus,
+  isTeacherHomeroomSlot,
+  PLAN_MODES,
+  TEACHER_PALETTE,
+} from "./expertLoadHomeroom";
 
-export const PLAN_MODES = [
-  { key: "COMMON_EVAL", label: "평가 같이 보기", desc: "쪼갠 반(분반)이 있어도 한 학년 전 학급에 출제 담당 교사가 들어가도록 배정합니다." },
-  { key: "EVEN_HOURS", label: "시수 고르게", desc: "담임·보직·순회 시수를 반영한 환산 시수 편차를 최소화합니다." },
-  { key: "MIN_GRADES", label: "준비 학년 줄이기", desc: "두 학년 이상 걸치는(걸치기) 교사 수를 최소화해 수업 준비 부담을 줄입니다." },
-  { key: "NO_SPLIT", label: "반 안 나누기", desc: "한 반을 두 선생님이 나눠 맡는 분반(3+1, 2+2)을 최소화합니다." },
-  { key: "ALTERNATIVE", label: "다른 대안", desc: "가능한 범위에서 다른 교사 배정 조합을 탐색합니다." },
-];
-
-export const GRADE_PREF_OPTIONS = [
-  { value: "DEDICATED", label: "전담", score: 120 },
-  { value: "REQUIRED", label: "필수", score: 100 },
-  { value: "FIRST", label: "1순위", score: 75 },
-  { value: "SECOND", label: "2순위", score: 45 },
-  { value: "OK", label: "가능", score: 20 },
-  { value: "AVOID", label: "기피", score: -45 },
-  { value: "FORBIDDEN", label: "불가", score: -9999 },
-];
-
-export const TEACHER_PALETTE = [
-  { bg: "#edf2ff", border: "#4c6ef5", text: "#1e3a8a", strip: "#3b5bdb" },
-  { bg: "#e6fcf5", border: "#12b886", text: "#087f5b", strip: "#099268" },
-  { bg: "#fff9db", border: "#fab005", text: "#9c4221", strip: "#e67700" },
-  { bg: "#fff5f5", border: "#fa5252", text: "#9b1c1c", strip: "#e03131" },
-  { bg: "#f3f0ff", border: "#7950f2", text: "#4c1d95", strip: "#6741d9" },
-  { bg: "#e7f5ff", border: "#228be6", text: "#0c4a6e", strip: "#1c7ed6" },
-  { bg: "#f1f5f9", border: "#64748b", text: "#1e293b", strip: "#475569" },
-];
+export { convertPlanToTeachingLoads, GRADE_PREF_OPTIONS, PLAN_MODES, TEACHER_PALETTE };
 
 function prefScore(pref) {
   return GRADE_PREF_OPTIONS.find((o) => o.value === pref)?.score ?? 20;
@@ -153,6 +134,19 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     }
   });
 
+  // 1-b. 미고정 반 중 본인 담임 학급은 최우선으로 담임 교사에게 선배치 (불가 설정 시 제외)
+  slots.forEach((sl) => {
+    if (assignments[sl.key]) return;
+    const hrTeacher = (teachersConfig || []).find(
+      (t) => isTeacherHomeroomSlot(t, sl) && (t.gradePrefs?.[sl.grade] || "OK") !== "FORBIDDEN"
+    );
+    if (hrTeacher) {
+      assignments[sl.key] = [{ teacherId: hrTeacher.id, hours: sl.hours }];
+      teacherHours[hrTeacher.id] += sl.hours;
+      teacherGrades[hrTeacher.id].add(sl.grade);
+    }
+  });
+
   const maxGradesGlobal = Number(principles?.maxGradesPerTeacher || 1);
   const allowSplit31 = principles?.allowSplit31 !== false;
   const allowSplit22 = principles?.allowSplit22 !== false;
@@ -206,7 +200,7 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
       const curGradeCount = teacherGrades[t.id].size;
       const nextGradeCount = hasThisGrade ? curGradeCount : curGradeCount + 1;
 
-      let score = prefScore(pref) * 2 + remain * evenWeight;
+      let score = prefScore(pref) * 2 + remain * evenWeight + homeroomMatchBonus(t, sl);
       // 1교사 1학년 집중 전담 원칙:
       // 1) 이미 이 학년을 맡고 있고 목표 시수에 여유가 있으면 최우선 집중 배정
       if (hasThisGrade) {
@@ -275,19 +269,28 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
   }
 
   // 3-b) 시수 편차 줄이기 (전반 통째 이동 먼저 시도, 남는 편차는 분반으로 조정)
+  const protectMultiGrade = mode === "MIN_GRADES" || (improvements?.multiGrade || 0) > 0;
+  const splitImp = Number(improvements?.splitCount || 0);
+  const evenImp = Number(improvements?.evenDiff || 0);
+  const maxAllowedDelta = evenImp >= 2 ? 0 : evenImp === 1 ? 1 : protectMultiGrade ? 2 : 1;
+
   for (let step = 0; step < 32; step += 1) {
     const diffs = (teachersConfig || []).map((t) => ({ id: t.id, delta: (teacherHours[t.id] || 0) - (targets[t.id] || 0) }));
     diffs.sort((a, b) => b.delta - a.delta);
     const over = diffs[0];
     const under = diffs[diffs.length - 1];
     if (!over || !under || over.delta <= 0 || under.delta >= 0) break;
+    if (over.delta - under.delta <= maxAllowedDelta) break;
 
     let improved = false;
-    // 전체 반 통째 이동 (같은 학년 소속/무배정 교사 우선 → 불가 시 걸치기 이동)
+    // 전체 반 통째 이동 (같은 학년 소속/무배정 교사 우선 → 걸치기 보호 모드에서는 새 걸치기 차단)
     const moveCandidates = unlocked.filter((sl) => {
       const cur = assignments[sl.key];
       if (!cur || cur.length !== 1 || cur[0].teacherId !== over.id) return false;
+      if (isTeacherHomeroomSlot(tMap[over.id], sl)) return false;
       if ((tMap[under.id]?.gradePrefs?.[sl.grade] || "OK") === "FORBIDDEN") return false;
+      const createsNewMulti = teacherGrades[under.id].size > 0 && !teacherGrades[under.id].has(sl.grade);
+      if (protectMultiGrade && createsNewMulti && (improvements?.multiGrade || 0) >= 1) return false;
       return (
         sl.hours <= over.delta - under.delta &&
         Math.abs(over.delta - sl.hours) + Math.abs(under.delta + sl.hours) < Math.abs(over.delta) + Math.abs(under.delta)
@@ -309,16 +312,21 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     if (improved) continue;
 
     if (!canSplit) break;
-    // 분반(3+1, 2+2 또는 일반 분할)으로 잔여 시수 맞추기
-    const splitAllowance = mode === "NO_SPLIT" ? 0 : 999;
+    // 분반(3+1, 2+2 또는 일반 분할)으로 잔여 시수 맞추기 (분반 개선 가중치 반영)
+    const splitAllowance = mode === "NO_SPLIT" || splitImp >= 2 ? 0 : splitImp === 1 ? 1 : mode === "MIN_GRADES" ? 1 : 999;
     const currentSplits = unlocked.filter((sl) => (assignments[sl.key]?.length || 0) > 1).length;
     if (currentSplits >= splitAllowance) break;
 
     let didSplit = false;
-    for (const sl of unlocked) {
+    const splitCandidates = unlocked.filter((sl) => {
       const cur = assignments[sl.key];
-      if (!cur || cur.length !== 1 || cur[0].teacherId !== over.id || sl.hours < 2) continue;
-      if ((tMap[under.id]?.gradePrefs?.[sl.grade] || "OK") === "FORBIDDEN") continue;
+      if (!cur || cur.length !== 1 || cur[0].teacherId !== over.id || sl.hours < 2) return false;
+      if ((tMap[under.id]?.gradePrefs?.[sl.grade] || "OK") === "FORBIDDEN") return false;
+      const createsNewMulti = teacherGrades[under.id].size > 0 && !teacherGrades[under.id].has(sl.grade);
+      if (protectMultiGrade && createsNewMulti) return false;
+      return true;
+    });
+    for (const sl of splitCandidates) {
       const need = Math.min(over.delta, -under.delta, sl.hours - 1);
       let give = need;
       if (sl.hours === 4) {
@@ -447,52 +455,4 @@ export function solveAllPlans(params) {
     plans[m.key] = solveSingleMode({ ...params, mode: m.key });
   });
   return plans;
-}
-
-// 선택된 전문가 모드 배정안을 꼬미시간 TeachingLoad 배열로 무손실 변환합니다.
-export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback = "교과", blockHours = 1 }) {
-  if (!plan) return [];
-  const grouped = new Map();
-  (plan.slots || []).forEach((sl) => {
-    const parts = plan.assignments?.[sl.key] || [];
-    const subj = (sl.subject || subjectFallback).trim();
-    parts.forEach((part) => {
-      if (!part.teacherId || Number(part.hours || 0) <= 0) return;
-      const gKey = `${part.teacherId}__${sl.grade}__${subj}`;
-      if (!grouped.has(gKey)) {
-        grouped.set(gKey, {
-          teacherId: part.teacherId,
-          grade: Number(sl.grade),
-          subject: subj,
-          shortSubject: deriveShortSubject(subj),
-          blockHours: Math.max(1, Number(blockHours) || 1),
-          classHours: {},
-        });
-      }
-      const row = grouped.get(gKey);
-      row.classHours[sl.className] = (row.classHours[sl.className] || 0) + Number(part.hours);
-    });
-  });
-  // 시수 여분이 있는 교사에게 배분된 창체·스포츠·자유학기 수업도 마스터 시수표에 함께 반영
-  (plan.extraAssignments || []).forEach((ex) => {
-    const hrs = Math.max(0, Number(ex.hours || 0));
-    if (!ex.teacherId || hrs <= 0) return;
-    const g = Number(ex.grade || 1);
-    const subj = String(ex.title || "창체").trim();
-    const gKey = `${ex.teacherId}__${g}__${subj}`;
-    if (!grouped.has(gKey)) {
-      grouped.set(gKey, { teacherId: ex.teacherId, grade: g, subject: subj, shortSubject: deriveShortSubject(subj), blockHours: 1, classHours: {} });
-    }
-    const row = grouped.get(gKey);
-    const gCfg = (gradeConfigs || []).find((x) => Number(x.grade) === g);
-    const clsCnt = Math.max(1, Number(gCfg?.classCount || 1));
-    for (let i = 0; i < hrs; i += 1) {
-      const cls = `${g}-${(i % clsCnt) + 1}`;
-      row.classHours[cls] = (row.classHours[cls] || 0) + 1;
-    }
-  });
-  return Array.from(grouped.values()).map((row) => ({
-    ...row,
-    totalHours: Object.values(row.classHours).reduce((s, h) => s + Number(h || 0), 0),
-  }));
 }

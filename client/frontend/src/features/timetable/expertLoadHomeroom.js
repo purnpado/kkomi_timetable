@@ -1,0 +1,113 @@
+// 교과 시수 배정 시뮬레이터 상수 및 담임 학급·학년 우선 배정 유틸리티
+import { deriveShortSubject } from "../../constants/curriculum2022";
+
+export const PLAN_MODES = [
+  { key: "COMMON_EVAL", label: "평가 같이 보기", desc: "쪼갠 반(분반)이 있어도 한 학년 전 학급에 출제 담당 교사가 들어가도록 배정합니다." },
+  { key: "EVEN_HOURS", label: "시수 고르게", desc: "담임·보직·순회 시수를 반영한 환산 시수 편차를 최소화합니다." },
+  { key: "MIN_GRADES", label: "준비 학년 줄이기", desc: "두 학년 이상 걸치는(걸치기) 교사 수를 최소화해 수업 준비 부담을 줄입니다." },
+  { key: "NO_SPLIT", label: "반 안 나누기", desc: "한 반을 두 선생님이 나눠 맡는 분반(3+1, 2+2)을 최소화합니다." },
+  { key: "ALTERNATIVE", label: "다른 대안", desc: "가능한 범위에서 다른 교사 배정 조합을 탐색합니다." },
+];
+
+export const GRADE_PREF_OPTIONS = [
+  { value: "DEDICATED", label: "전담", score: 120 },
+  { value: "REQUIRED", label: "필수", score: 100 },
+  { value: "FIRST", label: "1순위", score: 75 },
+  { value: "SECOND", label: "2순위", score: 45 },
+  { value: "OK", label: "가능", score: 20 },
+  { value: "AVOID", label: "기피", score: -45 },
+  { value: "FORBIDDEN", label: "불가", score: -9999 },
+];
+
+export const TEACHER_PALETTE = [
+  { bg: "#edf2ff", border: "#4c6ef5", text: "#1e3a8a", strip: "#3b5bdb" },
+  { bg: "#e6fcf5", border: "#12b886", text: "#087f5b", strip: "#099268" },
+  { bg: "#fff9db", border: "#fab005", text: "#9c4221", strip: "#e67700" },
+  { bg: "#fff5f5", border: "#fa5252", text: "#9b1c1c", strip: "#e03131" },
+  { bg: "#f3f0ff", border: "#7950f2", text: "#4c1d95", strip: "#6741d9" },
+  { bg: "#e7f5ff", border: "#228be6", text: "#0c4a6e", strip: "#1c7ed6" },
+  { bg: "#f1f5f9", border: "#64748b", text: "#1e293b", strip: "#475569" },
+];
+
+export function parseHomeroomGrade(homeroomClass) {
+  const m = String(homeroomClass || "").trim().match(/^(\d+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+export function buildDefaultGradePrefs(teacher) {
+  const hrGrade = parseHomeroomGrade(teacher?.homeroomClass);
+  if (hrGrade >= 1 && hrGrade <= 3) {
+    return {
+      1: hrGrade === 1 ? "FIRST" : "OK",
+      2: hrGrade === 2 ? "FIRST" : "OK",
+      3: hrGrade === 3 ? "FIRST" : "OK",
+    };
+  }
+  return { 1: "OK", 2: "OK", 3: "OK" };
+}
+
+// 슬롯(학년·학급)과 교사의 담임 일치도에 따른 우선 배정 가중치를 반환합니다.
+export function homeroomMatchBonus(teacher, slot) {
+  const hrClass = String(teacher?.homeroomClass || "").trim();
+  if (!hrClass) return 0;
+  if (hrClass === String(slot?.className || "").trim()) {
+    return 520; // 본인 담임 학급 최우선
+  }
+  const hrGrade = parseHomeroomGrade(hrClass);
+  if (hrGrade > 0 && hrGrade === Number(slot?.grade || 0)) {
+    return 180; // 본인 담임 학년 우선
+  }
+  return 0;
+}
+
+export function isTeacherHomeroomSlot(teacher, slot) {
+  const hrClass = String(teacher?.homeroomClass || "").trim();
+  return Boolean(hrClass) && hrClass === String(slot?.className || "").trim();
+}
+
+// 선택된 전문가 모드 배정안을 꼬미시간 TeachingLoad 배열로 무손실 변환합니다.
+export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback = "교과", blockHours = 1 }) {
+  if (!plan) return [];
+  const grouped = new Map();
+  (plan.slots || []).forEach((sl) => {
+    const parts = plan.assignments?.[sl.key] || [];
+    const subj = (sl.subject || subjectFallback).trim();
+    parts.forEach((part) => {
+      if (!part.teacherId || Number(part.hours || 0) <= 0) return;
+      const gKey = `${part.teacherId}__${sl.grade}__${subj}`;
+      if (!grouped.has(gKey)) {
+        grouped.set(gKey, {
+          teacherId: part.teacherId,
+          grade: Number(sl.grade),
+          subject: subj,
+          shortSubject: deriveShortSubject(subj),
+          blockHours: Math.max(1, Number(blockHours) || 1),
+          classHours: {},
+        });
+      }
+      const row = grouped.get(gKey);
+      row.classHours[sl.className] = (row.classHours[sl.className] || 0) + Number(part.hours);
+    });
+  });
+  (plan.extraAssignments || []).forEach((ex) => {
+    const hrs = Math.max(0, Number(ex.hours || 0));
+    if (!ex.teacherId || hrs <= 0) return;
+    const g = Number(ex.grade || 1);
+    const subj = String(ex.title || "창체").trim();
+    const gKey = `${ex.teacherId}__${g}__${subj}`;
+    if (!grouped.has(gKey)) {
+      grouped.set(gKey, { teacherId: ex.teacherId, grade: g, subject: subj, shortSubject: deriveShortSubject(subj), blockHours: 1, classHours: {} });
+    }
+    const row = grouped.get(gKey);
+    const gCfg = (gradeConfigs || []).find((x) => Number(x.grade) === g);
+    const clsCnt = Math.max(1, Number(gCfg?.classCount || 1));
+    for (let i = 0; i < hrs; i += 1) {
+      const cls = `${g}-${(i % clsCnt) + 1}`;
+      row.classHours[cls] = (row.classHours[cls] || 0) + 1;
+    }
+  });
+  return Array.from(grouped.values()).map((row) => ({
+    ...row,
+    totalHours: Object.values(row.classHours).reduce((s, h) => s + Number(h || 0), 0),
+  }));
+}

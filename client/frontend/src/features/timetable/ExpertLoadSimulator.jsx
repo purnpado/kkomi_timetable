@@ -10,6 +10,7 @@ import {
   solveAllPlans,
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
+import { buildDefaultGradePrefs } from "./expertLoadHomeroom";
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
@@ -88,7 +89,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
         maxHours: rule.maxHours ?? "",
         multiGradePref: rule.multiGradePref ?? "OK",
         primaryAllowed: rule.primaryAllowed !== false,
-        gradePrefs: rule.gradePrefs || { 1: "OK", 2: "OK", 3: "OK" },
+        gradePrefs: rule.gradePrefs || buildDefaultGradePrefs(t),
       };
     });
   }, [matchedTeachers, teacherRules]);

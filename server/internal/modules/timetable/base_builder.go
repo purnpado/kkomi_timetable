@@ -307,14 +307,20 @@ func (s *Service) AutoGenerateBaseTimetable(grades []int, classesPerGrade int, c
 						if iSoft != jSoft {
 							return !iSoft
 						}
-						if teacherLoad[cands[i].ID] != teacherLoad[cands[j].ID] {
-							return teacherLoad[cands[i].ID] < teacherLoad[cands[j].ID]
+						// 담임 학급 최우선(부하 편차 2시간 이내 허용) -> 담임 학년 우선(부하 편차 1시간 이내 허용) -> 부하 적은 순
+						iRank := homeroomPriorityRank(cands[i].HomeroomClass, className, g)
+						jRank := homeroomPriorityRank(cands[j].HomeroomClass, className, g)
+						loadDiff := teacherLoad[cands[i].ID] - teacherLoad[cands[j].ID]
+						if iRank != jRank {
+							if iRank > jRank && loadDiff <= iRank {
+								return true
+							}
+							if jRank > iRank && -loadDiff <= jRank {
+								return false
+							}
 						}
-						// 담임 학급 수업 우선 배정 가중치
-						iHomeroom := cands[i].HomeroomClass == className
-						jHomeroom := cands[j].HomeroomClass == className
-						if iHomeroom != jHomeroom {
-							return iHomeroom
+						if loadDiff != 0 {
+							return loadDiff < 0
 						}
 						return cands[i].ID < cands[j].ID
 					})
@@ -457,4 +463,19 @@ func subjectToCode(subject string, grade int) string {
 	default:
 		return fmt.Sprintf("SUB%d01", grade)
 	}
+}
+
+// homeroomPriorityRank는 교사의 담임 학급 일치(2) > 담임 학년 일치(1) > 기타(0) 우선순위를 반환합니다.
+func homeroomPriorityRank(homeroomClass, targetClass string, targetGrade int) int {
+	hr := strings.TrimSpace(homeroomClass)
+	if hr == "" {
+		return 0
+	}
+	if hr == strings.TrimSpace(targetClass) {
+		return 2
+	}
+	if strings.HasPrefix(hr, fmt.Sprintf("%d-", targetGrade)) {
+		return 1
+	}
+	return 0
 }
