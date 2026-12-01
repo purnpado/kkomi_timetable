@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { BookOpenCheck, ChevronDown, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { BookOpenCheck, ChevronDown, Download, Plus, Sparkles, Upload } from "lucide-react";
 import { getAllSubjects, getCurriculumGroups } from "../../constants/curriculum2022";
 import {
   cloneCurriculumPreset,
@@ -8,7 +8,6 @@ import {
   FREE_SEMESTER_ACTIVITIES_PRESET,
   getCurriculumGradeTotals,
   getDailyLimitTotals,
-  isNonGradedSubjectRow,
   mergeImportedCurriculumSubjects,
   SCHOOL_AUTONOMOUS_PRESET,
 } from "../../constants/curriculumPresets2022";
@@ -17,11 +16,36 @@ import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import CurriculumImportModal from "./CurriculumImportModal";
 import Step3AddSubjectFold from "./Step3AddSubjectFold";
+import Step3SubjectTable from "./Step3SubjectTable";
 
-// Step3CurriculumMatrixPanel은 3단계(2022 개정 교육과정 편제표 매트릭스·학년별 기준 시수 대조·지필평가 여부) 설정 패널입니다.
+function readSemSubjects(config, sem) {
+  const semMap = config?.semesterCurriculums || {};
+  const explicit = semMap[sem] ?? semMap[String(sem)];
+  if (Array.isArray(explicit)) return explicit;
+  const activeCfgSem = Number(config?.semester) === 2 ? 2 : 1;
+  if (sem === activeCfgSem) return config?.curriculumSubjects || [];
+  return [];
+}
+
+function cloneSubjectList(list) {
+  return (list || []).map((row) => ({
+    ...row,
+    gradeHours: { ...(row.gradeHours || {}) },
+    gradeHasExam: { ...(row.gradeHasExam || {}) },
+    isFreeSemester: { ...(row.isFreeSemester || {}) },
+  }));
+}
+
+// Step3CurriculumMatrixPanel은 3단계(1·2학기 분리 교육과정 편제표 매트릭스·학년별 기준 시수 대조·지필평가 여부) 설정 패널입니다.
 export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, onChangeConfig, onNotify }) {
   const schoolLevel = config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH";
-  const subjects = config?.curriculumSubjects || [];
+  const configSem = Number(config?.semester) === 2 ? 2 : 1;
+  const [activeSem, setActiveSem] = useState(configSem);
+
+  const sem1Subjects = useMemo(() => readSemSubjects(config, 1), [config]);
+  const sem2Subjects = useMemo(() => readSemSubjects(config, 2), [config]);
+  const subjects = activeSem === 2 ? sem2Subjects : sem1Subjects;
+
   const allLevelSubjects = useMemo(() => getAllSubjects(schoolLevel), [schoolLevel]);
   const groupNames = useMemo(
     () => [...getCurriculumGroups(schoolLevel).map((g) => g.group), "학교자율시간", "자유학기", "창체", "기타"],
@@ -30,7 +54,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
 
   const fileInputRef = useRef(null);
   const [importFile, setImportFile] = useState(null);
-  const [importSemester, setImportSemester] = useState(Number(config?.semester) === 2 ? 2 : 1);
+  const [importSemester, setImportSemester] = useState(activeSem);
   const [importResult, setImportResult] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -41,13 +65,37 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
 
   const isGradeFree = (g) => subjects.some((s) => Boolean(s?.isFreeSemester?.[g]));
 
-  const handleLoadPreset = (targetLevel) => {
-    onChangeConfig({
+  const commitSemSubjects = (nextList, targetSem = activeSem, extraCfg = {}) => {
+    const nextSemMap = {
+      1: targetSem === 1 ? nextList : sem1Subjects,
+      2: targetSem === 2 ? nextList : sem2Subjects,
+    };
+    const nextCfg = {
       ...config,
-      schoolLevel: targetLevel,
-      curriculumSubjects: cloneCurriculumPreset(targetLevel),
-    });
-    onNotify?.("2022 표준 편제표 적용", `${targetLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표를 불러왔습니다. 학교 실정에 맞게 시수를 조정한 뒤 저장하세요.`);
+      ...extraCfg,
+      semesterCurriculums: nextSemMap,
+    };
+    const effSem = Number(nextCfg.semester) === 2 ? 2 : 1;
+    if (targetSem === effSem) {
+      nextCfg.curriculumSubjects = nextList;
+    }
+    onChangeConfig(nextCfg);
+  };
+
+  const handleLoadPreset = (targetLevel) => {
+    commitSemSubjects(cloneCurriculumPreset(targetLevel), activeSem, { schoolLevel: targetLevel });
+    onNotify?.("2022 표준 편제표 적용", `${activeSem}학기에 ${targetLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표를 불러왔습니다. 학교 실정에 맞게 시수를 조정한 뒤 저장하세요.`);
+  };
+
+  const handleCopyFromOtherSem = () => {
+    const otherSem = activeSem === 1 ? 2 : 1;
+    const src = otherSem === 1 ? sem1Subjects : sem2Subjects;
+    if (src.length === 0) {
+      onNotify?.("복사할 편제 없음", `${otherSem}학기에 등록된 과목이 없습니다.`, true);
+      return;
+    }
+    commitSemSubjects(cloneSubjectList(src), activeSem);
+    onNotify?.(`${otherSem}학기 편제 복사 완료`, `${otherSem}학기 ${src.length}개 과목을 ${activeSem}학기로 복사했습니다. 자유학기·집중이수 과목만 조정해 주세요.`);
   };
 
   const toggleFreeSemester = (g, enabled) => {
@@ -56,7 +104,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
       isFreeSemester: { ...(item.isFreeSemester || {}), [g]: enabled },
       gradeHasExam: { ...(item.gradeHasExam || {}), [g]: enabled ? false : item.gradeHasExam?.[g] ?? false },
     }));
-    onChangeConfig({ ...config, curriculumSubjects: next });
+    commitSemSubjects(next);
   };
 
   const handleAddFreeSemesterActivities = (targetGrade = 1) => {
@@ -65,7 +113,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
     FREE_SEMESTER_ACTIVITIES_PRESET.forEach((act) => {
       if (!existingNames.has(act.subject)) {
         additions.push({
-          id: `${act.id}-${Date.now()}`,
+          id: `${act.id}-${activeSem}-${Date.now()}`,
           group: act.group,
           subject: act.subject,
           shortSubject: act.shortSubject,
@@ -87,37 +135,37 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
           }
         : item
     );
-    onChangeConfig({ ...config, curriculumSubjects: [...updated, ...additions] });
-    onNotify?.("자유학기 4대 활동 추가", `${targetGrade}학년에 자유학기(주제선택·진로탐색·예술·체육·동아리) 과목이 추가되었습니다.`);
+    commitSemSubjects([...updated, ...additions]);
+    onNotify?.("자유학기 4대 활동 추가", `${activeSem}학기 ${targetGrade}학년에 자유학기(주제선택·진로탐색·예술·체육·동아리) 과목이 추가되었습니다.`);
   };
 
   const handleAddCreativeActivity = (preset) => {
     if (subjects.some((s) => s.subject === preset.subject)) {
-      onNotify?.("이미 등록된 항목", `'${preset.subject}' 항목이 이미 편제표에 있습니다.`);
+      onNotify?.("이미 등록된 항목", `${activeSem}학기 편제표에 '${preset.subject}' 항목이 이미 있습니다.`);
       return;
     }
     const entry = {
       ...preset,
-      id: `${preset.id}-${Date.now()}`,
+      id: `${preset.id}-${activeSem}-${Date.now()}`,
       gradeHours: { ...preset.gradeHours },
       gradeHasExam: { 1: false, 2: false, 3: false },
       isFreeSemester: {},
       dedicatedRoom: "",
     };
-    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
-    onNotify?.("창체 영역 추가", `'${preset.subject}(${preset.shortSubject})' 항목이 성적 미산출로 추가되었습니다.`);
+    commitSemSubjects([...subjects, entry]);
+    onNotify?.("창체 영역 추가", `${activeSem}학기에 '${preset.subject}(${preset.shortSubject})' 항목이 추가되었습니다.`);
   };
 
   const handleAddSchoolAutonomousTime = () => {
     const entry = {
       ...SCHOOL_AUTONOMOUS_PRESET,
-      id: `mid-auto-${Date.now()}`,
+      id: `mid-auto-${activeSem}-${Date.now()}`,
       gradeHours: { ...SCHOOL_AUTONOMOUS_PRESET.gradeHours },
       gradeHasExam: { ...SCHOOL_AUTONOMOUS_PRESET.gradeHasExam },
       isFreeSemester: {},
     };
-    onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] });
-    onNotify?.("학교자율시간 추가", "2022 개정 중학교 학교자율시간 과목이 추가되었습니다. 학교 개설 과목명과 시수를 조정해 주세요.");
+    commitSemSubjects([...subjects, entry]);
+    onNotify?.("학교자율시간 추가", `${activeSem}학기에 학교자율시간 과목이 추가되었습니다. 개설 과목명과 시수를 조정해 주세요.`);
   };
 
   const uploadCurriculumFiles = async (fileList, sem) => {
@@ -149,17 +197,18 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
   };
 
   const handleApplyImported = (importedRows, replaceAll, detectedSchoolName) => {
-    const nextSubjects = mergeImportedCurriculumSubjects(subjects, importedRows, replaceAll);
-    const nextCfg = { ...config, curriculumSubjects: nextSubjects };
-    if (detectedSchoolName) nextCfg.schoolName = detectedSchoolName;
-    onChangeConfig(nextCfg);
+    const targetSem = importSemester === 2 ? 2 : 1;
+    const baseList = targetSem === 2 ? sem2Subjects : sem1Subjects;
+    const nextSubjects = mergeImportedCurriculumSubjects(baseList, importedRows, replaceAll);
+    const extraCfg = detectedSchoolName ? { schoolName: detectedSchoolName } : {};
+    commitSemSubjects(nextSubjects, targetSem, extraCfg);
+    setActiveSem(targetSem);
     setImportOpen(false);
-    onNotify?.("교육과정 편제표 반영 완료", `${importedRows.length}개 과목이 편제표에 ${replaceAll ? "교체" : "병합"} 반영되었습니다. 저장을 눌러 확정하세요.`);
+    onNotify?.(`${targetSem}학기 편제표 반영 완료`, `${importedRows.length}개 과목이 ${targetSem}학기 편제표에 ${replaceAll ? "교체" : "병합"} 반영되었습니다. 저장을 눌러 확정하세요.`);
   };
 
   const updateRow = (idx, updater) => {
-    const next = subjects.map((row, i) => (i === idx ? updater(row) : row));
-    onChangeConfig({ ...config, curriculumSubjects: next });
+    commitSemSubjects(subjects.map((row, i) => (i === idx ? updater(row) : row)));
   };
 
   return (
@@ -168,17 +217,29 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         <div className="setup-section-head">
           <div>
             <h3 style={{ margin: 0, fontSize: 15.5, display: "flex", alignItems: "center", gap: 6 }}>
-              <BookOpenCheck size={16} color="#3b5bdb" /> 3-1. 2022 개정 교육과정 편제표 · 주당 시수 대조
+              <BookOpenCheck size={16} color="#3b5bdb" /> 3-1. {activeSem}학기 2022 개정 교육과정 편제표 · 주당 시수 대조
               <HelpTip
-                label="편제표 자동 연동"
-                text="교육청 편제표(.xlsx·.hwpx·.pdf·.csv)를 올리거나 표준 편제를 불러오면 2단계 요일 기준 시수와 자동 대조되며 5단계 교과별 시수 배분의 기본값이 됩니다."
+                label="학기별 편제표 분리 관리"
+                text="1학기와 2학기 편제표(자유학기제·집중이수 과목 등)를 학기별로 따로 편집·저장합니다. 1단계에서 선택한 현재 학기 편제표가 시간표 편성 및 시험감독 과목에 자동 연동됩니다."
               />
             </h3>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              학교 편제표 파일을 바로 올리거나, 오른쪽 메뉴에서 2022 표준 편제표를 불러와 시작하세요.
+              1학기·2학기 탭을 전환하여 학기별 편제와 자유학기제 여부를 구분해 관리하세요. (현재 운영 학기: <b>{configSem}학기</b>)
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="segmented-control" role="group" aria-label="편제표 학기 전환">
+              {[1, 2].map((sem) => (
+                <button
+                  key={sem}
+                  type="button"
+                  className={`segmented-btn ${activeSem === sem ? "active" : ""}`}
+                  onClick={() => setActiveSem(sem)}
+                >
+                  {sem}학기 편제
+                </button>
+              ))}
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -187,12 +248,12 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
               style={{ display: "none" }}
               onChange={(e) => {
                 const picked = Array.from(e.target.files || []);
-                if (picked.length > 0) uploadCurriculumFiles(picked, Number(config?.semester) === 2 ? 2 : 1);
+                if (picked.length > 0) uploadCurriculumFiles(picked, activeSem);
                 e.target.value = "";
               }}
             />
             <button type="button" className="btn btn-sm btn-primary" disabled={uploading} aria-busy={uploading} onClick={() => fileInputRef.current?.click()}>
-              <Upload size={13} /> {uploading ? "편제표 분석 중..." : "편제표·나이스 보고서 업로드 (다중 선택)"}
+              <Upload size={13} /> {uploading ? "편제표 분석 중..." : `${activeSem}학기 편제표·나이스 보고서 업로드`}
             </button>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
@@ -202,7 +263,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content className="radix-menu-content" align="end" sideOffset={6}>
-                  <DropdownMenu.Label className="radix-menu-label">표준 편제표 바로 채우기</DropdownMenu.Label>
+                  <DropdownMenu.Label className="radix-menu-label">{activeSem}학기 표준 편제표 채우기</DropdownMenu.Label>
                   <DropdownMenu.Item className="radix-menu-item" onSelect={() => handleLoadPreset("MIDDLE")}>
                     <Sparkles size={13} color="#3b5bdb" /> 2022 중학교 표준 편제 불러오기
                   </DropdownMenu.Item>
@@ -268,7 +329,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
 
         {schoolLevel === "MIDDLE" && (
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
-            <b style={{ fontSize: 12.5, color: "#0f172a" }}>자유학기제(지필 미실시) 지정:</b>
+            <b style={{ fontSize: 12.5, color: "#0f172a" }}>{activeSem}학기 자유학기제(지필 미실시) 지정:</b>
             {[1, 2, 3].map((g) => (
               <SwitchToggle
                 key={g}
@@ -291,7 +352,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
             return (
               <div key={g} style={{ padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface-alt)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                  <b style={{ fontSize: 13 }}>{g}학년 ({clsCnt}학급)</b>
+                  <b style={{ fontSize: 13 }}>{activeSem}학기 {g}학년 ({clsCnt}학급)</b>
                   <span className={`badge badge-${tone}`} style={{ fontVariantNumeric: "tabular-nums" }}>
                     {cSum}/{dSum}h · {label}
                   </span>
@@ -306,163 +367,17 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         </div>
       </div>
 
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 15 }}>3-2. 교과목 편제표 상세 편집 ({subjects.length}과목)</h3>
-          <span className="badge badge-gray">성적산출 · 지필/수행100% 설정이 교내 시험감독 과목 목록과 자동 연동됩니다</span>
-        </div>
-
-        <div style={{ maxHeight: 360, overflowY: "auto", marginBottom: 12 }}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>교과군</th>
-                <th>과목명 (단축)</th>
-                <th style={{ width: 64 }}>1학년</th>
-                <th style={{ width: 64 }}>2학년</th>
-                <th style={{ width: 64 }}>3학년</th>
-                <th>총 시수</th>
-                <th>성적</th>
-                <th>평가 방식 (클릭 전환)</th>
-                <th>특별실 / 연강</th>
-                <th>삭제</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subjects.length === 0 ? (
-                <tr>
-                  <td colSpan={10} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
-                    등록된 편제 과목이 없습니다. 상단의 [2022 표준 편제 불러오기]를 누르거나 아래에서 직접 추가하세요.
-                  </td>
-                </tr>
-              ) : (
-                subjects.map((row, idx) => {
-                  const totalSchoolHrs = [1, 2, 3].reduce(
-                    (acc, g) => acc + Number(row.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
-                    0
-                  );
-                  const nonGraded = isNonGradedSubjectRow(row);
-                  return (
-                    <tr key={row.id || `${row.subject}-${idx}`}>
-                      <td style={{ fontSize: 12, color: "#475569" }}>{row.group || "-"}</td>
-                      <td>
-                        <b>{row.subject}</b>{" "}
-                        <span style={{ fontSize: 11, color: "#64748b" }}>({row.shortSubject || row.subject.slice(0, 2)})</span>
-                      </td>
-                      {[1, 2, 3].map((g) => (
-                        <td key={g}>
-                          <input
-                            className="input"
-                            type="number"
-                            min={0}
-                            max={12}
-                            style={{ width: 52, padding: "3px 5px", fontSize: 12, fontVariantNumeric: "tabular-nums" }}
-                            value={row.gradeHours?.[g] ?? 0}
-                            onChange={(e) =>
-                              updateRow(idx, (r) => ({
-                                ...r,
-                                gradeHours: { ...(r.gradeHours || {}), [g]: Math.max(0, Number(e.target.value) || 0) },
-                              }))
-                            }
-                          />
-                        </td>
-                      ))}
-                      <td style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{totalSchoolHrs}h</td>
-                      <td>
-                        <button
-                          type="button"
-                          className={`badge ${nonGraded ? "badge-gray" : "badge-blue"}`}
-                          style={{ cursor: "pointer", border: 0, fontSize: 11 }}
-                          title="성적산출 / 미산출 전환 (창체·자유학기·학교자율시간 등)"
-                          onClick={() =>
-                            updateRow(idx, (r) => {
-                              const nextNon = !isNonGradedSubjectRow(r);
-                              return {
-                                ...r,
-                                isNonGraded: nextNon,
-                                gradeHasExam: nextNon ? { 1: false, 2: false, 3: false } : (r.gradeHasExam || {}),
-                              };
-                            })
-                          }
-                        >
-                          {nonGraded ? "미산출" : "산출"}
-                        </button>
-                      </td>
-                      <td>
-                        {nonGraded ? (
-                          <span style={{ fontSize: 11, color: "#94a3b8" }}>지필 제외 (미산출)</span>
-                        ) : (
-                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-                            {[1, 2, 3].map((g) => {
-                              if (!(row.gradeHours?.[g] > 0)) return null;
-                              if (row.isFreeSemester?.[g]) {
-                                return <span key={g} className="badge badge-gray" style={{ fontSize: 10.5 }}>{g}학 자유학기</span>;
-                              }
-                              const hasExam = Boolean(row.gradeHasExam?.[g]);
-                              return (
-                                <button
-                                  key={g}
-                                  type="button"
-                                  className={`badge ${hasExam ? "badge-blue" : "badge-green"}`}
-                                  style={{ cursor: "pointer", border: 0, fontSize: 10.5 }}
-                                  title={hasExam ? "클릭하여 수행100%(지필 미실시)로 전환" : "클릭하여 지필+수행으로 전환"}
-                                  onClick={() =>
-                                    updateRow(idx, (r) => ({
-                                      ...r,
-                                      gradeHasExam: { ...(r.gradeHasExam || {}), [g]: !hasExam },
-                                    }))
-                                  }
-                                >
-                                  {g}학 {hasExam ? "지필" : "수행100%"}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                          <select
-                            className="select"
-                            style={{ width: 96, padding: "3px 5px", fontSize: 11.5 }}
-                            value={row.dedicatedRoom || ""}
-                            onChange={(e) => updateRow(idx, (r) => ({ ...r, dedicatedRoom: e.target.value }))}
-                          >
-                            <option value="">일반교실</option>
-                            {(config?.specialRooms || []).map((rm) => (
-                              <option key={rm.id} value={rm.name}>{rm.name}</option>
-                            ))}
-                          </select>
-                          <input
-                            className="input"
-                            type="number"
-                            min={1}
-                            max={4}
-                            title="연속 시수"
-                            style={{ width: 42, padding: "3px 4px", fontSize: 11.5 }}
-                            value={row.blockHours || 1}
-                            onChange={(e) => updateRow(idx, (r) => ({ ...r, blockHours: Math.max(1, Number(e.target.value) || 1) }))}
-                          />
-                        </div>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          style={{ padding: "3px 7px" }}
-                          onClick={() => onChangeConfig({ ...config, curriculumSubjects: subjects.filter((_, i) => i !== idx) })}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Step3SubjectTable
+        activeSem={activeSem}
+        onChangeSem={setActiveSem}
+        sem1Count={sem1Subjects.length}
+        sem2Count={sem2Subjects.length}
+        subjects={subjects}
+        config={config}
+        onUpdateRow={updateRow}
+        onDeleteRow={(idx) => commitSemSubjects(subjects.filter((_, i) => i !== idx))}
+        onCopyFromOtherSem={handleCopyFromOtherSem}
+      />
 
       <Step3AddSubjectFold
         groupNames={groupNames}
@@ -470,7 +385,7 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         specialRooms={config?.specialRooms || []}
         isGradeFree={isGradeFree}
         defaultOpen={subjects.length === 0}
-        onAddSubject={(entry) => onChangeConfig({ ...config, curriculumSubjects: [...subjects, entry] })}
+        onAddSubject={(entry) => commitSemSubjects([...subjects, entry])}
       />
 
       <CurriculumImportModal

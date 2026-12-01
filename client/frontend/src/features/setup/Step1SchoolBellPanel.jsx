@@ -104,7 +104,18 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
                 key={sem}
                 type="button"
                 className={`segmented-btn ${(Number(config.semester) || 1) === sem ? "active" : ""}`}
-                onClick={() => onChangeConfig({ ...config, semester: sem })}
+                onClick={() => {
+                  const semMap = config.semesterCurriculums || {};
+                  const semList = semMap[sem] || semMap[String(sem)];
+                  const curSem = Number(config.semester) === 2 ? 2 : 1;
+                  const nextSemMap = { ...semMap, [curSem]: semMap[curSem] || semMap[String(curSem)] || config.curriculumSubjects || [] };
+                  onChangeConfig({
+                    ...config,
+                    semester: sem,
+                    semesterCurriculums: nextSemMap,
+                    curriculumSubjects: Array.isArray(semList) ? semList : (config.curriculumSubjects || []),
+                  });
+                }}
               >
                 {sem}학기
               </button>

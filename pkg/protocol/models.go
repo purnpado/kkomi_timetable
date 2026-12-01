@@ -172,9 +172,10 @@ type SchoolConfig struct {
 	Departments          []string               `json:"departments,omitempty"`          // 우리 학교 업무부서 목록 (주중·월중행사 및 교직원 배치 연동)
 	SubjectClassroomMode  *bool                  `json:"subjectClassroomMode,omitempty"`  // 교과교실제 활성화 여부 (nil이면 기본 true)
 	CrossSubjectSubCredit bool                   `json:"crossSubjectSubCredit,omitempty"` // 타교과 대강 시수 인정 여부 (기본 false=같은 교과만 인정, true=타교과도 인정)
-	CreativeActivities    []CreativeActivitySlot `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
-	CurriculumSubjects   []CurriculumSubject    `json:"curriculumSubjects,omitempty"`   // 2022 개정 교육과정 편제표 과목 목록
-	SetupCompletedSteps  []string               `json:"setupCompletedSteps,omitempty"`  // 완료 처리된 초기 설정 단계 키
+	CreativeActivities    []CreativeActivitySlot    `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
+	CurriculumSubjects    []CurriculumSubject       `json:"curriculumSubjects,omitempty"`    // 현재 활성 학기 2022 개정 교육과정 편제표 과목 목록
+	SemesterCurriculums   map[int][]CurriculumSubject `json:"semesterCurriculums,omitempty"` // 학기(1·2)별 분리 교육과정 편제표 (자유학기·집중이수 구분)
+	SetupCompletedSteps   []string                  `json:"setupCompletedSteps,omitempty"`   // 완료 처리된 초기 설정 단계 키
 }
 
 // TeachingLoad는 컴시간 방식 교사별·과목별·학급별 주당 배당 시수표 행 모델입니다.
