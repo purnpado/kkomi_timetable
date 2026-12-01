@@ -13,6 +13,7 @@ export default function Step3SubjectTable({
   onUpdateRow,
   onDeleteRow,
   onCopyFromOtherSem,
+  onClearSemester,
 }) {
   const otherSem = activeSem === 1 ? 2 : 1;
 
@@ -47,6 +48,16 @@ export default function Step3SubjectTable({
           >
             <Copy size={12} /> {otherSem}학기 편제 복사해 오기
           </button>
+          {subjects.length > 0 && onClearSemester && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              style={{ fontSize: 11.5, padding: "3px 8px" }}
+              onClick={onClearSemester}
+            >
+              <Trash2 size={12} /> {activeSem}학기 비우기
+            </button>
+          )}
         </div>
         <span className="badge badge-gray">1·2학기 편제표가 각각 저장되며 자유학기·지필 설정도 학기별로 분리됩니다</span>
       </div>

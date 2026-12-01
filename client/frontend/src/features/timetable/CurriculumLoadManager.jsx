@@ -337,6 +337,26 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                   <button className="btn btn-sm btn-green" onClick={handleGenerateFromLoads}>
                     <Sparkles size={13} /> 시수표 기반 자동 시간표 편성
                   </button>
+                  {isAdmin && loads.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={async () => {
+                        if (!window.confirm(`등록된 교사별 시수표 ${loads.length}건을 모두 삭제(초기화)하시겠습니까?`)) return;
+                        try {
+                          for (const ld of loads) {
+                            await apiFetch(serverUrl, `/api/timetable/loads?id=${encodeURIComponent(ld.id)}`, user.id, { method: "DELETE" });
+                          }
+                          onNotify("시수표 초기화 완료", `등록된 시수표 ${loads.length}건이 모두 비워졌습니다.`);
+                          await fetchCurriculum();
+                        } catch (err) {
+                          onNotify("시수표 초기화 실패", err.message, true);
+                        }
+                      }}
+                    >
+                      <Trash2 size={13} /> 시수표 비우기
+                    </button>
+                  )}
                 </div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 8 }}>

@@ -77,6 +77,40 @@ export default function Step5PlacementPanel({ serverUrl, user, config, teachers 
     }
   };
 
+  const handleResetAllHomerooms = async () => {
+    const targets = facultyTeachers.filter((t) => String(t.homeroomClass || "").trim());
+    if (targets.length === 0) return;
+    if (!window.confirm(`배정된 학급 담임 ${targets.length}명을 모두 해제(초기화)하시겠습니까?`)) return;
+    try {
+      await apiFetch(serverUrl, "/api/teachers/batch", user.id, {
+        method: "POST",
+        body: JSON.stringify({ teachers: targets.map((t) => ({ ...t, homeroomClass: "" })) }),
+      });
+      onNotify("담임 배치 초기화", `${targets.length}명의 학급 담임 배정이 초기화되었습니다.`);
+      await onRefresh?.();
+    } catch (err) {
+      onNotify("담임 초기화 실패", err.message, true);
+    }
+  };
+
+  const handleResetAllDepartments = async () => {
+    const targets = facultyTeachers.filter((t) => String(t.department || "").trim() || (t.subDepartments || []).length > 0);
+    if (targets.length === 0) return;
+    if (!window.confirm(`배정된 업무부서(${targets.length}명)를 모두 해제(초기화)하시겠습니까?`)) return;
+    try {
+      await apiFetch(serverUrl, "/api/teachers/batch", user.id, {
+        method: "POST",
+        body: JSON.stringify({
+          teachers: targets.map((t) => ({ ...t, department: "", subDepartments: [], isDepartmentHead: false })),
+        }),
+      });
+      onNotify("업무부서 배치 초기화", `${targets.length}명의 업무부서 배정이 초기화되었습니다.`);
+      await onRefresh?.();
+    } catch (err) {
+      onNotify("부서 초기화 실패", err.message, true);
+    }
+  };
+
   const handleClearHomeroom = async (teacher) => {
     await saveTeacherPatch(teacher, { homeroomClass: "" }, "담임 해제", `${teacher.name} 선생님의 담임 배정이 해제되었습니다.`);
   };
@@ -173,12 +207,26 @@ export default function Step5PlacementPanel({ serverUrl, user, config, teachers 
               </button>
             )}
           </div>
-          {boardTab === "departments" && (
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-              <input type="checkbox" checked={assignAsSubDept} onChange={(e) => setAssignAsSubDept(e.target.checked)} />
-              기존 부서 유지하며 겸임 부서로 추가
-            </label>
-          )}
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {boardTab === "homeroom" && homeroomAssigned > 0 && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={handleResetAllHomerooms}>
+                담임 전체 초기화
+              </button>
+            )}
+            {boardTab === "departments" && (
+              <>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                  <input type="checkbox" checked={assignAsSubDept} onChange={(e) => setAssignAsSubDept(e.target.checked)} />
+                  기존 부서 유지하며 겸임 부서로 추가
+                </label>
+                {deptAssigned > 0 && (
+                  <button type="button" className="btn btn-sm btn-danger" onClick={handleResetAllDepartments}>
+                    부서 전체 초기화
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
 

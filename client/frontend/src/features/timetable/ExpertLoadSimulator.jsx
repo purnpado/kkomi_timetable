@@ -387,8 +387,8 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
                   </button>
                 ))}
               </div>
-              <button type="button" className="btn btn-sm" onClick={() => setImprovements({ evenDiff: 0, multiGrade: 0, splitCount: 0 })}>
-                <RefreshCw size={12} /> 가중치 초기화
+              <button type="button" className="btn btn-sm" onClick={() => { setImprovements({ evenDiff: 0, multiGrade: 0, splitCount: 0 }); setLockedClasses({}); setManualEdits(null); }}>
+                <RefreshCw size={12} /> 가중치·고정 초기화
               </button>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>

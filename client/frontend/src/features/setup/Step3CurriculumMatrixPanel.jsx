@@ -408,6 +408,11 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
         onUpdateRow={updateRow}
         onDeleteRow={(idx) => commitSemSubjects(subjects.filter((_, i) => i !== idx))}
         onCopyFromOtherSem={handleCopyFromOtherSem}
+        onClearSemester={() => {
+          if (!window.confirm(`${activeSem}학기 편제표(${subjects.length}과목)를 모두 비우시겠습니까?\n(다른 학기 편제표는 유지됩니다)`)) return;
+          commitSemSubjects([]);
+          onNotify?.(`${activeSem}학기 편제 초기화`, `${activeSem}학기 편제표가 비워졌습니다. 저장을 눌러 확정하세요.`);
+        }}
       />
 
       <Step3AddSubjectFold
