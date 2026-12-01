@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Lock, Plus, Sparkles, Trash2, Unlock } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
+import { isNonGradedSubjectRow } from "../../constants/curriculumPresets2022";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
-const QUICK_TITLES = ["창체(자율·자치)", "창체(동아리)", "창체(진로)", "학교스포츠클럽", "자유학기(주제선택)"];
+const FALLBACK_TITLES = ["창의적 체험활동", "창체(자율·자치)", "창체(동아리)", "창체(진로)"];
 
-// CreativeActivityBatchCard는 컴시간의 [일괄 배정하기]처럼 전학년·학년별 자율/창체/스포츠클럽 등을
+// CreativeActivityBatchCard는 3단계 편제표의 창체·자유학기·학교자율시간 항목을 그대로 불러와
 // 같은 요일·교시에 동시 고정 편성하고 담임·시수 적은 교사·직접 지정 방식으로 교사를 배정합니다.
 export default function CreativeActivityBatchCard({
   serverUrl,
@@ -17,13 +18,43 @@ export default function CreativeActivityBatchCard({
   onRefresh,
   onNotify,
 }) {
-  const [caTitle, setCaTitle] = useState("창체(자율·자치)");
+  // 3단계 편제표에서 창체·자유학기·스포츠·학교자율시간 등 비지필/활동 항목 자동 추출
+  const curriculumActivities = useMemo(() => {
+    const list = (schoolConfig?.curriculumSubjects || []).filter(
+      (s) => isNonGradedSubjectRow(s) && [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)
+    );
+    return list.map((s) => {
+      const grades = [1, 2, 3].filter((g) => Number(s?.gradeHours?.[g] || 0) > 0);
+      const defaultGrade = grades.length === 1 ? grades[0] : 0;
+      const gradeSummary = grades.map((g) => `${g}학 ${s.gradeHours[g]}h`).join("·");
+      const placedCount = (caSlots || []).filter((sl) => String(sl.title || "").trim() === String(s.subject || "").trim()).length;
+      const targetMax = Math.max(...grades.map((g) => Number(s.gradeHours[g] || 0)));
+      return {
+        title: String(s.subject || "").trim(),
+        group: s.group || "창체",
+        grades,
+        defaultGrade,
+        gradeSummary,
+        placedCount,
+        targetMax,
+      };
+    });
+  }, [schoolConfig?.curriculumSubjects, caSlots]);
+
+  const [caTitle, setCaTitle] = useState("창의적 체험활동");
   const [caGrade, setCaGrade] = useState(0);
   const [caDay, setCaDay] = useState(5);
   const [caPeriod, setCaPeriod] = useState(6);
   const [assignMode, setAssignMode] = useState("HOMEROOM"); // HOMEROOM | LOW_LOAD | CUSTOM
   const [syncToLoads, setSyncToLoads] = useState(true);
   const [classTeachers, setClassTeachers] = useState({});
+
+  useEffect(() => {
+    if (curriculumActivities.length > 0 && !curriculumActivities.some((a) => a.title === caTitle)) {
+      setCaTitle(curriculumActivities[0].title);
+      setCaGrade(curriculumActivities[0].defaultGrade);
+    }
+  }, [curriculumActivities]);
 
   const activeTeachers = useMemo(() => {
     const list = (teachers || []).filter(isFacultyTeacher);
@@ -65,33 +96,71 @@ export default function CreativeActivityBatchCard({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
-            <Sparkles size={15} color="#3b5bdb" /> 전학년·학년별 자율·창체·동아리 일괄 동시 편성
+            <Sparkles size={15} color="#3b5bdb" /> 편제표 연동 창체·자유학기 일괄 동시 편성
           </h3>
           <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-            모든 학년(또는 특정 학년)의 같은 요일·교시에 자율/창체/스포츠클럽을 동시 고정하고, 담임 또는 시수 적은 교사를 중복 없이 배정합니다.
+            3단계 편제표에 등록된 창체·자유학기·학교자율시간 항목을 그대로 불러와 같은 요일·교시에 동시 고정합니다. (필요 시 세부 활동명 직접 입력 가능)
           </div>
         </div>
-        <button type="button" className="btn btn-sm btn-green" onClick={() => handleApplyCA(caSlots)}>
-          <CheckCircle2 size={13} /> 정규 시간표 · 시수표에 일괄 반영
-        </button>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {caSlots.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => {
+                if (!window.confirm(`등록된 동시 고정 슬롯 ${caSlots.length}건을 모두 비우시겠습니까?`)) return;
+                setCaSlots([]);
+              }}
+            >
+              <Trash2 size={12} /> 슬롯 비우기
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-green" onClick={() => handleApplyCA(caSlots)}>
+            <CheckCircle2 size={13} /> 정규 시간표 · 시수표에 일괄 반영
+          </button>
+        </div>
       </div>
 
-      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 8 }}>
-        {QUICK_TITLES.map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={`btn btn-sm ${caTitle === t ? "btn-primary" : ""}`}
-            style={{ fontSize: 11.5, padding: "3px 9px" }}
-            onClick={() => setCaTitle(t)}
-          >
-            {t}
-          </button>
-        ))}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>
+          {curriculumActivities.length > 0 ? "우리 학교 편제 항목:" : "기본 활동 예시:"}
+        </span>
+        {curriculumActivities.length > 0
+          ? curriculumActivities.map((act) => (
+              <button
+                key={act.title}
+                type="button"
+                className={`btn btn-sm ${caTitle === act.title ? "btn-primary" : ""}`}
+                style={{ fontSize: 11.5, padding: "3px 9px", display: "inline-flex", alignItems: "center", gap: 5 }}
+                onClick={() => {
+                  setCaTitle(act.title);
+                  setCaGrade(act.defaultGrade);
+                }}
+              >
+                <span>{act.title}</span>
+                <span style={{ fontSize: 10.5, opacity: 0.85 }}>({act.gradeSummary})</span>
+                {act.placedCount > 0 && (
+                  <span className="badge badge-green" style={{ padding: "0 5px", fontSize: 10 }}>
+                    {act.placedCount}슬롯
+                  </span>
+                )}
+              </button>
+            ))
+          : FALLBACK_TITLES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`btn btn-sm ${caTitle === t ? "btn-primary" : ""}`}
+                style={{ fontSize: 11.5, padding: "3px 9px" }}
+                onClick={() => setCaTitle(t)}
+              >
+                {t}
+              </button>
+            ))}
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <input className="input" style={{ width: 170 }} value={caTitle} onChange={(e) => setCaTitle(e.target.value)} placeholder="활동명 (예: 창체(자율))" />
+        <input className="input" style={{ width: 185 }} value={caTitle} onChange={(e) => setCaTitle(e.target.value)} placeholder="활동명 (예: 창의적 체험활동)" />
         <select className="select" style={{ width: 115 }} value={caGrade} onChange={(e) => setCaGrade(Number(e.target.value))}>
           <option value={0}>전학년 동시</option>
           <option value={1}>1학년 전체</option>
@@ -119,7 +188,7 @@ export default function CreativeActivityBatchCard({
           onClick={() => {
             const slot = {
               id: `ca-${Date.now()}`,
-              title: caTitle.trim() || "창체",
+              title: caTitle.trim() || "창의적 체험활동",
               grade: caGrade,
               dayOfWeek: caDay,
               period: caPeriod,
