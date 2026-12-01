@@ -10,7 +10,7 @@ import {
   solveAllPlans,
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
-import { buildDefaultGradePrefs } from "./expertLoadHomeroom";
+import { buildDefaultGradePrefs, buildDefaultHomeroomLocks } from "./expertLoadHomeroom";
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
@@ -81,9 +81,9 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
         itinerantType: itType,
         itinerantExternalHours: rule.itinerantExternalHours ?? Number(t.itinerantExternalHours || 0),
         incomingTargetHours: rule.incomingTargetHours ?? (itType === "INCOMING" ? Number(t.itinerantExternalHours || 6) : undefined),
-        homeroomCare: rule.homeroomCare ?? 0,
+        homeroomCare: rule.homeroomCare ?? (String(t.homeroomClass || "").trim() ? 1 : 0),
         positionCare: rule.positionCare ?? (t.isDepartmentHead ? 2 : 0),
-        headCare: rule.headCare ?? 0,
+        headCare: rule.headCare ?? (t.isSubjectHead ? 1 : 0),
         otherCare: rule.otherCare ?? 0,
         minHours: rule.minHours ?? "",
         maxHours: rule.maxHours ?? "",
@@ -107,6 +107,9 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
     maxGradesPerTeacher: 1,
   });
   const [lockedClasses, setLockedClasses] = useState({});
+  useEffect(() => {
+    setLockedClasses(buildDefaultHomeroomLocks(gradeConfigs, teachersConfig));
+  }, [selectedSubject, gradeConfigs, matchedTeachers]);
   const [improvements, setImprovements] = useState({ evenDiff: 0, multiGrade: 0, splitCount: 0 });
   const [activeMode, setActiveMode] = useState("MIN_GRADES");
   const [cardDetailMode, setCardDetailMode] = useState(true);

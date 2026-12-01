@@ -221,6 +221,28 @@ export function isSubstituteExcluded(t) {
   return effectiveTeacherType(t) !== "SUBJECT";
 }
 
+export function waitServerRestartAndReload(serverUrl, maxWaitMs = 30000) {
+  const base = String(serverUrl || window.location.origin).replace(/\/$/, "");
+  const start = Date.now();
+  const poll = async () => {
+    try {
+      const resp = await fetch(`${base}/api/health?t=${Date.now()}`, { cache: "no-store" });
+      if (resp.ok) {
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // 재시작 중 일시 연결 끊김 무시
+    }
+    if (Date.now() - start < maxWaitMs) {
+      setTimeout(poll, 1000);
+    } else {
+      window.location.reload();
+    }
+  };
+  setTimeout(poll, 2200);
+}
+
 export const ROLE_LABELS = {
   MASTER: "최고관리자",
   TIMETABLE_ADMIN: "시간표 담당",

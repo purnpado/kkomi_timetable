@@ -65,6 +65,26 @@ export function isTeacherHomeroomSlot(teacher, slot) {
   return Boolean(hrClass) && hrClass === String(slot?.className || "").trim();
 }
 
+// 학교 설정의 담임·부장·교과부장 정보를 기반으로 초기 담임 학급 고정(lockedClasses) 맵을 생성합니다.
+export function buildDefaultHomeroomLocks(gradeConfigs, teachersConfig) {
+  const locks = {};
+  (gradeConfigs || []).forEach((g) => {
+    const cnt = Math.max(0, Number(g.classCount || 0));
+    const hrs = Math.max(0, Number(g.hoursPerClass || 0));
+    if (cnt <= 0 || hrs <= 0) return;
+    for (let c = 1; c <= cnt; c += 1) {
+      const cls = `${g.grade}-${c}`;
+      const hr = (teachersConfig || []).find(
+        (t) => String(t.homeroomClass || "").trim() === cls && (t.gradePrefs?.[g.grade] || "OK") !== "FORBIDDEN"
+      );
+      if (hr) {
+        locks[cls] = [{ teacherId: hr.id, hours: hrs }];
+      }
+    }
+  });
+  return locks;
+}
+
 // 선택된 전문가 모드 배정안을 꼬미시간 TeachingLoad 배열로 무손실 변환합니다.
 export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback = "교과", blockHours = 1 }) {
   if (!plan) return [];

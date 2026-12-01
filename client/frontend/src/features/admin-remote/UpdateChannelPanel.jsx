@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { CloudDownload, KeyRound, RefreshCw, Save, UploadCloud } from "lucide-react";
-import { apiFetch, applySelfUpdateBridge } from "../../events/eventStore";
+import { apiFetch, applySelfUpdateBridge, waitServerRestartAndReload } from "../../events/eventStore";
 import { StatusDot, SwitchToggle } from "../../components/ui/SmartVisualKit";
 
 // UpdateChannelPanel은 Gitea(프리뷰) ↔ GitHub(정식) 자동 업데이트 채널 설정, 토큰 관리 및 원클릭 무중단 업데이트를 제공합니다.
@@ -88,7 +88,14 @@ export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user
         method: "POST",
         body: JSON.stringify({ target }),
       });
-      onNotify("원격 자동 업데이트 적용", res.status || "업데이트가 적용되었습니다.", true);
+      onNotify(
+        "원격 자동 업데이트 적용 · 재시작 중",
+        `${res.status || "업데이트가 적용되었습니다."} 서버 재시작 완료 후 화면이 자동으로 새로고침됩니다.`,
+        true
+      );
+      if (target !== "client") {
+        waitServerRestartAndReload(serverUrl);
+      }
     } catch (err) {
       onNotify("원격 자동 업데이트 실패", err.message, true);
     } finally {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
-import { apiFetch, applySelfUpdateBridge, getClientVersionBridge, hasRole, isWailsRuntime } from "../../events/eventStore";
+import { apiFetch, applySelfUpdateBridge, getClientVersionBridge, hasRole, isWailsRuntime, waitServerRestartAndReload } from "../../events/eventStore";
 
 function parseVerParts(v) {
   const clean = String(v || "").trim().replace(/^[vV]/, "").split("+")[0];
@@ -85,11 +85,17 @@ export default function UpdateNotificationBanner({
           method: "POST",
           body: JSON.stringify({ target: "all" }),
         });
-        onNotify?.("업데이트 적용 시작", res.status || `새 버전(${displayVer})을 반영했습니다.`, true);
+        onNotify?.(
+          "업데이트 적용 · 재시작 중",
+          `${res.status || `새 버전(${displayVer})을 반영했습니다.`} 서버 재시작이 완료되면 화면이 자동으로 새로고침됩니다.`,
+          true
+        );
         if (inDesktop) {
           setTimeout(() => {
             applySelfUpdateBridge().catch(() => {});
           }, 1200);
+        } else {
+          waitServerRestartAndReload(serverUrl);
         }
       } else if (inDesktop) {
         await applySelfUpdateBridge();
