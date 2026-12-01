@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { BookOpen, Plus, Sparkles, UserPlus, Users, X } from "lucide-react";
+import { BookOpen, Crown, Plus, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { deriveShortSubject, findSubjectMeta, generateUniqueUsername } from "../../constants/curriculum2022";
 import { isCreativeSubject } from "../../constants/curriculumPresets2022";
@@ -54,7 +54,9 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
         (acc, g) => acc + Number(s.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
         0
       );
-      const matched = facultyTeachers.filter((t) => matchesSubject(t, s.subject));
+      const matched = facultyTeachers
+        .filter((t) => matchesSubject(t, s.subject))
+        .sort((a, b) => Number(Boolean(b.isSubjectHead)) - Number(Boolean(a.isSubjectHead)));
       const avgHours = matched.length > 0 ? (totalHours / matched.length).toFixed(1) : "-";
       return {
         id: s.id || s.subject,
@@ -210,6 +212,27 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
     }
   };
 
+  const handleToggleSubjectHead = async (t, subjectName) => {
+    if (!t || savingKey) return;
+    const nextVal = !Boolean(t.isSubjectHead);
+    setSavingKey(`head-${t.id}`);
+    try {
+      await apiFetch(serverUrl, "/api/teachers", user.id, {
+        method: "POST",
+        body: JSON.stringify({ teacher: { ...t, isSubjectHead: nextVal }, password: "" }),
+      });
+      onNotify(
+        nextVal ? "교과부장 지정" : "교과부장 해제",
+        `${t.name} 선생님이 ${subjectName} 교과부장으로 ${nextVal ? "지정" : "해제"}되었습니다.`
+      );
+      await onRefresh?.();
+    } catch (err) {
+      onNotify("교과부장 변경 실패", err.message, true);
+    } finally {
+      setSavingKey("");
+    }
+  };
+
   const handleClickSubjectTeacher = async (t, subjectName, isSub) => {
     if (!t || savingKey) return;
     if (isSub) {
@@ -257,7 +280,7 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
               </span>
             </div>
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-              과목 옆 입력칸에 담당 교사 성명만 쉼표(,)로 적고 <b>Enter</b>를 누르면 자동 생성됩니다. (다른 과목에 같은 성명 입력 시 겸임 연결 · <b>등록된 교사명 클릭 시 즉시 삭제/겸임 해제</b>)
+              과목 옆 입력칸에 담당 교사 성명만 쉼표(,)로 적고 <b>Enter</b>를 누르면 자동 생성됩니다. (<b>왕관 클릭 시 교과부장 지정</b> · <b>교사명 클릭 시 즉시 삭제/겸임 해제</b>)
             </div>
           </div>
         </div>
@@ -303,25 +326,61 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
                           {row.matched.map((t) => {
                             const isSub = t.subject !== row.subject && (t.subSubjects || []).includes(row.subject);
                             const isSelf = !isSub && t.id === user?.id;
+                            const isHead = Boolean(t.isSubjectHead) && !isSub;
                             return (
-                              <button
+                              <span
                                 key={t.id}
-                                type="button"
-                                disabled={Boolean(savingKey) || isSelf}
-                                title={isSelf ? "현재 로그인한 본인 계정은 삭제할 수 없습니다" : isSub ? `${t.name} 겸임 해제 (클릭)` : `${t.name} 선생님 삭제 (클릭)`}
-                                onClick={() => handleClickSubjectTeacher(t, row.subject, isSub)}
-                                className={`badge ${isSub ? "badge-amber" : "badge-blue"}`}
+                                className={`badge ${isHead ? "badge-amber" : isSub ? "badge-gray" : "badge-blue"}`}
                                 style={{
-                                  border: 0,
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: 4,
-                                  cursor: isSelf ? "default" : "pointer",
+                                  padding: "3px 7px",
                                 }}
                               >
-                                {t.name}{isSub ? "(겸임)" : ""}
-                                {!isSelf && <X size={11} style={{ opacity: 0.75 }} />}
-                              </button>
+                                {!isSub && (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(savingKey)}
+                                    title={isHead ? "교과부장 해제" : "교과부장으로 지정"}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleSubjectHead(t, row.subject);
+                                    }}
+                                    style={{
+                                      border: 0,
+                                      background: "transparent",
+                                      padding: 0,
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      cursor: "pointer",
+                                      color: isHead ? "#d9480f" : "#94a3b8",
+                                    }}
+                                  >
+                                    <Crown size={12} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={Boolean(savingKey) || isSelf}
+                                  title={isSelf ? "현재 로그인한 본인 계정은 삭제할 수 없습니다" : isSub ? `${t.name} 겸임 해제 (클릭)` : `${t.name} 선생님 삭제 (클릭)`}
+                                  onClick={() => handleClickSubjectTeacher(t, row.subject, isSub)}
+                                  style={{
+                                    border: 0,
+                                    background: "transparent",
+                                    padding: 0,
+                                    color: "inherit",
+                                    font: "inherit",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 3,
+                                    cursor: isSelf ? "default" : "pointer",
+                                  }}
+                                >
+                                  {t.name}{isHead ? "·교과부장" : isSub ? "(겸임)" : ""}
+                                  {!isSelf && <X size={11} style={{ opacity: 0.75 }} />}
+                                </button>
+                              </span>
                             );
                           })}
                         </div>
