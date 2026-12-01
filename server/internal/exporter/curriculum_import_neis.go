@@ -374,6 +374,28 @@ func MergeCurriculumImports(results []CurriculumImportResult, targetSemester int
 		warnings = append(warnings, fmt.Sprintf("선택한 %d학기 보고서가 없어 업로드된 %d학기 파일 기준으로 병합했습니다.", targetSemester, usedSem))
 	}
 
+	merged := mergeSingleSemesterResults(filtered, usedSem, warnings)
+	if semSet[1] && semSet[2] {
+		var s1, s2 []CurriculumImportResult
+		for _, r := range results {
+			if r.Semester == 1 {
+				s1 = append(s1, r)
+			} else if r.Semester == 2 {
+				s2 = append(s2, r)
+			}
+		}
+		m1 := mergeSingleSemesterResults(s1, 1, nil)
+		m2 := mergeSingleSemesterResults(s2, 2, nil)
+		merged.SemesterSubjects = map[int][]protocol.CurriculumSubject{
+			1: m1.Subjects,
+			2: m2.Subjects,
+		}
+		merged.DetectedFormat = fmt.Sprintf("나이스(NEIS) 편제 보고서 %d개 병합 (1·2학기 동시 분리 인식)", len(results))
+	}
+	return merged
+}
+
+func mergeSingleSemesterResults(filtered []CurriculumImportResult, usedSem int, warnings []string) CurriculumImportResult {
 	merged := CurriculumImportResult{
 		Semester:    usedSem,
 		GradeTotals: map[int]int{1: 0, 2: 0, 3: 0},
@@ -407,7 +429,7 @@ func MergeCurriculumImports(results []CurriculumImportResult, targetSemester int
 				continue
 			}
 			cp := s
-			cp.ID = fmt.Sprintf("imp-neis-%d", len(merged.Subjects)+1)
+			cp.ID = fmt.Sprintf("imp-neis-s%d-%d", usedSem, len(merged.Subjects)+1)
 			cp.GradeHours = map[int]int{1: s.GradeHours[1], 2: s.GradeHours[2], 3: s.GradeHours[3]}
 			cp.GradeHasExam = map[int]bool{1: s.GradeHasExam[1], 2: s.GradeHasExam[2], 3: s.GradeHasExam[3]}
 			cp.IsFreeSemester = map[int]bool{1: s.IsFreeSemester[1], 2: s.IsFreeSemester[2], 3: s.IsFreeSemester[3]}

@@ -16,12 +16,13 @@ import (
 
 // CurriculumImportResult는 업로드된 학교 교육과정 편제표(.xlsx/.hwpx/.pdf/.csv)의 파싱 결과입니다.
 type CurriculumImportResult struct {
-	SchoolName     string                       `json:"schoolName"`
-	DetectedFormat string                       `json:"detectedFormat"`
-	Semester       int                          `json:"semester"`
-	GradeTotals    map[int]int                  `json:"gradeTotals"`
-	Subjects       []protocol.CurriculumSubject `json:"subjects"`
-	Warnings       []string                     `json:"warnings,omitempty"`
+	SchoolName       string                               `json:"schoolName"`
+	DetectedFormat   string                               `json:"detectedFormat"`
+	Semester         int                                  `json:"semester"`
+	GradeTotals      map[int]int                          `json:"gradeTotals"`
+	Subjects         []protocol.CurriculumSubject         `json:"subjects"`
+	SemesterSubjects map[int][]protocol.CurriculumSubject `json:"semesterSubjects,omitempty"` // 다중 파일에 1·2학기가 모두 포함된 경우 학기별 분리 결과
+	Warnings         []string                             `json:"warnings,omitempty"`
 }
 
 var leadNumberRe = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)`)

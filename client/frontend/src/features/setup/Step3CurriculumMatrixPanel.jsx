@@ -99,11 +99,23 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
   };
 
   const toggleFreeSemester = (g, enabled) => {
-    const next = subjects.map((item) => ({
-      ...item,
-      isFreeSemester: { ...(item.isFreeSemester || {}), [g]: enabled },
-      gradeHasExam: { ...(item.gradeHasExam || {}), [g]: enabled ? false : item.gradeHasExam?.[g] ?? false },
-    }));
+    const next = subjects
+      .map((item) => {
+        const isFreeRow = String(item.group || "").includes("자유학기") || String(item.subject || "").includes("자유학기");
+        const nextHours = !enabled && isFreeRow ? { ...(item.gradeHours || {}), [g]: 0 } : item.gradeHours;
+        return {
+          ...item,
+          gradeHours: nextHours,
+          isFreeSemester: { ...(item.isFreeSemester || {}), [g]: enabled },
+          gradeHasExam: { ...(item.gradeHasExam || {}), [g]: enabled ? false : item.gradeHasExam?.[g] ?? false },
+        };
+      })
+      .filter((item) => {
+        if (enabled) return true;
+        const isFreeRow = String(item.group || "").includes("자유학기") || String(item.subject || "").includes("자유학기");
+        if (!isFreeRow) return true;
+        return [1, 2, 3].some((gr) => Number(item.gradeHours?.[gr] || 0) > 0);
+      });
     commitSemSubjects(next);
   };
 
@@ -198,6 +210,25 @@ export default function Step3CurriculumMatrixPanel({ serverUrl, user, config, on
 
   const handleApplyImported = (importedRows, replaceAll, detectedSchoolName) => {
     const targetSem = importSemester === 2 ? 2 : 1;
+    const bothMap = importResult?.semesterSubjects;
+    const hasBoth = bothMap && Array.isArray(bothMap[1] || bothMap["1"]) && Array.isArray(bothMap[2] || bothMap["2"]);
+    if (hasBoth) {
+      const s1Raw = targetSem === 1 ? importedRows : (bothMap[1] || bothMap["1"]);
+      const s2Raw = targetSem === 2 ? importedRows : (bothMap[2] || bothMap["2"]);
+      const nextS1 = mergeImportedCurriculumSubjects(sem1Subjects, s1Raw, replaceAll);
+      const nextS2 = mergeImportedCurriculumSubjects(sem2Subjects, s2Raw, replaceAll);
+      const nextCfg = {
+        ...config,
+        ...(detectedSchoolName ? { schoolName: detectedSchoolName } : {}),
+        semesterCurriculums: { 1: nextS1, 2: nextS2 },
+        curriculumSubjects: configSem === 2 ? nextS2 : nextS1,
+      };
+      onChangeConfig(nextCfg);
+      setActiveSem(targetSem);
+      setImportOpen(false);
+      onNotify?.("1·2학기 편제표 동시 분리 반영 완료", `1학기 ${nextS1.length}과목 · 2학기 ${nextS2.length}과목이 학기별로 정확히 분리 저장되었습니다. 저장을 눌러 확정하세요.`);
+      return;
+    }
     const baseList = targetSem === 2 ? sem2Subjects : sem1Subjects;
     const nextSubjects = mergeImportedCurriculumSubjects(baseList, importedRows, replaceAll);
     const extraCfg = detectedSchoolName ? { schoolName: detectedSchoolName } : {};

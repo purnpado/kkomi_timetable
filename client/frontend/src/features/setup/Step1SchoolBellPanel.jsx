@@ -109,14 +109,20 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
                 className={`segmented-btn ${(Number(config.semester) || 1) === sem ? "active" : ""}`}
                 onClick={() => {
                   const semMap = config.semesterCurriculums || {};
-                  const semList = semMap[sem] || semMap[String(sem)];
                   const curSem = Number(config.semester) === 2 ? 2 : 1;
-                  const nextSemMap = { ...semMap, [curSem]: semMap[curSem] || semMap[String(curSem)] || config.curriculumSubjects || [] };
+                  if (sem === curSem) return;
+                  const semList = semMap[sem] ?? semMap[String(sem)];
+                  const curList = semMap[curSem] ?? semMap[String(curSem)] ?? (config.curriculumSubjects || []);
+                  const nextSemMap = {
+                    ...semMap,
+                    [curSem]: curList,
+                    [sem]: Array.isArray(semList) ? semList : [],
+                  };
                   onChangeConfig({
                     ...config,
                     semester: sem,
                     semesterCurriculums: nextSemMap,
-                    curriculumSubjects: Array.isArray(semList) ? semList : (config.curriculumSubjects || []),
+                    curriculumSubjects: nextSemMap[sem],
                   });
                 }}
               >
