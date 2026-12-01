@@ -79,13 +79,11 @@ func (a *ServerApp) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.loginLimiter.Reset(limitKey)
+	t.MustChangePassword = mustEnforcePasswordChange(t)
 	writeJSON(w, http.StatusOK, struct {
 		protocol.Teacher
 		Token string `json:"token"`
-	}{
-		Teacher: *t,
-		Token:   tok,
-	})
+	}{Teacher: *t, Token: tok})
 }
 
 func (a *ServerApp) handleLogout(w http.ResponseWriter, r *http.Request) {

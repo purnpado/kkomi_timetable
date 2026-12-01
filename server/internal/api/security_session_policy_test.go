@@ -82,15 +82,23 @@ func TestMustChangePasswordEnforcementAndPublicDemoScope(t *testing.T) {
 		t.Fatalf("초기 비번 미변경 계정의 로그아웃이 실패했습니다: got=%d", code)
 	}
 
-	// 4. 공개 체험 모드(KKOMI_PUBLIC_DEMO=1): 체험 일반 계정은 허용하되, 시스템 관리자는 여전히 403 강제
+	// 4. 공개 체험 모드(KKOMI_PUBLIC_DEMO=1): 비밀번호 변경이 잠긴 공용 체험 계정은
+	//    로그인 응답부터 mustChangePassword=false로 내려가고 즉시 업무 API 접근을 허용하며,
+	//    시스템 절대관리자(admin/최고관리자)는 비번 변경이 가능하므로 변경을 강제합니다.
 	t.Setenv("KKOMI_PUBLIC_DEMO", "1")
-	demoTeacherTok, _ := loginRawToken(t, h, "timetable", "1234")
-	if code, _ := doRecorderReq(t, h, http.MethodGet, "/api/dashboard", demoTeacherTok, nil); code != http.StatusOK {
-		t.Fatalf("공개 체험 일반 계정의 /api/dashboard 접근이 허용되어야 합니다: got=%d", code)
+	demoTeacherTok, demoTeacherMust := loginRawToken(t, h, "timetable", "1234")
+	if demoTeacherMust {
+		t.Fatalf("공개 체험 공용 계정은 로그인 시 mustChangePassword=false여야 합니다")
 	}
-	demoAdminTok, _ := loginRawToken(t, h, "admin", "1234")
+	if code, _ := doRecorderReq(t, h, http.MethodGet, "/api/dashboard", demoTeacherTok, nil); code != http.StatusOK {
+		t.Fatalf("공개 체험 공용 계정의 /api/dashboard 접근이 허용되어야 합니다: got=%d", code)
+	}
+	demoAdminTok, demoAdminMust := loginRawToken(t, h, "admin", "1234")
+	if !demoAdminMust {
+		t.Fatalf("공개 체험 모드에서도 시스템 절대관리자(admin)는 mustChangePassword=true여야 합니다")
+	}
 	if code, _ := doRecorderReq(t, h, http.MethodGet, "/api/dashboard", demoAdminTok, nil); code != http.StatusForbidden {
-		t.Fatalf("공개 체험 모드에서도 관리자 계정은 초기 비번 변경이 강제되어야 합니다: got=%d", code)
+		t.Fatalf("공개 체험 모드에서도 시스템 절대관리자는 초기 비번 변경이 강제되어야 합니다: got=%d", code)
 	}
 }
 

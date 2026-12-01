@@ -246,12 +246,12 @@ func (a *ServerApp) currentActor(r *http.Request) *protocol.Teacher {
 }
 
 // mustEnforcePasswordChange는 초기 비밀번호 변경이 완료되지 않은 계정의 업무 API·WS 접근을 차단해야 하는지 판별합니다.
-// 공개 체험 모드에서는 공용 체험용 일반 계정만 예외로 두고, 시스템 관리자 계정은 항상 변경을 강제합니다.
+// 공개 체험 모드에서는 비밀번호 변경이 잠긴 공용 체험 계정(김교무 포함)은 제외하고, 시스템 절대관리자만 강제합니다.
 func mustEnforcePasswordChange(actor *protocol.Teacher) bool {
 	if actor == nil || !actor.MustChangePassword {
 		return false
 	}
-	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) && !auth.HasRole(actor, protocol.RoleMaster) {
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
 		return false
 	}
 	return true
