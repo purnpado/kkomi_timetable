@@ -214,10 +214,6 @@ func PopulateTeacherDefaults(t *Teacher) {
 	t.TeacherType = effType
 	t.HasClasses = BoolPtr(hasCls)
 	t.SubstituteExempt = BoolPtr(subEx)
-	if effType == TeacherTypePartTime && !t.InternalExamExempt && strings.TrimSpace(t.InternalExamExemptReason) == "" {
-		t.InternalExamExempt = true
-		t.InternalExamExemptReason = "시간강사"
-	}
 
 	t.ItinerantDays = normalizeWeekdays(t.ItinerantDays)
 	t.ItinerantOutDays = normalizeWeekdays(t.ItinerantOutDays)

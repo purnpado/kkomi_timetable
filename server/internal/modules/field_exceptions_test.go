@@ -14,13 +14,14 @@ func TestFieldExceptionsFiveScenarios(t *testing.T) {
 	ttSvc := timetable.NewService(store, bus)
 	calSvc := event_calendar.NewService(store, bus)
 
-	// 1. 시간강사(PART_TIME) 정책 검증: 수업은 담당하되 대타·교내 시험감독 자동 제외
+	// 1. 시간강사(PART_TIME) 정책 검증: 수업 가능·기본 대타 제외·출근 요일에는 교내 시험감독 배정 가능(개별 제외 선택 가능)
 	pt := protocol.Teacher{
-		ID:          "t-pt-1",
-		Username:    "pt_korean",
-		Name:        "한강사",
-		TeacherType: protocol.TeacherTypePartTime,
-		Subject:     "국어",
+		ID:            "t-pt-1",
+		Username:      "pt_korean",
+		Name:          "한강사",
+		TeacherType:   protocol.TeacherTypePartTime,
+		Subject:       "국어",
+		ItinerantDays: []int{1, 3, 5}, // 월·수·금 출근
 	}
 	protocol.PopulateTeacherDefaults(&pt)
 	if !protocol.HasRegularClasses(pt) {
@@ -29,8 +30,8 @@ func TestFieldExceptionsFiveScenarios(t *testing.T) {
 	if !protocol.IsSubstituteExcluded(pt) {
 		t.Fatalf("시간강사는 기본 결보강 대타 후보에서 제외되어야 합니다")
 	}
-	if !pt.InternalExamExempt || pt.InternalExamExemptReason != "시간강사" {
-		t.Fatalf("시간강사는 교내 시험감독이 자동 면제되어야 합니다: %+v", pt)
+	if pt.InternalExamExempt {
+		t.Fatalf("시간강사는 출근 요일 교내 시험감독 배정이 가능하도록 기본 면제가 아니어야 합니다: %+v", pt)
 	}
 
 	// 공통 교사 및 정규 시간표 세팅 (1-1반: 월 1교시 국어, 수 1교시 수학)
