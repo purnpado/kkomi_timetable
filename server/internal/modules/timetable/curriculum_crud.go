@@ -102,43 +102,63 @@ func normalizeSchoolConfig(cfg protocol.SchoolConfig) protocol.SchoolConfig {
 			cfg.SpecialRooms[i].MaxConcurrent = 1
 		}
 	}
-	if len(cfg.CurriculumSubjects) > 0 {
-		cleaned := make([]protocol.CurriculumSubject, 0, len(cfg.CurriculumSubjects))
-		for i, item := range cfg.CurriculumSubjects {
-			item.Subject = strings.TrimSpace(item.Subject)
-			if item.Subject == "" {
+	cfg.CurriculumSubjects = normalizeCurriculumSubjectList(cfg.CurriculumSubjects)
+	if len(cfg.SemesterCurriculums) > 0 {
+		nextSemMap := make(map[int][]protocol.CurriculumSubject, len(cfg.SemesterCurriculums))
+		for sem, list := range cfg.SemesterCurriculums {
+			if sem != 1 && sem != 2 {
 				continue
 			}
-			item.ID = strings.TrimSpace(item.ID)
-			if item.ID == "" {
-				item.ID = fmt.Sprintf("curr-%d", i+1)
-			}
-			item.Group = strings.TrimSpace(item.Group)
-			item.DedicatedRoom = strings.TrimSpace(item.DedicatedRoom)
-			item.ShortSubject = strings.TrimSpace(item.ShortSubject)
-			if item.ShortSubject == "" {
-				runes := []rune(item.Subject)
-				if len(runes) > 2 {
-					item.ShortSubject = string(runes[:2])
-				} else {
-					item.ShortSubject = item.Subject
-				}
-			}
-			if item.GradeHours == nil {
-				item.GradeHours = map[int]int{}
-			}
-			if protocol.IsNonGradedSubject(item.Group, item.Subject, item.IsNonGraded) {
-				item.IsNonGraded = true
-				item.GradeHasExam = map[int]bool{1: false, 2: false, 3: false}
-			}
-			if item.BlockHours <= 0 {
-				item.BlockHours = 1
-			}
-			cleaned = append(cleaned, item)
+			nextSemMap[sem] = normalizeCurriculumSubjectList(list)
 		}
-		cfg.CurriculumSubjects = cleaned
+		if cur, ok := nextSemMap[cfg.Semester]; ok && len(cur) > 0 {
+			cfg.CurriculumSubjects = cur
+		} else if len(cfg.CurriculumSubjects) > 0 {
+			nextSemMap[cfg.Semester] = cfg.CurriculumSubjects
+		}
+		cfg.SemesterCurriculums = nextSemMap
 	}
 	return cfg
+}
+
+func normalizeCurriculumSubjectList(items []protocol.CurriculumSubject) []protocol.CurriculumSubject {
+	if len(items) == 0 {
+		return nil
+	}
+	cleaned := make([]protocol.CurriculumSubject, 0, len(items))
+	for i, item := range items {
+		item.Subject = strings.TrimSpace(item.Subject)
+		if item.Subject == "" {
+			continue
+		}
+		item.ID = strings.TrimSpace(item.ID)
+		if item.ID == "" {
+			item.ID = fmt.Sprintf("curr-%d", i+1)
+		}
+		item.Group = strings.TrimSpace(item.Group)
+		item.DedicatedRoom = strings.TrimSpace(item.DedicatedRoom)
+		item.ShortSubject = strings.TrimSpace(item.ShortSubject)
+		if item.ShortSubject == "" {
+			runes := []rune(item.Subject)
+			if len(runes) > 2 {
+				item.ShortSubject = string(runes[:2])
+			} else {
+				item.ShortSubject = item.Subject
+			}
+		}
+		if item.GradeHours == nil {
+			item.GradeHours = map[int]int{}
+		}
+		if protocol.IsNonGradedSubject(item.Group, item.Subject, item.IsNonGraded) {
+			item.IsNonGraded = true
+			item.GradeHasExam = map[int]bool{1: false, 2: false, 3: false}
+		}
+		if item.BlockHours <= 0 {
+			item.BlockHours = 1
+		}
+		cleaned = append(cleaned, item)
+	}
+	return cleaned
 }
 
 // ListTeachingLoads는 등록된 교사별·과목별·학급별 시수표 목록을 반환합니다.

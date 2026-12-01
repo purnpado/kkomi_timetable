@@ -56,6 +56,8 @@ func EventLinkTypeLabel(lt protocol.EventLinkType) string {
 		return "단순 안내"
 	case protocol.EventLinkClassBlock:
 		return "수업 블록"
+	case protocol.EventLinkDaySwap:
+		return "요일째 시간표 대체"
 	case protocol.EventLinkTeacherTrip:
 		return "인솔 교사 출장"
 	case protocol.EventLinkBellChange:

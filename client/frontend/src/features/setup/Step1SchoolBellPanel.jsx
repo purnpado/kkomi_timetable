@@ -78,12 +78,15 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
   };
 
   const handleApplyLevelCurriculum = () => {
+    const preset = cloneCurriculumPreset(schoolLevel);
+    const curSem = Number(config?.semester) === 2 ? 2 : 1;
     onChangeConfig((prev) => ({
       ...prev,
       schoolLevel,
-      curriculumSubjects: cloneCurriculumPreset(schoolLevel),
+      curriculumSubjects: preset,
+      semesterCurriculums: { ...(prev.semesterCurriculums || {}), [curSem]: preset },
     }));
-    onNotify("2022 표준 편제표 반영", `${schoolLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표가 3단계에 채워졌습니다. 상단/하단 저장을 눌러 확정하세요.`);
+    onNotify("2022 표준 편제표 반영", `${curSem}학기에 ${schoolLevel === "MIDDLE" ? "중학교" : "고등학교"} 표준 편제표가 3단계에 채워졌습니다. 상단/하단 저장을 눌러 확정하세요.`);
   };
 
   return (

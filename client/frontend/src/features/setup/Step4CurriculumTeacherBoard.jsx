@@ -34,9 +34,21 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
 
   const subjectRows = useMemo(() => {
-    const subjects = (config?.curriculumSubjects || []).filter(
-      (s) => !isCreativeSubject(s) && [1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)
-    );
+    const semMap = config?.semesterCurriculums || {};
+    const mergedByName = new Map();
+    const sources = [
+      ...(config?.curriculumSubjects || []),
+      ...(Array.isArray(semMap[1] || semMap["1"]) ? (semMap[1] || semMap["1"]) : []),
+      ...(Array.isArray(semMap[2] || semMap["2"]) ? (semMap[2] || semMap["2"]) : []),
+    ];
+    sources.forEach((s) => {
+      if (!s || isCreativeSubject(s)) return;
+      if (![1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)) return;
+      const key = String(s.subject || "").trim();
+      if (!key || mergedByName.has(key)) return;
+      mergedByName.set(key, s);
+    });
+    const subjects = Array.from(mergedByName.values());
     return subjects.map((s) => {
       const totalHours = [1, 2, 3].reduce(
         (acc, g) => acc + Number(s.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),

@@ -8,6 +8,8 @@ import PartnerAgreementBanner from "../../components/ui/PartnerAgreementBanner";
 const EVENT_LINK_META = {
   SIMPLE_NOTICE: { label: "단순 안내", tone: "gray" },
   CLASS_BLOCK: { label: "수업 블록", tone: "blue" },
+  DAY_SWAP: { label: "요일대체", tone: "blue" },
+  TEACHER_TRIP: { label: "인솔출장", tone: "amber" },
   TEACHER_ABSENCE: { label: "출장·결보강", tone: "amber" },
   BELL_CHANGE: { label: "시종 변경", tone: "amber" },
   HOLIDAY: { label: "공휴·휴업일", tone: "red" },
