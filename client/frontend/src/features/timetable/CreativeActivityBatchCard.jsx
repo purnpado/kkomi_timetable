@@ -54,7 +54,7 @@ export default function CreativeActivityBatchCard({
   const [caGrade, setCaGrade] = useState(0);
   const [caDay, setCaDay] = useState(5);
   const [caPeriod, setCaPeriod] = useState(6);
-  const [assignMode, setAssignMode] = useState("HOMEROOM");
+  const [assignMode, setAssignMode] = useState("HOMEROOM_BALANCED");
   const [syncToLoads, setSyncToLoads] = useState(true);
   const [classTeachers, setClassTeachers] = useState({});
 
@@ -98,7 +98,8 @@ export default function CreativeActivityBatchCard({
     }
   };
 
-  const assignModeLabel = (m) => (m === "LOW_LOAD" ? "시수적은교사" : m === "CUSTOM" ? "직접지정" : "담임우선");
+  const assignModeLabel = (m) =>
+    m === "HOMEROOM_BALANCED" ? "담임우선(평균이관)" : m === "LOW_LOAD" ? "시수적은교사" : m === "CUSTOM" ? "직접지정" : "무조건담임";
 
   return (
     <div className="card">
@@ -197,10 +198,11 @@ export default function CreativeActivityBatchCard({
         <select className="select" style={{ width: 84 }} value={caPeriod} onChange={(e) => setCaPeriod(Number(e.target.value))}>
           {[1, 2, 3, 4, 5, 6, 7, 8].map((p) => <option key={p} value={p}>{p}교시</option>)}
         </select>
-        <select className="select" style={{ width: 195 }} value={assignMode} onChange={(e) => setAssignMode(e.target.value)}>
-          <option value="HOMEROOM">교사 배정: 각 반 담임 우선</option>
-          <option value="LOW_LOAD">교사 배정: 시수 적은 교사 자동</option>
-          <option value="CUSTOM">교사 배정: 학급별 직접 지정</option>
+        <select className="select" style={{ width: 245 }} value={assignMode} onChange={(e) => setAssignMode(e.target.value)}>
+          <option value="HOMEROOM_BALANCED">담임 우선 (평균 초과 시 자동 이관)</option>
+          <option value="HOMEROOM">담임 우선 (무조건 담임)</option>
+          <option value="LOW_LOAD">시수 적은 교사 자동 (비담임 우선)</option>
+          <option value="CUSTOM">학급별 직접 지정</option>
         </select>
         <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>
           <input type="checkbox" checked={syncToLoads} onChange={(e) => setSyncToLoads(e.target.checked)} />

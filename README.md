@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.1-rc.31_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.1-rc.31.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.1-rc.40_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.1-rc.40.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -125,8 +125,8 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.1-rc.31_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.1-rc.31.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.1-rc.31` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.1-rc.40_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.1-rc.40.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.1-rc.40` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -166,7 +166,11 @@ go test -v ./...
   * [x] **[트랙 3] 전 모듈 통합 문서 입출력 확장 & 체험 사이트 피드백함 (`v0.2.1-rc.7`):** 외부 시험감독·교사 명렬표 `.hwpx`/인쇄·PDF 추가, A4/B4 용지 전환 원클릭 PDF 저장 툴바(`print_exporter.go`), 학사일정·교내 시험시간표 엑셀 양식 및 일괄 업로드(`track3_io.go`, `handlers_import_track3.go`), 공개 체험 서버 원클릭 피드백 위젯·스냅샷 복원 영구 보존·절대관리자 피드백함·Gitea 이슈 자동 등록(`handlers_feedback.go`, `DemoFeedbackWidget.jsx`, `DemoFeedbackAdminPanel.jsx`) 완료
   * [x] **현장 피드백 고도화 & 전면 UI/UX 개편 (`v0.2.1-rc.8` ~ `v0.2.1-rc.15`):** 교사 3연강 강력 억제·후처리 패스 및 월~금 균등 분산(`curriculum_scoring.go`), 단일·전 학급/교사 개별 시간표 `.hwpx`/`.xlsx`/인쇄 출력(`timetable_grid_export.go`), 전교사 장판지 이동·교체 버그 수정(`MasterBoardGridView.jsx`), 초기설정 3단계 교육청 편제표(`.xlsx`/`.hwpx`/`.pdf`/`.csv`) 자동 파싱·미리보기 및 2022 중학교 `학교자율시간`(`curriculum_import.go`, `curriculum_import_hwpx.go`, `curriculum_import_pdf.go`, `CurriculumImportModal.jsx`), **전면 UI/UX 개편**(업데이트 알림 사이드바 통합, 사이드바 하단 슬림화, 시간표 편성 7겹 헤더→2단 압축, 결보강·외부감독·행사·통계 도구줄 통일 및 영문 용어 제거, 교내 시험감독 규칙 서랍화·고사실 행 압축, 대시보드 관리자 운영 요약 카드, `layout-extras.css` 모듈 분리), **체험 피드백함 텔레그램 봇 실시간 전달 전용 전환**(`handlers_feedback.go`, `DemoFeedbackAdminPanel.jsx`), **꼬미시간 전용 캐주얼 픽셀아트 로고(`.webp`)·파비콘·앱 아이콘 전면 적용**, **Go 보안 취약점 19건 패치 & React 코드 스플리팅(메인 번들 86% 경량화)**, **교내 시험감독 일자(요일)·교시×1·2·3학년 시험과목 매트릭스 입력기**(`ExamScheduleMatrix.jsx`), **사파리 의견·오류 제보 모달 표시 복구 및 체험 초기화 시 절대관리자(`purnpadosori`) 비밀번호·Gitea 토큰 영구 보존** 완료
   * [x] **현장 실무 완성도 확장 (`v0.2.1-rc.16` ~ `v0.2.1-rc.31`):** 편제표 성적 `산출/미산출`·학년별 `지필/수행100%` 전환 및 교내 시험감독 과목 자동 필터링(`room_catalog.go`), Windows 시스템 트레이 미확인 알림 숫자 배지·토스트(`tray_badge.go`), 학사일정 한글(`.hwpx`) 직접 업로드(`calendar_hwpx_import.go`), 결보강·시험감독 메신저 공지문 원클릭 복사(`messengerNotice.js`), 주간 자동 백업 스케줄러(1개월 자동 정리 + 수동 백업 영구 보호, `backup_scheduler.go`), **특별실 통합 예약 시스템 & 담당교사 선택형 승인 워크플로우 & 일과순(`1~4교시→점심시간→5~7교시→방과후`) 슬롯**(`room_booking/`, `RoomBookingView.jsx`), **교육과정 편제표 PDF 원시 글리프 좌표 복원 및 한글(`.hwpx`) 병합 셀(`rowSpan`·`colSpan`) 정밀 파서**(`curriculum_import_pdf.go`, `curriculum_import_hwpx.go`), **보안·세션·동의 정책 강화**(초기 비밀번호 변경 서버·WS 강제, B안 세션 폐기 DB 영속화 및 백업 복원·로그아웃·비번 변경 시 활성 WS 즉시 종료, 로그인 시도 제한, 미동의 교환 확정 차단 및 일과계 예외 확정 동일 트랜잭션 감사 기록) 완료
-* **🔄 구현 중 · 현장 테스트 진행 중 (`v0.2.1-rc.31`):**
-  * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 프리뷰 실사용 검증 및 웹 원클릭 자동 업데이트 실지 검증
+  * [x] **5단계 기초설정·나이스 편제·현장 5대 예외·창체/시수 정밀 배정 (`v0.2.1-rc.32` ~ `v0.2.1-rc.40`):**
+    * **5단계 학교 초기설정 마법사 완성:** 2단계 업무부서 관리, 3단계 **1·2학기 완전 분리 편제표(`SemesterCurriculums`)**·학기별 자유학기제·나이스(NEIS) 편제 보고서 다중 파일 1·2학기 동시 분리 업로드(`curriculum_import_neis.go`), 4단계 과목별 교사 빠른 생성(클릭 즉시 삭제/겸임 해제 + **왕관 클릭 교과부장(`isSubjectHead`) 지정** + 명렬표 체크 일괄 삭제), 5단계 담임·특별실·업무부서 드래그 앤 드롭 배치 및 주중·월중행사 담당자 자동 연동
+    * **학교 현장 5대 예외 시나리오 완벽 대응:** ① **시간강사(`PART_TIME`)** 정규 수업 + 기본 대타 제외 + 출근 요일 교내 시험감독 허용, ② **같은/타교과 대강 시수 인정 선택사항(`CrossSubjectSubCredit`)**, ③ **요일째 시간표 대체(`DAY_SWAP`)** 주차 합성·원장 가감, ④ **개별 교사 시수확보 보충(`MAKEUP_CLASS`)**, ⑤ **주말 체험학습 → 평일 대체 재량휴업일(`CompensatoryHolidayDates`) 자동 동반 생성·확정**
+    * **시수 배정·창체·시험감독·초기화·업데이트 고도화:** 담임학급 자동 고정(🔒)·담임(1h)/업무부장(2h)/교과부장(1h) 배려 자동 연동, 5종 시수배정 모드·`분반/걸치기 개선` 가중치 정밀화, **창체 편제표 연동·시간표 표시명 수기 인라인 수정(`동아리`·`학교스포츠클럽`·`자율·진로`·`자치·범교과`)·`담임 우선(학교 평균 시수 초과 시 자동 이관)`(`HOMEROOM_BALANCED`)·`기배정 비교과 시수 반영` ON/OFF 토글**, 교내 시험감독 직군 기준 정교화(보건·순회오심 출근일·시간강사 출근일 포함 / 특수·영양·교장·교감·행정실 자동 제외), 핵심 4개 메뉴 개별 초기화 버튼, 공개 체험 서버 로그인 개선 및 **원클릭 업데이트 후 웹 브라우저 자동 새로고침** 완료
+* **🔄 구현 중 · 현장 테스트 진행 중 (`v0.2.1-rc.40`):**
+  * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 프리뷰 실사용 검증 및 원클릭 자동 업데이트·브라우저 자동 새로고침 실지 검증
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
-  * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 이동수업 시간표, 교무실 TV 전광판 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 신학년도 이관 마법사
+  * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 개인별 이동수업 시간표 생성·배포, 교무실 TV 전광판(키오스크) 전용 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 학년도 마감 아카이브 및 신학년도 이관 마법사

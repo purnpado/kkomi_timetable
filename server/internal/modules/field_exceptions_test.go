@@ -247,3 +247,46 @@ func TestInternalExamRoleEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestCreativeHomeroomBalancedReassign(t *testing.T) {
+	store, bus := setupTestEnv(t)
+	ttSvc := timetable.NewService(store, bus)
+
+	// 1학년 2학급, 교사 3명: t-hr1(1-1 담임, 기배정 22h > 평균), t-hr2(1-2 담임, 기배정 10h <= 평균), t-free(비담임, 기배정 8h)
+	_ = store.ClearCollections("teachers", "teaching_loads", "timetable_cells")
+	_ = store.SaveRecord("school_configs", "default", protocol.SchoolConfig{
+		ID:               "default",
+		SchoolName:       "시수균형중",
+		GradeClassCounts: map[int]int{1: 2, 2: 0, 3: 0},
+	})
+	teachers := []protocol.Teacher{
+		{ID: "t-hr1", Name: "과다담임", Subject: "국어", HomeroomClass: "1-1", TeacherType: protocol.TeacherTypeSubject},
+		{ID: "t-hr2", Name: "보통담임", Subject: "수학", HomeroomClass: "1-2", TeacherType: protocol.TeacherTypeSubject},
+		{ID: "t-free", Name: "여유비담임", Subject: "영어", HomeroomClass: "", TeacherType: protocol.TeacherTypeSubject},
+	}
+	for _, tc := range teachers {
+		protocol.PopulateTeacherDefaults(&tc)
+		_ = store.SaveRecord("teachers", tc.ID, tc)
+	}
+	_ = store.SaveRecord("teaching_loads", "ld-1", protocol.TeachingLoad{ID: "ld-1", TeacherID: "t-hr1", Subject: "국어", Grade: 1, TotalHours: 22})
+	_ = store.SaveRecord("teaching_loads", "ld-2", protocol.TeachingLoad{ID: "ld-2", TeacherID: "t-hr2", Subject: "수학", Grade: 1, TotalHours: 10})
+	_ = store.SaveRecord("teaching_loads", "ld-3", protocol.TeachingLoad{ID: "ld-3", TeacherID: "t-free", Subject: "영어", Grade: 1, TotalHours: 8})
+
+	// 학교 평균 = (22+10+8+2)/3 = 14h -> 1-1 담임(22h > 14h)은 t-free(8h)로 자동 이관, 1-2 담임(10h <= 14h)은 담임 유지
+	cells, err := ttSvc.ApplyCreativeActivities([]protocol.CreativeActivitySlot{
+		{ID: "ca-bal-1", Title: "자율·진로", Grade: 1, DayOfWeek: 5, Period: 6, Locked: true, Simultaneous: true, AssignMode: "HOMEROOM_BALANCED"},
+	}, "일과계")
+	if err != nil {
+		t.Fatalf("HOMEROOM_BALANCED 창체 편성 실패: %v", err)
+	}
+	byClass := map[string]string{}
+	for _, c := range cells {
+		byClass[c.ClassName] = c.TeacherID
+	}
+	if byClass["1-1"] != "t-free" {
+		t.Fatalf("학교 평균 초과 담임(1-1, 22h)의 창체는 여유 교사(t-free)로 이관되어야 합니다: got=%s", byClass["1-1"])
+	}
+	if byClass["1-2"] != "t-hr2" {
+		t.Fatalf("학교 평균 이하 담임(1-2, 10h)의 창체는 본인 담임(t-hr2)에게 배정되어야 합니다: got=%s", byClass["1-2"])
+	}
+}

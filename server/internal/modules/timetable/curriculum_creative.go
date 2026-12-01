@@ -134,6 +134,12 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 	var applied []protocol.TimetableCell
 	caLoadHours := make(map[string]map[string]int)
 	caLoadMeta := make(map[string]protocol.TeachingLoad)
+	totalBaseHours := 0
+	for _, t := range activePool {
+		totalBaseHours += teacherHours[t.ID]
+	}
+	schoolAvg := float64(totalBaseHours+len(caCellIDs)) / float64(len(activePool))
+
 	for _, slot := range slots {
 		grades := []int{slot.Grade}
 		if slot.Grade <= 0 {
@@ -150,6 +156,16 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 					tid = strings.TrimSpace(slot.ClassTeachers[cls])
 				} else if mode == "LOW_LOAD" {
 					tid = pickLowLoadTeacher(cls, slot.DayOfWeek, slot.Period)
+				} else if mode == "HOMEROOM_BALANCED" {
+					if hr := homeroomMap[cls]; hr != "" && !busyAtSlot[fmt.Sprintf("%d-%d-%s", slot.DayOfWeek, slot.Period, hr)] {
+						// 담임이 학교 평균 시수 이하일 때만 담임에게 우선 배정, 초과 시 시수 적은 교사로 자동 이관
+						if float64(teacherHours[hr]) <= schoolAvg {
+							tid = hr
+						}
+					}
+					if tid == "" {
+						tid = pickLowLoadTeacher(cls, slot.DayOfWeek, slot.Period)
+					}
 				} else {
 					if hr := homeroomMap[cls]; hr != "" && !busyAtSlot[fmt.Sprintf("%d-%d-%s", slot.DayOfWeek, slot.Period, hr)] {
 						tid = hr

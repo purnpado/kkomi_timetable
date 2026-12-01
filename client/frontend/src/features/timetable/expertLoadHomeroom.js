@@ -1,5 +1,6 @@
 // 교과 시수 배정 시뮬레이터 상수 및 담임 학급·학년 우선 배정 유틸리티
 import { deriveShortSubject } from "../../constants/curriculum2022";
+import { effectiveItinerantType } from "../admin-remote/TeacherItinerantField";
 
 export const PLAN_MODES = [
   { key: "COMMON_EVAL", label: "평가 같이 보기", desc: "쪼갠 반(분반)이 있어도 한 학년 전 학급에 출제 담당 교사가 들어가도록 배정합니다." },
@@ -130,4 +131,45 @@ export function convertPlanToTeachingLoads({ plan, gradeConfigs, subjectFallback
     ...row,
     totalHours: Object.values(row.classHours).reduce((s, h) => s + Number(h || 0), 0),
   }));
+}
+
+const EXTRA_LOAD_KEYWORDS = ["창체", "창의적", "동아리", "스포츠", "자율", "자치", "진로", "범교과", "봉사", "자유학기", "주제선택"];
+
+// 마스터 시수표에서 현재 선택 교과 외 이미 배정된 비교과(창체·자유학기·동아리 등) 시수를 교사별로 합산합니다.
+export function computeAssignedExtraHoursMap(existingLoads, selectedSubject) {
+  const map = {};
+  const sel = String(selectedSubject || "").trim();
+  (existingLoads || []).forEach((ld) => {
+    const subj = String(ld?.subject || "").trim();
+    if (!subj || subj === sel) return;
+    const isCA = String(ld?.id || "").startsWith("ld-ca-") || EXTRA_LOAD_KEYWORDS.some((kw) => subj.includes(kw));
+    if (!isCA) return;
+    const hrs = Number(ld?.totalHours || 0);
+    if (hrs <= 0) return;
+    if (ld.teacherId) map[ld.teacherId] = (map[ld.teacherId] || 0) + hrs;
+  });
+  return map;
+}
+
+export function buildTeacherConfigRows(matchedTeachers, teacherRules, assignedExtraMap, includeAssignedExtra) {
+  return (matchedTeachers || []).map((t) => {
+    const rule = teacherRules?.[t.id] || {};
+    const itType = effectiveItinerantType(t);
+    const autoExtra = includeAssignedExtra ? Number(assignedExtraMap?.[t.id] || 0) : 0;
+    return {
+      ...t,
+      itinerantType: itType,
+      itinerantExternalHours: rule.itinerantExternalHours ?? Number(t.itinerantExternalHours || 0),
+      incomingTargetHours: rule.incomingTargetHours ?? (itType === "INCOMING" ? Number(t.itinerantExternalHours || 6) : undefined),
+      homeroomCare: rule.homeroomCare ?? (String(t.homeroomClass || "").trim() ? 1 : 0),
+      positionCare: rule.positionCare ?? (t.isDepartmentHead ? 2 : 0),
+      headCare: rule.headCare ?? (t.isSubjectHead ? 1 : 0),
+      otherCare: rule.otherCare ?? autoExtra,
+      minHours: rule.minHours ?? "",
+      maxHours: rule.maxHours ?? "",
+      multiGradePref: rule.multiGradePref ?? "OK",
+      primaryAllowed: rule.primaryAllowed !== false,
+      gradePrefs: rule.gradePrefs || buildDefaultGradePrefs(t),
+    };
+  });
 }

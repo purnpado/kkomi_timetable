@@ -10,7 +10,7 @@ import {
   solveAllPlans,
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
-import { buildDefaultGradePrefs, buildDefaultHomeroomLocks } from "./expertLoadHomeroom";
+import { buildDefaultHomeroomLocks, buildTeacherConfigRows, computeAssignedExtraHoursMap } from "./expertLoadHomeroom";
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
@@ -72,27 +72,17 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   }, [teachers, selectedSubject, includeAllTeachers, primaryMatchedIds, invitedIds]);
 
   const [teacherRules, setTeacherRules] = useState({});
-  const teachersConfig = useMemo(() => {
-    return matchedTeachers.map((t) => {
-      const rule = teacherRules[t.id] || {};
-      const itType = effectiveItinerantType(t);
-      return {
-        ...t,
-        itinerantType: itType,
-        itinerantExternalHours: rule.itinerantExternalHours ?? Number(t.itinerantExternalHours || 0),
-        incomingTargetHours: rule.incomingTargetHours ?? (itType === "INCOMING" ? Number(t.itinerantExternalHours || 6) : undefined),
-        homeroomCare: rule.homeroomCare ?? (String(t.homeroomClass || "").trim() ? 1 : 0),
-        positionCare: rule.positionCare ?? (t.isDepartmentHead ? 2 : 0),
-        headCare: rule.headCare ?? (t.isSubjectHead ? 1 : 0),
-        otherCare: rule.otherCare ?? 0,
-        minHours: rule.minHours ?? "",
-        maxHours: rule.maxHours ?? "",
-        multiGradePref: rule.multiGradePref ?? "OK",
-        primaryAllowed: rule.primaryAllowed !== false,
-        gradePrefs: rule.gradePrefs || buildDefaultGradePrefs(t),
-      };
-    });
-  }, [matchedTeachers, teacherRules]);
+  const [existingLoads, setExistingLoads] = useState([]);
+  const [includeAssignedExtra, setIncludeAssignedExtra] = useState(true);
+  useEffect(() => {
+    if (!serverUrl || !user?.id) return;
+    apiFetch(serverUrl, "/api/timetable/loads", user.id).then((res) => setExistingLoads(Array.isArray(res) ? res : [])).catch(() => {});
+  }, [serverUrl, user?.id, selectedSubject]);
+  const assignedExtraMap = useMemo(() => computeAssignedExtraHoursMap(existingLoads, selectedSubject), [existingLoads, selectedSubject]);
+  const teachersConfig = useMemo(
+    () => buildTeacherConfigRows(matchedTeachers, teacherRules, assignedExtraMap, includeAssignedExtra),
+    [matchedTeachers, teacherRules, assignedExtraMap, includeAssignedExtra]
+  );
 
   const [extraDuties, setExtraDuties] = useState([]);
   useEffect(() => {
@@ -246,6 +236,10 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }} title="2. 창체·협업에 이미 배정된 창체·자유학기 시수를 교사 총 시수에 자동 합산 반영합니다">
+            <input type="checkbox" checked={includeAssignedExtra} onChange={(e) => setIncludeAssignedExtra(e.target.checked)} />
+            기배정 비교과 반영
+          </label>
           <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, color: "#475569" }}>
             <input type="checkbox" checked={includeAllTeachers} onChange={(e) => setIncludeAllTeachers(e.target.checked)} />
             전 교원 후보
