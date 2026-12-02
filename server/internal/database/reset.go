@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	ResetModeFullFactory  = "FULL_FACTORY_RESET"
-	ResetModeAcademicTerm = "ACADEMIC_TERM_RESET"
-	ResetModeDemoSeed     = "DEMO_SEED_RESET"
+	ResetModeFullFactory   = "FULL_FACTORY_RESET"
+	ResetModeAcademicTerm  = "ACADEMIC_TERM_RESET"
+	ResetModeTimetableOnly = "TIMETABLE_ONLY_RESET"
+	ResetModeDemoSeed      = "DEMO_SEED_RESET"
 )
 
 // ClearCollections는 지정된 컬렉션들의 모든 레코드를 삭제합니다.
@@ -97,7 +98,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		return "", fmt.Errorf("초기화 전 안전 백업 생성 실패로 초기화를 중단합니다: %w", err)
 	}
 
-	academicCollections := []string{
+	timetableCollections := []string{
 		"timetable_cells",
 		"timetable_requests",
 		"teaching_loads",
@@ -109,19 +110,38 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"draft_feedbacks",
 		"semester_ledger_config",
 		"semester_debt_resolved",
+	}
+
+	// 신학기 초기화 대상: 교외 시험감독(external_exams)은 연도·학기를 넘어 누적 공정 차출 근거이므로 영구 보존합니다.
+	academicTermCollections := append(
+		append([]string(nil), timetableCollections...),
 		"exam_configs",
 		"exam_specs",
 		"exam_slots",
-		"external_exams",
 		"school_events",
 		"room_bookings",
-	}
+	)
+
+	// 전체 초기화·데모 시드 복원 대상(교외 시험감독 포함)
+	allOperationalCollections := append(
+		append([]string(nil), academicTermCollections...),
+		"external_exams",
+	)
 
 	switch mode {
-	case ResetModeAcademicTerm:
-		// 학기 초기화: 교사 명렬표 및 학교 기본설정·일과시간표는 보존하고 시간표·시수·시험·행사 데이터만 원자적으로 삭제
+	case ResetModeTimetableOnly:
+		// 시간표·시수만 초기화: 교사·학교설정·일과·교외/교내 시험감독·학사일정·특별실 예약은 모두 보존하고 시간표/결보강/시수만 삭제
 		if err := s.WithTx(func(tx *TxStore) error {
-			return tx.ClearCollections(academicCollections...)
+			return tx.ClearCollections(timetableCollections...)
+		}); err != nil {
+			return backupPath, err
+		}
+		return backupPath, nil
+
+	case ResetModeAcademicTerm:
+		// 신학기 초기화: 교사 명렬표·학교 기본설정·일과시간표 및 교외 시험감독 공고/파견 이력은 보존하고 학기 운영 데이터만 원자적으로 삭제
+		if err := s.WithTx(func(tx *TxStore) error {
+			return tx.ClearCollections(academicTermCollections...)
 		}); err != nil {
 			return backupPath, err
 		}
@@ -170,7 +190,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 			}
 		}
 		// 기준 스냅샷이 없을 때만 기본 예시 시드 복원
-		all := append([]string{"teachers", "bell_schedule", "school_configs"}, academicCollections...)
+		all := append([]string{"teachers", "bell_schedule", "school_configs"}, allOperationalCollections...)
 		if err := s.WithTx(func(tx *TxStore) error {
 			return tx.ClearCollections(all...)
 		}); err != nil {
@@ -198,7 +218,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 			}
 		}
 
-		all := append([]string{"teachers", "bell_schedule", "school_configs"}, academicCollections...)
+		all := append([]string{"teachers", "bell_schedule", "school_configs"}, allOperationalCollections...)
 		pwHash := preservedAdminHash
 		if pwHash == "" {
 			hashBytes, err := bcrypt.GenerateFromPassword([]byte("1234"), BcryptCost())

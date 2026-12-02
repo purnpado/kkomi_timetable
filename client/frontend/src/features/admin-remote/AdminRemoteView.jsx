@@ -120,13 +120,17 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       ? "전체 초기 설정 복원 확인"
       : confirmResetMode === "DEMO_SEED_RESET"
         ? "체험 데이터 초기화 확인"
-        : "신학기 데이터 초기화 확인";
+        : confirmResetMode === "TIMETABLE_ONLY_RESET"
+          ? "시간표·시수만 초기화 확인"
+          : "신학기 데이터 초기화 확인";
   const resetDescription =
     confirmResetMode === "FULL_FACTORY_RESET"
-      ? "최고관리자(admin) 계정만 남기고 모든 교사, 시간표, 시험감독, 행사 데이터를 삭제합니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성되며 기존 로그인 세션은 종료됩니다."
+      ? "최고관리자(admin) 계정(현재 비밀번호 유지)만 남기고 모든 교사, 시간표, 교내·교외 시험감독, 행사 데이터를 삭제합니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성되며 기존 로그인 세션은 종료됩니다."
       : confirmResetMode === "DEMO_SEED_RESET"
         ? "공개 체험 서버의 시간표·시험감독·행사·시수 데이터를 기본 시연 데이터 상태로 되돌립니다.\n실행 직전 암호화 백업이 자동 생성되며, 초기화 후 다시 로그인해 주세요."
-        : "교사 명렬표 및 학교 기본설정은 유지하고, 시간표·시수·시험감독·행사 데이터만 비웁니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성됩니다.";
+        : confirmResetMode === "TIMETABLE_ONLY_RESET"
+          ? "교사 명렬표, 학교 기본설정, 교내·교외 시험감독, 학사일정, 특별실 예약은 모두 유지하고 시간표·시수·결보강 데이터만 비웁니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성됩니다."
+          : "교사 명렬표, 학교 기본설정, 교외 시험감독 공고·파견 이력은 유지하고, 시간표·시수·교내 시험감독·행사·특별실 예약만 비웁니다.\n실행 직전 backups/ 폴더에 AES-256 암호화 백업이 자동 생성됩니다.";
 
   return (
     <Tabs.Root value={adminTab} onValueChange={setAdminTab} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -194,11 +198,14 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
                     <RotateCcw size={13} /> 체험 데이터 초기화 (기준 스냅샷 복원)
                   </button>
                 )}
+                <button type="button" className="btn btn-sm" onClick={() => setConfirmResetMode("TIMETABLE_ONLY_RESET")}>
+                  1. 시간표·시수만 초기화 (교사·감독·행사 유지)
+                </button>
                 <button type="button" className="btn btn-sm" onClick={() => setConfirmResetMode("ACADEMIC_TERM_RESET")}>
-                  1. 신학기 초기화 (교사 명렬표 유지 · 시간표/시험/행사 비우기)
+                  2. 신학기 초기화 (교사·교외감독 이력 유지 · 시간표/교내시험/행사 비우기)
                 </button>
                 <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmResetMode("FULL_FACTORY_RESET")}>
-                  2. 전체 초기 설정 복원 (최고관리자 계정만 남기고 모두 삭제)
+                  3. 전체 초기 설정 복원 (최고관리자 계정만 남기고 모두 삭제)
                 </button>
               </>
             )}

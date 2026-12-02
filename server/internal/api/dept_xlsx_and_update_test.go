@@ -202,3 +202,48 @@ func TestUpdateChannelConfigSwitchAndMasking(t *testing.T) {
 		t.Fatalf("업데이트 설정 저장/토큰 마스킹 오류: %s", s)
 	}
 }
+
+func TestResetModesPreserveExternalExamHistory(t *testing.T) {
+	app, h := newTestServerApp(t)
+	tokAdmin := loginForToken(t, h, "admin", "1234")
+
+	// 사전 데이터 확인: 시간표 셀, 행사, 교외 시험감독 공고 존재
+	if err := app.Store.SaveRecord("external_exams", "ext-keep-1", map[string]interface{}{
+		"id": "ext-keep-1", "title": "보존용 수능감독", "examDate": "2026-11-19", "requiredCount": 2,
+	}); err != nil {
+		t.Fatalf("교외감독 샘플 저장 실패: %v", err)
+	}
+	if err := app.Store.SaveRecord("school_events", "evt-keep-1", map[string]interface{}{
+		"id": "evt-keep-1", "title": "개교기념일", "startDate": "2026-05-01",
+	}); err != nil {
+		t.Fatalf("학사일정 샘플 저장 실패: %v", err)
+	}
+
+	// 1. TIMETABLE_ONLY_RESET: 시간표만 비우고 학사일정·교외감독 모두 유지
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/system/reset", tokAdmin, map[string]string{"mode": "TIMETABLE_ONLY_RESET"})
+	if code != http.StatusOK {
+		t.Fatalf("시간표 전용 초기화 실패: status=%d, body=%s", code, string(raw))
+	}
+	if cnt, _ := app.Store.CountCollection("timetable_cells"); cnt != 0 {
+		t.Fatalf("시간표 전용 초기화 후 timetable_cells가 남아 있습니다: %d", cnt)
+	}
+	if cnt, _ := app.Store.CountCollection("school_events"); cnt == 0 {
+		t.Fatalf("시간표 전용 초기화 시 school_events가 보존되어야 합니다")
+	}
+	if cnt, _ := app.Store.CountCollection("external_exams"); cnt == 0 {
+		t.Fatalf("시간표 전용 초기화 시 external_exams가 보존되어야 합니다")
+	}
+
+	// 2. ACADEMIC_TERM_RESET: 학사일정은 비우고 교외감독 이력은 영구 보존
+	tokAdmin2 := loginForToken(t, h, "admin", "testpass1234")
+	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/system/reset", tokAdmin2, map[string]string{"mode": "ACADEMIC_TERM_RESET"})
+	if code != http.StatusOK {
+		t.Fatalf("신학기 초기화 실패: status=%d, body=%s", code, string(raw))
+	}
+	if cnt, _ := app.Store.CountCollection("school_events"); cnt != 0 {
+		t.Fatalf("신학기 초기화 후 school_events가 비워져야 합니다: %d", cnt)
+	}
+	if cnt, _ := app.Store.CountCollection("external_exams"); cnt == 0 {
+		t.Fatalf("신학기 초기화 후에도 교외 시험감독(external_exams) 이력은 영구 보존되어야 합니다")
+	}
+}
