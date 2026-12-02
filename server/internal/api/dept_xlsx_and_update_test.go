@@ -181,11 +181,14 @@ func TestUpdateChannelConfigSwitchAndMasking(t *testing.T) {
 	_, h := newTestServerApp(t)
 	tokAdmin := loginForToken(t, h, "admin", "1234")
 
+	// 1. 일반 학교 배포판(기본): GitHub 공개 채널 기본 + 사내 Gitea 주소 미노출 검증
 	code, raw := doRecorderReq(t, h, http.MethodGet, "/api/system/update-config", tokAdmin, nil)
-	if code != http.StatusOK || !strings.Contains(string(raw), `"provider":"github"`) {
-		t.Fatalf("기본 업데이트 채널(GitHub) 조회 실패: status=%d, body=%s", code, string(raw))
+	if code != http.StatusOK || !strings.Contains(string(raw), `"provider":"github"`) || strings.Contains(string(raw), "gitea.gguk.link") {
+		t.Fatalf("기본 업데이트 채널(GitHub 공개/Gitea 숨김) 조회 실패: status=%d, body=%s", code, string(raw))
 	}
 
+	// 2. 내부 프리뷰 플래그 활성화 시 Gitea 전환 및 토큰 마스킹 검증
+	t.Setenv("KKOMI_ENABLE_GITEA", "1")
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/system/update-config", tokAdmin, map[string]interface{}{
 		"provider":          "gitea",
 		"includePrerelease": false,

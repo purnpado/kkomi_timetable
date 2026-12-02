@@ -339,6 +339,8 @@ type ExternalExamNotice struct {
 	Title                 string                 `json:"title"`         // 예: "2027학년도 대학수학능력시험 감독관 파견"
 	ExamCategory          string                 `json:"examCategory"`  // 검정고시, 수능감독, 임용고사 또는 담당자 자유 추가 종목
 	ExamDate              string                 `json:"examDate"`      // 시험 일자 (YYYY-MM-DD)
+	OpenAt                string                 `json:"openAt,omitempty"`  // 신청 오픈 예약 일시 (YYYY-MM-DDTHH:MM, 비어있으면 즉시 오픈)
+	CloseAt               string                 `json:"closeAt,omitempty"` // 신청 마감 일시 (YYYY-MM-DDTHH:MM, 선택)
 	Location              string                 `json:"location"`      // 파견 고사장 또는 관내 학교
 	RequiredCount         int                    `json:"requiredCount"` // 필요 차출 인원
 	PresetMode            string                 `json:"presetMode"`    // PRESET_MIXED, PRESET_COOLDOWN, PRESET_RECENT_TRANSFER, CUSTOM

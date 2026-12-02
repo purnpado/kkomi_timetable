@@ -41,14 +41,26 @@ type UpdateSourceConfig struct {
 
 // UpdateSourceConfigView는 토큰 평문을 마스킹하여 클라이언트에 안전하게 전달하는 설정 뷰입니다.
 type UpdateSourceConfigView struct {
-	Provider          string `json:"provider"`
-	GiteaBaseURL      string `json:"giteaBaseUrl"`
-	GiteaRepo         string `json:"giteaRepo"`
-	GitHubRepo        string `json:"githubRepo"`
-	IncludePrerelease bool   `json:"includePrerelease"`
-	AutoCheck         bool   `json:"autoCheck"`
-	HasAuthToken      bool   `json:"hasAuthToken"`
-	TokenSource       string `json:"tokenSource"` // "DB" | "ENV" | "FILE" | "NONE"
+	Provider             string `json:"provider"`
+	GiteaBaseURL         string `json:"giteaBaseUrl,omitempty"`
+	GiteaRepo            string `json:"giteaRepo,omitempty"`
+	GitHubRepo           string `json:"githubRepo"`
+	IncludePrerelease    bool   `json:"includePrerelease"`
+	AutoCheck            bool   `json:"autoCheck"`
+	HasAuthToken         bool   `json:"hasAuthToken"`
+	TokenSource          string `json:"tokenSource"` // "DB" | "ENV" | "FILE" | "NONE"
+	AllowInternalChannel bool   `json:"allowInternalChannel"`
+}
+
+// AllowInternalGiteaChannel은 공개 체험 서버 또는 내부 프리뷰 플래그가 켜진 경우에만 Gitea 채널을 허용합니다.
+func AllowInternalGiteaChannel() bool {
+	for _, key := range []string{"KKOMI_PUBLIC_DEMO", "KKOMI_ENABLE_GITEA"} {
+		v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+		if v == "1" || v == "true" {
+			return true
+		}
+	}
+	return false
 }
 
 // UpdateSourceUpdateReq는 관리자가 업데이트 채널이나 토큰을 변경할 때 사용하는 요청입니다.
@@ -133,7 +145,7 @@ func ResolveEffectiveToken(cfg UpdateSourceConfig) (string, string) {
 	return "", "NONE"
 }
 
-// LoadUpdateSourceConfig는 DB에서 업데이트 채널 설정을 조회하며 미저장 시 Gitea 기본값을 반환합니다.
+// LoadUpdateSourceConfig는 DB에서 업데이트 채널 설정을 조회하며 일반 학교 운영 환경에서는 공개 GitHub 채널로 강제 정규화합니다.
 func LoadUpdateSourceConfig(store *database.Store) UpdateSourceConfig {
 	cfg := DefaultUpdateSourceConfig()
 	if store != nil {
@@ -141,22 +153,31 @@ func LoadUpdateSourceConfig(store *database.Store) UpdateSourceConfig {
 			cfg = *saved
 		}
 	}
-	return normalizeUpdateSourceConfig(cfg)
+	cfg = normalizeUpdateSourceConfig(cfg)
+	if !AllowInternalGiteaChannel() && cfg.Provider == "gitea" {
+		cfg.Provider = "github"
+	}
+	return cfg
 }
 
-// ToView는 토큰 평문을 제거한 안전한 응답용 뷰를 반환합니다.
+// ToView는 토큰 평문을 제거하고, 일반 학교 배포판에서는 사내 Gitea 주소를 숨긴 안전한 응답용 뷰를 반환합니다.
 func (c UpdateSourceConfig) ToView() UpdateSourceConfigView {
 	tok, src := ResolveEffectiveToken(c)
-	return UpdateSourceConfigView{
-		Provider:          c.Provider,
-		GiteaBaseURL:      c.GiteaBaseURL,
-		GiteaRepo:         c.GiteaRepo,
-		GitHubRepo:        c.GitHubRepo,
-		IncludePrerelease: c.IncludePrerelease,
-		AutoCheck:         c.AutoCheck,
-		HasAuthToken:      tok != "",
-		TokenSource:       src,
+	allowInternal := AllowInternalGiteaChannel()
+	view := UpdateSourceConfigView{
+		Provider:             c.Provider,
+		GitHubRepo:           c.GitHubRepo,
+		IncludePrerelease:    c.IncludePrerelease,
+		AutoCheck:            c.AutoCheck,
+		HasAuthToken:         tok != "",
+		TokenSource:          src,
+		AllowInternalChannel: allowInternal,
 	}
+	if allowInternal {
+		view.GiteaBaseURL = c.GiteaBaseURL
+		view.GiteaRepo = c.GiteaRepo
+	}
+	return view
 }
 
 // SaveUpdateSourceConfig는 업데이트 채널 설정을 갱신 저장하고 캐시를 무효화합니다.

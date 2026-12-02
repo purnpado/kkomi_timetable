@@ -8,6 +8,34 @@ import { HelpTip, ProgressBar, StatusDot } from "../../components/ui/SmartVisual
 import ExternalExamRulePanel from "./ExternalExamRulePanel";
 import ExternalExamConfigModal from "./ExternalExamConfigModal";
 
+function formatDateTimeShort(dt) {
+  if (!dt) return "";
+  const s = String(dt).replace("T", " ");
+  return s.length >= 16 ? s.slice(5, 16) : s;
+}
+
+function getNoticeWindowState(notice, nowMs) {
+  if (!notice) return { status: "OPEN", label: "모집 중", badgeClass: "badge-amber", tone: "amber", canApply: true, remainText: "" };
+  if (notice.isConfirmed) {
+    return { status: "CONFIRMED", label: "파견 확정", badgeClass: "badge-green", tone: "green", canApply: false, remainText: "" };
+  }
+  const openMs = notice.openAt ? new Date(notice.openAt).getTime() : NaN;
+  const closeMs = notice.closeAt ? new Date(notice.closeAt).getTime() : NaN;
+  if (!Number.isNaN(openMs) && nowMs < openMs) {
+    const sec = Math.max(1, Math.ceil((openMs - nowMs) / 1000));
+    const days = Math.floor(sec / 86400);
+    const hrs = Math.floor((sec % 86400) / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const remSec = sec % 60;
+    const remainText = days > 0 ? `${days}일 ${hrs}시간 후` : hrs > 0 ? `${hrs}시간 ${mins}분 후` : mins > 0 ? `${mins}분 ${remSec}초 후` : `${remSec}초 후`;
+    return { status: "SCHEDULED", label: `오픈 예정 (${formatDateTimeShort(notice.openAt)})`, badgeClass: "badge-blue", tone: "blue", canApply: false, remainText };
+  }
+  if (!Number.isNaN(closeMs) && nowMs > closeMs) {
+    return { status: "CLOSED", label: "신청 마감", badgeClass: "badge-gray", tone: "gray", canApply: false, remainText: "" };
+  }
+  return { status: "OPEN", label: "모집 중", badgeClass: "badge-amber", tone: "amber", canApply: true, remainText: "" };
+}
+
 function dDayBadge(examDate) {
   if (!examDate) return { label: "일정미정", badgeClass: "badge-gray" };
   const now = new Date();
@@ -37,8 +65,18 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
   const [newTitle, setNewTitle] = useState("");
   const [newCategory, setNewCategory] = useState("검정고시");
   const [newDate, setNewDate] = useState("2026-11-26");
+  const [newOpenAt, setNewOpenAt] = useState("");
+  const [newCloseAt, setNewCloseAt] = useState("");
   const [newRequired, setNewRequired] = useState(4);
   const [createOpen, setCreateOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const hasScheduled = notices.some((n) => !n.isConfirmed && (n.openAt || n.closeAt));
+    if (!hasScheduled) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [notices]);
 
   const isExtAdmin = hasRole(user, "EXTERNAL_EXAM_ADMIN");
 
@@ -136,11 +174,16 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
           title: newTitle,
           examCategory: newCategory,
           examDate: newDate,
+          openAt: newOpenAt || "",
+          closeAt: newCloseAt || "",
           location: "관내 시험장",
           requiredCount: Number(newRequired) || 4,
         }),
       });
       setNewTitle("");
+      setNewOpenAt("");
+      setNewCloseAt("");
+      setCreateOpen(false);
       loadNotices(created?.id);
     } catch (err) {
       onNotify("공고 등록 실패", err.message, true);
@@ -215,14 +258,34 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
         </div>
 
         {isExtAdmin && createOpen && (
-          <form onSubmit={(e) => { handleCreateNotice(e); setCreateOpen(false); }} className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-            <select className="select" style={{ width: 128, padding: "5px 8px" }} value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
-              {categories.map((cat) => <option key={cat.name} value={cat.name}>{cat.name}</option>)}
-            </select>
-            <input className="input" style={{ width: 230, padding: "5px 8px" }} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="공고명 (예: 제1회 검정고시)" />
-            <input className="input" style={{ width: 138, padding: "5px 8px" }} type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
-            <input className="input" style={{ width: 68, padding: "5px 8px" }} type="number" min={1} max={50} value={newRequired} onChange={(e) => setNewRequired(e.target.value)} title="차출 인원" />
-            <button type="submit" className="btn btn-sm btn-primary"><Plus size={13} /> 등록</button>
+          <form onSubmit={handleCreateNotice} className="surface-flat" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 10 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>종목</span>
+              <select className="select" style={{ width: 120, padding: "5px 8px" }} value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+                {categories.map((cat) => <option key={cat.name} value={cat.name}>{cat.name}</option>)}
+              </select>
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>공고명</span>
+              <input className="input" style={{ width: 210, padding: "5px 8px" }} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="예: 제1회 검정고시" required />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>시험 일자</span>
+              <input className="input" style={{ width: 136, padding: "5px 8px" }} type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} required />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>인원</span>
+              <input className="input" style={{ width: 64, padding: "5px 8px" }} type="number" min={1} max={50} value={newRequired} onChange={(e) => setNewRequired(e.target.value)} title="차출 인원" />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>신청 오픈 일시 (비우면 즉시)</span>
+              <input className="input" style={{ width: 178, padding: "5px 8px" }} type="datetime-local" value={newOpenAt} onChange={(e) => setNewOpenAt(e.target.value)} />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 11, color: "#64748b" }}>신청 마감 일시 (선택)</span>
+              <input className="input" style={{ width: 178, padding: "5px 8px" }} type="datetime-local" value={newCloseAt} onChange={(e) => setNewCloseAt(e.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-sm btn-primary" style={{ height: 32 }}><Plus size={13} /> 등록</button>
           </form>
         )}
 
@@ -268,6 +331,7 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))", gap: 10, marginTop: 12 }}>
           {notices.map((n) => {
             const dday = dDayBadge(n.examDate);
+            const win = getNoticeWindowState(n, nowMs);
             const volCount = n.volunteerIds?.length || 0;
             const reqCount = Math.max(1, n.requiredCount || 1);
             const active = n.id === activeId;
@@ -291,15 +355,22 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
                     <span className={`badge ${dday.badgeClass}`} style={{ fontVariantNumeric: "tabular-nums" }}>{dday.label}</span>
                     <span className="badge badge-gray">{n.examCategory || "기타"}</span>
                   </div>
-                  <span className={`badge ${n.isConfirmed ? "badge-green" : "badge-amber"}`}>
-                    <StatusDot tone={n.isConfirmed ? "green" : "amber"} label={n.isConfirmed ? "파견 확정" : "모집 중"} />
+                  <span className={`badge ${win.badgeClass}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+                    <StatusDot tone={win.tone} label={win.label} />
                   </span>
                 </div>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 13.5 }}>{n.title}</div>
                   <div style={{ fontSize: 11.5, color: "#64748b", fontVariantNumeric: "tabular-nums", marginTop: 2 }}>
-                    {n.examDate} · {n.location || "관내 시험장"}
+                    시험 {n.examDate} · {n.location || "관내 시험장"}
                   </div>
+                  {(n.openAt || n.closeAt) && (
+                    <div style={{ fontSize: 11, color: win.status === "SCHEDULED" ? "#2563eb" : "#64748b", fontVariantNumeric: "tabular-nums", marginTop: 2 }}>
+                      {n.openAt ? `오픈 ${formatDateTimeShort(n.openAt)}` : "즉시 오픈"}
+                      {n.closeAt ? ` ~ 마감 ${formatDateTimeShort(n.closeAt)}` : ""}
+                      {win.remainText ? ` (${win.remainText})` : ""}
+                    </div>
+                  )}
                 </div>
                 <ProgressBar value={volCount} max={reqCount} tone={volCount >= reqCount ? "green" : "blue"} label={`지원 ${volCount} / 필요 ${reqCount}명`} showPct height={6} />
                 {isExtAdmin && (
@@ -315,16 +386,28 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
         )}
       </div>
 
-      {selectedNotice && (
+      {selectedNotice && (() => {
+        const selWin = getNoticeWindowState(selectedNotice, nowMs);
+        const alreadyVol = selectedNotice.volunteerIds?.includes(user.id);
+        return (
         <div className="card" style={{ padding: "14px 16px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <button
-                className={`btn btn-sm ${selectedNotice.volunteerIds?.includes(user.id) ? "btn-green" : isExtAdmin ? "" : "btn-primary"}`}
+                className={`btn btn-sm ${alreadyVol ? "btn-green" : selWin.canApply && !isExtAdmin ? "btn-primary" : ""}`}
+                disabled={!selWin.canApply}
                 onClick={() => handleVolunteer(selectedNotice.id)}
               >
                 <HandHeart size={14} />
-                {selectedNotice.volunteerIds?.includes(user.id) ? "자발적 지원 완료 (취소)" : "자발적 감독 지원하기"}
+                {selWin.status === "SCHEDULED"
+                  ? `신청 오픈 예정 (${formatDateTimeShort(selectedNotice.openAt)} · ${selWin.remainText})`
+                  : selWin.status === "CLOSED"
+                    ? "신청 마감됨"
+                    : selWin.status === "CONFIRMED"
+                      ? "파견 명단 확정됨"
+                      : alreadyVol
+                        ? "자발적 지원 완료 (취소)"
+                        : "자발적 감독 지원하기"}
               </button>
               <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
                 필요 {selectedNotice.requiredCount}명 · 선택 {checkedIds.length}명
@@ -374,7 +457,8 @@ export default function ExternalExamView({ serverUrl, user, onNotify, onRefresh 
             </tbody>
           </table>
         </div>
-      )}
+        );
+      })()}
 
       <ExternalExamConfigModal
         configOpen={configOpen}

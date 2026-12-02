@@ -141,7 +141,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
           <Tabs.Trigger value="roles" className="radix-tabs-trigger"><UserCog size={14} /> 권한 매트릭스·인계</Tabs.Trigger>
           <Tabs.Trigger value="backup" className="radix-tabs-trigger"><Database size={14} /> 백업·초기화</Tabs.Trigger>
           <Tabs.Trigger value="update" className="radix-tabs-trigger"><UploadCloud size={14} /> 업데이트·배포</Tabs.Trigger>
-          {isSystemRoot && (
+          {isPublicDemo && isSystemRoot && (
             <Tabs.Trigger value="feedback" className="radix-tabs-trigger"><MessageSquareText size={14} /> 체험 피드백함</Tabs.Trigger>
           )}
         </Tabs.List>
@@ -287,12 +287,13 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
             serverUrl={serverUrl}
             serverVersion={serverVersion}
             user={user}
+            isPublicDemo={isPublicDemo}
             onNotify={onNotify}
           />
         )}
       </Tabs.Content>
 
-      {isSystemRoot && (
+      {isPublicDemo && isSystemRoot && (
         <Tabs.Content value="feedback">
           <DemoFeedbackAdminPanel serverUrl={serverUrl} user={user} onNotify={onNotify} />
         </Tabs.Content>

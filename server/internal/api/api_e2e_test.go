@@ -323,8 +323,12 @@ func TestFullAPIEndpointsE2E(t *testing.T) {
 		t.Fatalf("전체 완전 초기화 실패: status=%d, body=%s", code, string(raw))
 	}
 	code, _ = doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "1234"})
+	if code != http.StatusUnauthorized {
+		t.Fatalf("완전 초기화 후 기존 관리자 비밀번호가 1234로 되돌아가면 안 됩니다: status=%d", code)
+	}
+	code, _ = doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "testpass1234"})
 	if code != http.StatusOK {
-		t.Fatalf("완전 초기화 후 기본 admin/1234 로그인 실패: status=%d", code)
+		t.Fatalf("완전 초기화 후 보존된 관리자 비밀번호(testpass1234) 로그인 실패: status=%d", code)
 	}
 	code, _ = doRecorderReq(t, h, http.MethodPost, "/api/auth/login", "", map[string]string{"username": "t06", "password": "newpass99"})
 	if code != http.StatusUnauthorized {

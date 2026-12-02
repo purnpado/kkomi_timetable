@@ -168,6 +168,16 @@ export default function ExternalExamConfigModal({
                   <input className="input" value={noticeForm.location || ""} onChange={(e) => setNoticeForm({ ...noticeForm, location: e.target.value })} placeholder="파견 고사장" />
                   <input className="input" type="number" min={1} max={50} value={noticeForm.requiredCount} onChange={(e) => setNoticeForm({ ...noticeForm, requiredCount: e.target.value })} placeholder="필요 인원" />
                 </div>
+                <div className="grid-2">
+                  <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 11.5, color: "#475569" }}>신청 오픈 일시 (선택 · 비우면 즉시 오픈)</span>
+                    <input className="input" type="datetime-local" value={noticeForm.openAt || ""} onChange={(e) => setNoticeForm({ ...noticeForm, openAt: e.target.value })} />
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 11.5, color: "#475569" }}>신청 마감 일시 (선택)</span>
+                    <input className="input" type="datetime-local" value={noticeForm.closeAt || ""} onChange={(e) => setNoticeForm({ ...noticeForm, closeAt: e.target.value })} />
+                  </label>
+                </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
                   <button type="button" className="btn" onClick={onEditNoticeClose}>취소</button>
                   <button type="submit" className="btn btn-primary"><Save size={14} /> 공고 저장</button>

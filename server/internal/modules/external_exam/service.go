@@ -28,6 +28,20 @@ func (s *Service) ListNotices() ([]protocol.ExternalExamNotice, error) {
 	return database.LoadCollection[protocol.ExternalExamNotice](s.store, "external_exams")
 }
 
+// parseNoticeDateTime은 공고의 오픈/마감 예약 일시 문자열을 서버 로컬 시간 기준으로 파싱합니다.
+func parseNoticeDateTime(raw string) (time.Time, string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, "", nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02T15:04:05", time.RFC3339} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, t.Format("2006-01-02T15:04"), nil
+		}
+	}
+	return time.Time{}, "", fmt.Errorf("일시 형식이 올바르지 않습니다 (예: 2026-11-20T09:00)")
+}
+
 // CreateNotice는 신규 대외 시험 공고를 검증 후 등록합니다.
 func (s *Service) CreateNotice(notice protocol.ExternalExamNotice) (protocol.ExternalExamNotice, error) {
 	notice.Title = strings.TrimSpace(notice.Title)
@@ -38,6 +52,19 @@ func (s *Service) CreateNotice(notice protocol.ExternalExamNotice) (protocol.Ext
 	if _, err := time.Parse("2006-01-02", notice.ExamDate); err != nil {
 		return notice, fmt.Errorf("시험 일자(YYYY-MM-DD) 형식이 올바르지 않습니다")
 	}
+	openTime, normOpen, err := parseNoticeDateTime(notice.OpenAt)
+	if err != nil {
+		return notice, fmt.Errorf("신청 오픈 일시 오류: %w", err)
+	}
+	closeTime, normClose, err := parseNoticeDateTime(notice.CloseAt)
+	if err != nil {
+		return notice, fmt.Errorf("신청 마감 일시 오류: %w", err)
+	}
+	if !openTime.IsZero() && !closeTime.IsZero() && !closeTime.After(openTime) {
+		return notice, fmt.Errorf("신청 마감 일시는 오픈 일시보다 이후여야 합니다")
+	}
+	notice.OpenAt = normOpen
+	notice.CloseAt = normClose
 	if notice.RequiredCount <= 0 {
 		notice.RequiredCount = 1
 	}
@@ -115,6 +142,19 @@ func (s *Service) UpdateNotice(notice protocol.ExternalExamNotice) (*protocol.Ex
 	if strings.TrimSpace(notice.Location) != "" {
 		existing.Location = strings.TrimSpace(notice.Location)
 	}
+	openTime, normOpen, oErr := parseNoticeDateTime(notice.OpenAt)
+	if oErr != nil {
+		return nil, fmt.Errorf("신청 오픈 일시 오류: %w", oErr)
+	}
+	closeTime, normClose, cErr := parseNoticeDateTime(notice.CloseAt)
+	if cErr != nil {
+		return nil, fmt.Errorf("신청 마감 일시 오류: %w", cErr)
+	}
+	if !openTime.IsZero() && !closeTime.IsZero() && !closeTime.After(openTime) {
+		return nil, fmt.Errorf("신청 마감 일시는 오픈 일시보다 이후여야 합니다")
+	}
+	existing.OpenAt = normOpen
+	existing.CloseAt = normClose
 	if notice.RequiredCount > 0 {
 		existing.RequiredCount = notice.RequiredCount
 	}
@@ -193,6 +233,13 @@ func (s *Service) ToggleVolunteer(noticeID, teacherID string) (*protocol.Externa
 		if notices[i].ID == noticeID {
 			if notices[i].IsConfirmed {
 				return nil, fmt.Errorf("이미 파견 명단이 확정된 공고는 지원 상태를 변경할 수 없습니다")
+			}
+			now := time.Now()
+			if openTime, _, oErr := parseNoticeDateTime(notices[i].OpenAt); oErr == nil && !openTime.IsZero() && now.Before(openTime) {
+				return nil, fmt.Errorf("아직 신청 오픈 전입니다 (오픈 예정: %s)", openTime.Format("2006-01-02 15:04"))
+			}
+			if closeTime, _, cErr := parseNoticeDateTime(notices[i].CloseAt); cErr == nil && !closeTime.IsZero() && now.After(closeTime) {
+				return nil, fmt.Errorf("신청 마감 시각(%s)이 지나 지원 상태를 변경할 수 없습니다", closeTime.Format("2006-01-02 15:04"))
 			}
 			if slices.Contains(notices[i].VolunteerIDs, teacherID) {
 				filtered := make([]string, 0, len(notices[i].VolunteerIDs))
