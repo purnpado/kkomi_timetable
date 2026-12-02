@@ -170,6 +170,7 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
           facultyTeachers={facultyTeachers}
           systemAdmin={systemAdmin}
           roleTargets={roleTargets}
+          enableDutyModule={Boolean(schoolConfig?.enableDutyModule)}
           onRefresh={onRefresh}
           onNotify={onNotify}
         />

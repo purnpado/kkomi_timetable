@@ -1,9 +1,10 @@
 import React from "react";
 import { CalendarDays, Clock, Maximize2, Shield } from "lucide-react";
 import { formatUserDisplayName } from "../../events/eventStore";
+import DutyAlertBanner from "../../features/duty/DutyAlertBanner";
 
 // SideDockWidget은 화면 우측 가장자리에 폭 260px대로 고정되는 세로 타임라인 위젯 뷰입니다.
-export default function SideDockWidget({ user, summary, onRestoreFull }) {
+export default function SideDockWidget({ serverUrl, user, summary, onRestoreFull }) {
   const lessons = [...(summary?.myTodayLessons || [])].sort((a, b) => a.period - b.period);
   const exams = summary?.myExamSlots || [];
 
@@ -20,6 +21,8 @@ export default function SideDockWidget({ user, summary, onRestoreFull }) {
           <Maximize2 size={13} /> 복원
         </button>
       </div>
+
+      <DutyAlertBanner serverUrl={serverUrl} user={user} enabled={Boolean(summary?.schoolConfig?.enableDutyModule)} variant="dock" />
 
       <div className="card" style={{ padding: 10 }}>
         <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: "flex", alignItems: "center", gap: 4 }}>

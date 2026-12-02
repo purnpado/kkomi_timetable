@@ -19,6 +19,7 @@ import PasswordChangeModal from "./components/ui/PasswordChangeModal";
 import LoginView from "./features/login/LoginView";
 import DashboardView from "./features/dashboard/DashboardView";
 import DemoFeedbackWidget from "./components/DemoFeedbackWidget";
+import DutyAlertBanner from "./features/duty/DutyAlertBanner";
 
 const SchoolSetupView = lazy(() => import("./features/setup/SchoolSetupView"));
 const TimetablePlanningView = lazy(() => import("./features/timetable/TimetablePlanningView"));
@@ -27,6 +28,7 @@ const InternalExamView = lazy(() => import("./features/internal-exam/InternalExa
 const ExternalExamView = lazy(() => import("./features/external-exam/ExternalExamView"));
 const CalendarView = lazy(() => import("./features/calendar/CalendarView"));
 const RoomBookingView = lazy(() => import("./features/room-booking/RoomBookingView"));
+const DutyScheduleView = lazy(() => import("./features/duty/DutyScheduleView"));
 const ReportsSettlementView = lazy(() => import("./features/reports/ReportsSettlementView"));
 const AdminRemoteView = lazy(() => import("./features/admin-remote/AdminRemoteView"));
 
@@ -276,6 +278,7 @@ export default function App() {
     if (dockMode) {
       return (
         <SideDockWidget
+          serverUrl={serverUrl}
           user={user}
           summary={summary}
           onRestoreFull={() => {
@@ -325,13 +328,8 @@ export default function App() {
             }
           />
 
-          <PartnerAgreementBanner
-            requests={requests}
-            user={user}
-            teachersMap={teachersMap}
-            onRespond={handleRespondAgreement}
-            variant="banner"
-          />
+          <PartnerAgreementBanner requests={requests} user={user} teachersMap={teachersMap} onRespond={handleRespondAgreement} variant="banner" />
+          <DutyAlertBanner serverUrl={serverUrl} user={user} enabled={Boolean(summary?.schoolConfig?.enableDutyModule)} onNavigate={handleNavigate} onNotify={pushToast} />
 
           {isAnyAdmin && (pendingQueue.length > 0 || pendingEventCount > 0) && (
             <div className="admin-summary-bar no-print">
@@ -422,6 +420,9 @@ export default function App() {
             )}
             {activeTab === "calendar" && (
               <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onNotify={pushToast} />
+            )}
+            {activeTab === "duty" && summary?.schoolConfig?.enableDutyModule && (
+              <DutyScheduleView serverUrl={serverUrl} user={user} teachers={teachers} onNotify={pushToast} />
             )}
             {activeTab === "reports" && (
               <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />

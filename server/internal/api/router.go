@@ -11,6 +11,7 @@ import (
 	"kkomi-timetable/server/internal/database"
 	"kkomi-timetable/server/internal/eventbus"
 	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/duty"
 	"kkomi-timetable/server/internal/modules/event_calendar"
 	"kkomi-timetable/server/internal/modules/external_exam"
 	"kkomi-timetable/server/internal/modules/internal_exam"
@@ -31,6 +32,7 @@ type ServerApp struct {
 	ExternalExam *external_exam.Service
 	Calendar     *event_calendar.Service
 	RoomBooking  *room_booking.Service
+	Duty         *duty.Service
 	Stats        *stats.Service
 	OnShutdown   func()
 	loginLimiter *loginRateLimiter
@@ -75,6 +77,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		ExternalExam: external_exam.NewService(store, bus),
 		Calendar:     event_calendar.NewService(store, bus),
 		RoomBooking:  room_booking.NewService(store, bus),
+		Duty:         duty.NewService(store, bus),
 		Stats:        stats.NewService(store),
 		OnShutdown:   onShutdown,
 		loginLimiter: newLoginRateLimiter(),
@@ -175,6 +178,15 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/rooms/grid", a.handleRoomGrid)
 	mux.HandleFunc("/api/rooms/bookings", a.handleRoomBookings)
 	mux.HandleFunc("/api/rooms/bookings/review", a.handleReviewRoomBooking)
+
+	// 생활·안전지도 (급식지도·등하교 정문지도 선택형 모듈)
+	mux.HandleFunc("/api/duty/config", a.handleDutyConfig)
+	mux.HandleFunc("/api/duty/assignments", a.handleDutyAssignments)
+	mux.HandleFunc("/api/duty/auto-assign", a.handleDutyAutoAssign)
+	mux.HandleFunc("/api/duty/swaps", a.handleDutySwaps)
+	mux.HandleFunc("/api/duty/swaps/resolve", a.handleDutySwapResolve)
+	mux.HandleFunc("/api/duty/my-alerts", a.handleDutyMyAlerts)
+	mux.HandleFunc("/api/duty/export", a.handleDutyExport)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)

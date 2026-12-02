@@ -19,6 +19,7 @@ const (
 	EventTeacherConstraintUpdated  EventType = "TeacherConstraintUpdated"
 	EventExamScheduleUpdated       EventType = "ExamScheduleUpdated"
 	EventExternalExamUpdated       EventType = "ExternalExamUpdated"
+	EventDutyUpdated               EventType = "DutyUpdated"
 	EventSchoolEventDeleted        EventType = "SchoolEventDeleted"
 	EventSystemReset               EventType = "SystemReset"
 	EventSystemRestored            EventType = "SystemRestored"

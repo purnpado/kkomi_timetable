@@ -285,6 +285,31 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
           </div>
         </div>
 
+        <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b" }}>생활·안전지도 모듈 (급식지도 · 등하교 정문지도 · 야자감독)</div>
+            <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+              사용을 켜면 좌측 메뉴에 [생활·안전지도]가 나타나고, 권한 매트릭스에서 담당교사를 지정해 당번표·하루 전(D-1) 알림을 운영할 수 있습니다.
+            </div>
+          </div>
+          <div className="segmented-control" role="group" aria-label="생활·안전지도 모듈 사용 여부">
+            <button
+              type="button"
+              className={`segmented-btn ${!config.enableDutyModule ? "active" : ""}`}
+              onClick={() => onChangeConfig({ ...config, enableDutyModule: false })}
+            >
+              사용 안 함 (메뉴 숨김)
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${config.enableDutyModule ? "active" : ""}`}
+              onClick={() => onChangeConfig({ ...config, enableDutyModule: true })}
+            >
+              사용 (메뉴·담당교사 활성화)
+            </button>
+          </div>
+        </div>
+
         <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <span style={{ fontSize: 12, color: "#475569", fontWeight: 600 }}>
             처음 시작하신다면 학교급에 맞는 표준 일과·편제표를 한 번에 채울 수 있습니다.

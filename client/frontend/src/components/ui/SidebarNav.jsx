@@ -1,7 +1,7 @@
 import React from "react";
 import {
   BarChart3, CalendarDays, DoorOpen, Globe, KeyRound, LayoutDashboard,
-  LogOut, Rocket, ServerCog, ShieldCheck, SlidersHorizontal, TableProperties,
+  LogOut, Rocket, ServerCog, ShieldAlert, ShieldCheck, SlidersHorizontal, TableProperties,
 } from "lucide-react";
 import { formatUserDisplayName, hasRole, ROLE_LABELS } from "../../events/eventStore";
 import { computeSetupProgress } from "../../constants/curriculumPresets2022";
@@ -25,6 +25,7 @@ const NAV_GROUPS = [
       { id: "external-exam", label: "외부 시험감독", icon: Globe },
       { id: "calendar", label: "주중·월중 행사", icon: CalendarDays },
       { id: "room-booking", label: "특별실 예약", icon: DoorOpen },
+      { id: "duty", label: "생활·안전지도", icon: ShieldAlert, dutyModuleOnly: true },
     ],
   },
   {
@@ -84,6 +85,7 @@ export default function SidebarNav({
         const visibleItems = grp.items.filter((item) => {
           if (item.masterOnly) return isMaster;
           if (item.setupAdminOnly) return canSetup;
+          if (item.dutyModuleOnly) return Boolean(schoolCfg.enableDutyModule);
           return true;
         });
         if (visibleItems.length === 0) return null;

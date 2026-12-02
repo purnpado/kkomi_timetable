@@ -2,10 +2,13 @@ import React, { useEffect, useState } from "react";
 import { Shield, UserCog } from "lucide-react";
 import { apiFetch, ROLE_LABELS } from "../../events/eventStore";
 
-const ALL_ROLES = ["MASTER", "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EXTERNAL_EXAM_ADMIN", "EVENT_ADMIN", "TEACHER"];
+const BASE_ROLES = ["MASTER", "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EXTERNAL_EXAM_ADMIN", "EVENT_ADMIN", "TEACHER"];
 
-// RoleMatrixPanel은 전 교원 × 6종 RBAC 권한 체크 매트릭스와 학년도 업무분장 인계 기능을 제공합니다.
-export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, systemAdmin, roleTargets, onRefresh, onNotify }) {
+// RoleMatrixPanel은 전 교원 × RBAC 권한 체크 매트릭스와 학년도 업무분장 인계 기능을 제공합니다.
+export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, systemAdmin, roleTargets, enableDutyModule = false, onRefresh, onNotify }) {
+  const activeRoles = enableDutyModule
+    ? ["MASTER", "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EXTERNAL_EXAM_ADMIN", "EVENT_ADMIN", "DUTY_ADMIN", "TEACHER"]
+    : BASE_ROLES;
   const [handoverFrom, setHandoverFrom] = useState("");
   const [handoverTo, setHandoverTo] = useState("");
   const [handoverRole, setHandoverRole] = useState("TIMETABLE_ADMIN");
@@ -67,7 +70,7 @@ export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, syst
             <thead>
               <tr>
                 <th>성명 · 직위</th>
-                {ALL_ROLES.map((r) => <th key={r} style={{ textAlign: "center", fontSize: 11.5 }}>{ROLE_LABELS[r] || r}</th>)}
+                {activeRoles.map((r) => <th key={r} style={{ textAlign: "center", fontSize: 11.5 }}>{ROLE_LABELS[r] || r}</th>)}
                 <th style={{ textAlign: "center" }}>겸임 수</th>
               </tr>
             </thead>
@@ -81,7 +84,7 @@ export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, syst
                       <b>{isSys ? "최고관리자 (admin)" : t.name}</b>{" "}
                       <span style={{ fontSize: 11.5, color: "#64748b" }}>({isSys ? "시스템 전용" : `${t.subject || "-"} · ${t.position || "교사"}`})</span>
                     </td>
-                    {ALL_ROLES.map((role) => {
+                    {activeRoles.map((role) => {
                       const active = roles.includes(role);
                       const locked = t.username === "admin" && role === "MASTER";
                       return (
@@ -121,7 +124,7 @@ export default function RoleMatrixPanel({ serverUrl, user, facultyTeachers, syst
             {facultyTeachers.length === 0 ? <option value="">후임 교원 없음</option> : facultyTeachers.map((t) => <option key={t.id} value={t.id}>후임: {t.name}</option>)}
           </select>
           <select className="select" value={handoverRole} onChange={(e) => setHandoverRole(e.target.value)}>
-            {ALL_ROLES.filter((r) => r !== "TEACHER").map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+            {activeRoles.filter((r) => r !== "TEACHER").map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
           <button type="button" className="btn btn-primary" onClick={handleHandover}>권한 즉시 인계</button>
         </div>

@@ -249,6 +249,7 @@ export const ROLE_LABELS = {
   INTERNAL_EXAM_ADMIN: "교내감독 담당",
   EXTERNAL_EXAM_ADMIN: "외부감독 담당",
   EVENT_ADMIN: "행사 담당",
+  DUTY_ADMIN: "생활지도 담당",
   TEACHER: "일반 교사",
 };
 

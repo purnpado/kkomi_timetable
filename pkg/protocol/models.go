@@ -14,6 +14,7 @@ const (
 	RoleInternalExamAdmin Role = "INTERNAL_EXAM_ADMIN" // 교내 시험감독 담당교사
 	RoleExternalExamAdmin Role = "EXTERNAL_EXAM_ADMIN" // 외부 시험감독 담당교사
 	RoleEventAdmin        Role = "EVENT_ADMIN"         // 행사 담당교사
+	RoleDutyAdmin         Role = "DUTY_ADMIN"          // 생활·안전지도(급식·등하교) 담당교사
 	RoleTeacher           Role = "TEACHER"             // 일반 교사
 )
 
@@ -173,6 +174,7 @@ type SchoolConfig struct {
 	Departments          []string               `json:"departments,omitempty"`          // 우리 학교 업무부서 목록 (주중·월중행사 및 교직원 배치 연동)
 	SubjectClassroomMode  *bool                  `json:"subjectClassroomMode,omitempty"`  // 교과교실제 활성화 여부 (nil이면 기본 true)
 	CrossSubjectSubCredit bool                   `json:"crossSubjectSubCredit,omitempty"` // 타교과 대강 시수 인정 여부 (기본 false=같은 교과만 인정, true=타교과도 인정)
+	EnableDutyModule      bool                   `json:"enableDutyModule,omitempty"`      // 생활·안전지도(급식·등하교 정문지도) 모듈 활성화 여부 (기본 false)
 	CreativeActivities    []CreativeActivitySlot    `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
 	CurriculumSubjects    []CurriculumSubject       `json:"curriculumSubjects,omitempty"`    // 현재 활성 학기 2022 개정 교육과정 편제표 과목 목록
 	SemesterCurriculums   map[int][]CurriculumSubject `json:"semesterCurriculums,omitempty"` // 학기(1·2)별 분리 교육과정 편제표 (자유학기·집중이수 구분)

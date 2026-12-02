@@ -56,6 +56,7 @@ func buildDefaultAdmin(pwHash string) protocol.Teacher {
 			protocol.RoleInternalExamAdmin,
 			protocol.RoleExternalExamAdmin,
 			protocol.RoleEventAdmin,
+			protocol.RoleDutyAdmin,
 			protocol.RoleTeacher,
 		},
 	}
@@ -112,7 +113,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"semester_debt_resolved",
 	}
 
-	// 신학기 초기화 대상: 교외 시험감독(external_exams)은 연도·학기를 넘어 누적 공정 차출 근거이므로 영구 보존합니다.
+	// 신학기 초기화 대상: 교외 시험감독(external_exams)과 생활·안전지도 구역설정(duty_configs)은 보존하고 학기 당번표만 비웁니다.
 	academicTermCollections := append(
 		append([]string(nil), timetableCollections...),
 		"exam_configs",
@@ -120,12 +121,15 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"exam_slots",
 		"school_events",
 		"room_bookings",
+		"duty_assignments",
+		"duty_swaps",
 	)
 
-	// 전체 초기화·데모 시드 복원 대상(교외 시험감독 포함)
+	// 전체 초기화·데모 시드 복원 대상(교외 시험감독·생활지도 설정 포함)
 	allOperationalCollections := append(
 		append([]string(nil), academicTermCollections...),
 		"external_exams",
+		"duty_configs",
 	)
 
 	switch mode {
