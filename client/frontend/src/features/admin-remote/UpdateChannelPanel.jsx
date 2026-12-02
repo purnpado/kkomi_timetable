@@ -6,7 +6,7 @@ import { StatusDot, SwitchToggle } from "../../components/ui/SmartVisualKit";
 // UpdateChannelPanel은 Gitea(프리뷰) ↔ GitHub(정식) 자동 업데이트 채널 설정, 토큰 관리 및 원클릭 무중단 업데이트를 제공합니다.
 export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user, onNotify }) {
   const [cfg, setCfg] = useState({
-    provider: "gitea",
+    provider: "github",
     giteaBaseUrl: "https://gitea.gguk.link",
     giteaRepo: "purnpadosori/kkomi_timetable",
     githubRepo: "purnpado/kkomi_timetable",
@@ -122,14 +122,14 @@ export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user
     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <h3 style={{ margin: 0, fontSize: 15 }}>
-          <UploadCloud size={15} style={{ verticalAlign: "middle" }} /> 자동 업데이트 채널 (Gitea 프리뷰 ↔ GitHub 전환)
+          <UploadCloud size={15} style={{ verticalAlign: "middle" }} /> 자동 업데이트 채널 (GitHub 공개 배포 기본)
         </h3>
         <div style={{ display: "flex", gap: 6 }}>
-          <button type="button" className={`btn btn-sm ${cfg.provider === "gitea" ? "btn-primary" : ""}`} disabled={busy} onClick={() => handleSaveConfig({ provider: "gitea" })}>
-            Gitea (프리뷰 기본)
-          </button>
           <button type="button" className={`btn btn-sm ${cfg.provider === "github" ? "btn-primary" : ""}`} disabled={busy} onClick={() => handleSaveConfig({ provider: "github" })}>
-            GitHub (정식 배포)
+            GitHub (기본 · 토큰 불필요)
+          </button>
+          <button type="button" className={`btn btn-sm ${cfg.provider === "gitea" ? "btn-primary" : ""}`} disabled={busy} onClick={() => handleSaveConfig({ provider: "gitea" })}>
+            Gitea (내부 프리뷰)
           </button>
         </div>
       </div>

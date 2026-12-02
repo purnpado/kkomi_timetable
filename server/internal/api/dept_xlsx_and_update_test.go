@@ -182,12 +182,12 @@ func TestUpdateChannelConfigSwitchAndMasking(t *testing.T) {
 	tokAdmin := loginForToken(t, h, "admin", "1234")
 
 	code, raw := doRecorderReq(t, h, http.MethodGet, "/api/system/update-config", tokAdmin, nil)
-	if code != http.StatusOK || !strings.Contains(string(raw), `"provider":"gitea"`) {
-		t.Fatalf("기본 업데이트 채널(Gitea) 조회 실패: status=%d, body=%s", code, string(raw))
+	if code != http.StatusOK || !strings.Contains(string(raw), `"provider":"github"`) {
+		t.Fatalf("기본 업데이트 채널(GitHub) 조회 실패: status=%d, body=%s", code, string(raw))
 	}
 
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/system/update-config", tokAdmin, map[string]interface{}{
-		"provider":          "github",
+		"provider":          "gitea",
 		"includePrerelease": false,
 		"authToken":         "super-secret-token-value",
 	})
@@ -195,7 +195,7 @@ func TestUpdateChannelConfigSwitchAndMasking(t *testing.T) {
 		t.Fatalf("업데이트 채널 전환 실패: status=%d, body=%s", code, string(raw))
 	}
 	s := string(raw)
-	if strings.Contains(s, "super-secret-token-value") || !strings.Contains(s, `"provider":"github"`) || !strings.Contains(s, `"hasAuthToken":true`) {
+	if strings.Contains(s, "super-secret-token-value") || !strings.Contains(s, `"provider":"gitea"`) || !strings.Contains(s, `"hasAuthToken":true`) {
 		t.Fatalf("업데이트 설정 저장/토큰 마스킹 오류: %s", s)
 	}
 }

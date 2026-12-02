@@ -71,10 +71,10 @@ var updateCacheState struct {
 	announcedTag string
 }
 
-// DefaultUpdateSourceConfig는 기본 Gitea 프리뷰 채널 설정을 반환합니다.
+// DefaultUpdateSourceConfig는 기본 GitHub 공개 릴리즈 채널 설정을 반환합니다. (토큰 없이 자동 업데이트 지원)
 func DefaultUpdateSourceConfig() UpdateSourceConfig {
 	return UpdateSourceConfig{
-		Provider:          "gitea",
+		Provider:          "github",
 		GiteaBaseURL:      DefaultGiteaURL,
 		GiteaRepo:         DefaultGiteaRepo,
 		GitHubRepo:        GitHubRepoOwner + "/" + GitHubRepoName,
@@ -86,8 +86,8 @@ func DefaultUpdateSourceConfig() UpdateSourceConfig {
 func normalizeUpdateSourceConfig(cfg UpdateSourceConfig) UpdateSourceConfig {
 	def := DefaultUpdateSourceConfig()
 	p := strings.ToLower(strings.TrimSpace(cfg.Provider))
-	if p != "github" {
-		p = "gitea"
+	if p != "gitea" {
+		p = "github"
 	}
 	cfg.Provider = p
 	cfg.GiteaBaseURL = strings.TrimRight(strings.TrimSpace(cfg.GiteaBaseURL), "/")
@@ -105,10 +105,19 @@ func normalizeUpdateSourceConfig(cfg UpdateSourceConfig) UpdateSourceConfig {
 	return cfg
 }
 
-// ResolveEffectiveToken은 DB → 환경변수 → gitea_token.txt 순으로 인증 토큰을 조회합니다.
+// ResolveEffectiveToken은 활성 채널에 맞는 인증 토큰을 조회합니다.
+// GitHub 공개 저장소 채널에서는 Gitea 토큰(GITEA_TOKEN / gitea_token.txt)을 오인 전송하지 않도록 분리합니다.
 func ResolveEffectiveToken(cfg UpdateSourceConfig) (string, string) {
 	if tok := strings.TrimSpace(cfg.AuthToken); tok != "" {
 		return tok, "DB"
+	}
+	if strings.ToLower(strings.TrimSpace(cfg.Provider)) == "github" {
+		for _, envKey := range []string{"KKOMI_GITHUB_TOKEN", "GITHUB_TOKEN"} {
+			if tok := strings.TrimSpace(os.Getenv(envKey)); tok != "" {
+				return tok, "ENV"
+			}
+		}
+		return "", "NONE"
 	}
 	for _, envKey := range []string{"KKOMI_UPDATE_TOKEN", "GITEA_TOKEN"} {
 		if tok := strings.TrimSpace(os.Getenv(envKey)); tok != "" {
@@ -280,7 +289,7 @@ func FetchLatestReleaseFromChannel(cfg UpdateSourceConfig, currentVer string) (*
 func CheckActiveChannelRelease(store *database.Store, bus *eventbus.Bus, force bool) (*GitHubReleaseInfo, error) {
 	cfg := LoadUpdateSourceConfig(store)
 	tok, _ := ResolveEffectiveToken(cfg)
-	key := fmt.Sprintf("%s|%s|%s|%v|%v", cfg.Provider, cfg.GiteaBaseURL, cfg.GiteaRepo, cfg.IncludePrerelease, tok != "")
+	key := fmt.Sprintf("%s|%s|%s|%s|%v|%v", cfg.Provider, cfg.GitHubRepo, cfg.GiteaBaseURL, cfg.GiteaRepo, cfg.IncludePrerelease, tok != "")
 
 	updateCacheState.mu.Lock()
 	if !force && updateCacheState.cacheKey == key && updateCacheState.lastInfo != nil && time.Since(updateCacheState.checkedAt) < 10*time.Minute {

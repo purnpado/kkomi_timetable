@@ -123,6 +123,7 @@ func TestGiteaChannelAuthAndSHA256Verification(t *testing.T) {
 	})
 
 	cfg := DefaultUpdateSourceConfig()
+	cfg.Provider = "gitea"
 	cfg.GiteaBaseURL = srv.URL
 	cfg.AuthToken = "test-gitea-secret"
 
