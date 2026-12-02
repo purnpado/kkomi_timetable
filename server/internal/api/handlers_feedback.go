@@ -66,12 +66,6 @@ var feedbackRateState struct {
 	lastPost map[string]time.Time
 }
 
-func resetFeedbackRateLimiterForTest() {
-	feedbackRateState.mu.Lock()
-	defer feedbackRateState.mu.Unlock()
-	feedbackRateState.lastPost = nil
-}
-
 func clientIPFromRequest(r *http.Request) string {
 	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
 		first := strings.TrimSpace(strings.Split(xff, ",")[0])
