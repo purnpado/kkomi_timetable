@@ -63,15 +63,19 @@ if gh release view "$TAG" -R "$GITHUB_REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" -R "$GITHUB_REPO" --clobber "${ASSETS[@]}"
   echo "[완료] 기존 GitHub 공개 릴리즈(${TAG}) 파일 갱신 완료"
 else
-  EXTRA_FLAGS=()
   if [ "$IS_PRERELEASE" = "1" ]; then
-    EXTRA_FLAGS+=(--prerelease)
+    gh release create "$TAG" -R "$GITHUB_REPO" \
+      --target main \
+      --title "꼬미시간 ${TAG}" \
+      --notes-file "$NOTES_FILE" \
+      --prerelease \
+      "${ASSETS[@]}"
+  else
+    gh release create "$TAG" -R "$GITHUB_REPO" \
+      --target main \
+      --title "꼬미시간 ${TAG}" \
+      --notes-file "$NOTES_FILE" \
+      "${ASSETS[@]}"
   fi
-  gh release create "$TAG" -R "$GITHUB_REPO" \
-    --target main \
-    --title "꼬미시간 ${TAG}" \
-    --notes-file "$NOTES_FILE" \
-    "${EXTRA_FLAGS[@]}" \
-    "${ASSETS[@]}"
   echo "[완료] 신규 GitHub 공개 릴리즈(${TAG}) 게시 완료"
 fi
