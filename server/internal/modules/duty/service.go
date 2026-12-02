@@ -181,6 +181,47 @@ func (s *Service) DeleteAssignment(id string) error {
 	return nil
 }
 
+// ClearAssignments는 특정 월(선택적으로 특정 지도 유형)의 당번 배정을 일괄 초기화합니다.
+func (s *Service) ClearAssignments(monthPrefix, typeID string) (int, error) {
+	month := strings.TrimSpace(monthPrefix)
+	if month == "" {
+		return 0, fmt.Errorf("초기화할 대상 월(YYYY-MM)을 지정해 주세요")
+	}
+	all, err := database.LoadCollection[protocol.DutyAssignment](s.store, colDutyAssignments)
+	if err != nil {
+		return 0, err
+	}
+	tID := strings.TrimSpace(typeID)
+	targets := make([]string, 0)
+	for _, a := range all {
+		if !strings.HasPrefix(a.Date, month) {
+			continue
+		}
+		if tID != "" && tID != "ALL" && a.TypeID != tID {
+			continue
+		}
+		targets = append(targets, a.ID)
+	}
+	if err := s.store.WithTx(func(tx *database.TxStore) error {
+		for _, id := range targets {
+			if err := tx.DeleteRecord(colDutyAssignments, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	s.publishUpdate("생활·안전지도 당번표 초기화", fmt.Sprintf("%s 당번 배정 %d건이 초기화되었습니다.", month, len(targets)), map[string]interface{}{"month": month, "count": len(targets)})
+	return len(targets), nil
+}
+
+// ResetConfig는 생활·안전지도 유형·구역 설정을 기본 프리셋으로 복원합니다.
+func (s *Service) ResetConfig() (protocol.DutyConfig, error) {
+	def := DefaultDutyConfig()
+	return s.SaveConfig(def)
+}
+
 // isHolidayOrExamDate는 학사일정상 공휴일·재량휴업일·휴업일·시험기간 여부를 판별합니다.
 func isHolidayOrExamDate(dateStr string, events []protocol.SchoolEvent) bool {
 	for _, ev := range events {

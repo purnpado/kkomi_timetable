@@ -12,6 +12,7 @@ import (
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/duty"
 )
 
 func (a *ServerApp) handleDutyConfig(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,17 @@ func (a *ServerApp) handleDutyAssignments(w http.ResponseWriter, r *http.Request
 		if _, ok := a.requireRole(w, r, protocol.RoleDutyAdmin); !ok {
 			return
 		}
+		month := strings.TrimSpace(r.URL.Query().Get("month"))
+		if month != "" {
+			typeID := strings.TrimSpace(r.URL.Query().Get("typeId"))
+			deleted, err := a.Duty.ClearAssignments(month, typeID)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]interface{}{"status": "초기화되었습니다", "deleted": deleted})
+			return
+		}
 		id := strings.TrimSpace(r.URL.Query().Get("id"))
 		if err := a.Duty.DeleteAssignment(id); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -136,15 +148,24 @@ func (a *ServerApp) handleDutySwaps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var body struct {
-			AssignmentID string `json:"assignmentId"`
-			ToTeacherID  string `json:"toTeacherId"`
-			Reason       string `json:"reason"`
+			AssignmentID       string `json:"assignmentId"`
+			TargetAssignmentID string `json:"targetAssignmentId"`
+			ToTeacherID        string `json:"toTeacherId"`
+			Reason             string `json:"reason"`
+			VerbalConfirmed    bool   `json:"verbalConfirmed"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		req, err := a.Duty.CreateSwapRequest(body.AssignmentID, actor.ID, body.ToTeacherID, body.Reason)
+		req, err := a.Duty.CreateSwapWithOptions(duty.SwapRequestInput{
+			AssignmentID:       body.AssignmentID,
+			TargetAssignmentID: body.TargetAssignmentID,
+			FromTeacherID:      actor.ID,
+			ToTeacherID:        body.ToTeacherID,
+			Reason:             body.Reason,
+			VerbalConfirmed:    body.VerbalConfirmed,
+		})
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -193,6 +214,22 @@ func (a *ServerApp) handleDutySwapResolve(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (a *ServerApp) handleDutyConfigReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	if _, ok := a.requireRole(w, r, protocol.RoleDutyAdmin); !ok {
+		return
+	}
+	cfg, err := a.Duty.ResetConfig()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, cfg)
 }
 
 func (a *ServerApp) handleDutyMyAlerts(w http.ResponseWriter, r *http.Request) {

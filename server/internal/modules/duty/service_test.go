@@ -100,4 +100,28 @@ func TestDutyAutoAssignSwapAndDayBeforeAlerts(t *testing.T) {
 	if len(afterAlerts.NextSchoolDay) != 1 || !afterAlerts.NextSchoolDay[0].IsSwapped {
 		t.Fatalf("교대 승인 후 새 담당 교사에게 당번이 이관되지 않았습니다: %+v", afterAlerts)
 	}
+
+	// 구두 확인 1:1 맞교대 즉시 교체 검증 (5/1 vs 5/6)
+	friRec, wedRec := created[0], created[2]
+	if friRec.TeacherID != wedRec.TeacherID {
+		verbalReq, err := svc.CreateSwapWithOptions(SwapRequestInput{
+			AssignmentID:       friRec.ID,
+			TargetAssignmentID: wedRec.ID,
+			FromTeacherID:      friRec.TeacherID,
+			Reason:             "구두 합의 완료",
+			VerbalConfirmed:    true,
+		})
+		if err != nil || verbalReq.Status != "APPROVED" || !verbalReq.VerbalConfirmed {
+			t.Fatalf("구두 확인 1:1 맞교대 실패: err=%v, req=%+v", err, verbalReq)
+		}
+	}
+
+	// 월별 당번표 초기화 및 기본 프리셋 복원 검증
+	deleted, err := svc.ClearAssignments("2026-05", "morning_gate")
+	if err != nil || deleted != 3 {
+		t.Fatalf("월별 당번표 초기화 실패: deleted=%d, err=%v", deleted, err)
+	}
+	if defCfg, err := svc.ResetConfig(); err != nil || len(defCfg.Types) < 4 {
+		t.Fatalf("기본 프리셋 복원 실패: err=%v, cfg=%+v", err, defCfg)
+	}
 }

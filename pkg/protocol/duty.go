@@ -36,18 +36,22 @@ type DutyAssignment struct {
 
 // DutySwapRequest는 교사 간 생활·안전지도 당번 1:1 교대(맞바꾸기) 요청입니다.
 type DutySwapRequest struct {
-	ID              string `json:"id"`
-	AssignmentID    string `json:"assignmentId"`
-	Date            string `json:"date"`
-	TypeName        string `json:"typeName"`
-	Zone            string `json:"zone"`
-	FromTeacherID   string `json:"fromTeacherId"`
-	FromTeacherName string `json:"fromTeacherName"`
-	ToTeacherID     string `json:"toTeacherId"`
-	ToTeacherName   string `json:"toTeacherName"`
-	Reason          string `json:"reason,omitempty"`
-	Status          string `json:"status"` // PENDING | APPROVED | REJECTED
-	CreatedAt       string `json:"createdAt"`
+	ID                 string `json:"id"`
+	AssignmentID       string `json:"assignmentId"`
+	TargetAssignmentID string `json:"targetAssignmentId,omitempty"` // 1:1 맞교대할 상대방 당번 ID (선택)
+	TargetDate         string `json:"targetDate,omitempty"`         // 맞교대 상대 날짜 (표시용)
+	TargetZone         string `json:"targetZone,omitempty"`         // 맞교대 상대 구역 (표시용)
+	Date               string `json:"date"`
+	TypeName           string `json:"typeName"`
+	Zone               string `json:"zone"`
+	FromTeacherID      string `json:"fromTeacherId"`
+	FromTeacherName    string `json:"fromTeacherName"`
+	ToTeacherID        string `json:"toTeacherId"`
+	ToTeacherName      string `json:"toTeacherName"`
+	Reason             string `json:"reason,omitempty"`
+	VerbalConfirmed    bool   `json:"verbalConfirmed,omitempty"` // 구두 확인 후 즉시 교체 여부
+	Status             string `json:"status"`                    // PENDING | APPROVED | REJECTED
+	CreatedAt          string `json:"createdAt"`
 }
 
 // DutyAlertSummary는 로그인한 교사의 당일(D-Day) 및 다음 등교일(D-1) 당번 알림 요약입니다.

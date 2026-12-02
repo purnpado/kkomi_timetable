@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Plus, Save, Settings2, Trash2, X } from "lucide-react";
+import { Plus, RotateCcw, Save, Settings2, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
 // DutyConfigModal은 생활·안전지도 유형·구역·시간대·면제 교사·하루 전 알림 설정 모달입니다.
@@ -87,6 +87,21 @@ export default function DutyConfigModal({ open, onOpenChange, config, teachers =
     }
   };
 
+  const handleResetDefault = async () => {
+    try {
+      const def = await apiFetch(serverUrl, "/api/duty/config/reset", user.id, { method: "POST" });
+      setForm({
+        ...def,
+        types: (def.types || []).map((t) => ({ ...t, zonesText: (t.zones || []).join(", ") })),
+        exemptTeacherIds: [...(def.exemptTeacherIds || [])],
+      });
+      onNotify?.("기본 프리셋 복원 완료", "지도 유형·구역 설정이 기본값으로 복원되었습니다.");
+      onSaved?.();
+    } catch (err) {
+      onNotify?.("복원 실패", err.message, true);
+    }
+  };
+
   const faculty = teachers.filter((t) => t.username !== "admin" && t.username !== "purnpadosori" && !t.isParentHonorary);
 
   return (
@@ -166,9 +181,14 @@ export default function DutyConfigModal({ open, onOpenChange, config, teachers =
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn" onClick={() => onOpenChange(false)}>취소</button>
-              <button type="submit" className="btn btn-primary"><Save size={14} /> 설정 저장</button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <button type="button" className="btn btn-sm btn-danger" onClick={handleResetDefault}>
+                <RotateCcw size={13} /> 기본 유형으로 초기화
+              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="btn" onClick={() => onOpenChange(false)}>취소</button>
+                <button type="submit" className="btn btn-primary"><Save size={14} /> 설정 저장</button>
+              </div>
             </div>
           </form>
         </Dialog.Content>

@@ -181,6 +181,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 
 	// 생활·안전지도 (급식지도·등하교 정문지도 선택형 모듈)
 	mux.HandleFunc("/api/duty/config", a.handleDutyConfig)
+	mux.HandleFunc("/api/duty/config/reset", a.handleDutyConfigReset)
 	mux.HandleFunc("/api/duty/assignments", a.handleDutyAssignments)
 	mux.HandleFunc("/api/duty/auto-assign", a.handleDutyAutoAssign)
 	mux.HandleFunc("/api/duty/swaps", a.handleDutySwaps)
