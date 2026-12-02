@@ -314,6 +314,29 @@ func (a *ServerApp) handleDemoFeedback(w http.ResponseWriter, r *http.Request) {
 		} else if errMsg != "" {
 			item.TelegramError = errMsg
 		}
+		// 일반 학교 운영 서버에서 접수된 의견·제보는 개발팀 중앙 피드백함(time.gguk.link)으로 비동기 전달합니다.
+		if !isPublicDemoMode() && os.Getenv("KKOMI_DISABLE_FEEDBACK_RELAY") != "1" && !strings.HasSuffix(os.Args[0], ".test") {
+			relayURL := strings.TrimSpace(os.Getenv("KKOMI_FEEDBACK_RELAY_URL"))
+			if relayURL == "" {
+				relayURL = "https://time.gguk.link/api/demo-feedback"
+			}
+			go func(u string, it DemoFeedbackItem) {
+				payload, _ := json.Marshal(map[string]string{
+					"category":    it.Category,
+					"schoolLevel": it.SchoolLevel,
+					"nickname":    it.Nickname,
+					"contact":     it.Contact,
+					"message":     fmt.Sprintf("[학교 현장 v%s] %s", it.AppVersion, it.Message),
+					"pageTab":     it.PageTab,
+					"pageLabel":   it.PageLabel,
+				})
+				cli := &http.Client{Timeout: 6 * time.Second}
+				resp, err := cli.Post(u, "application/json", bytes.NewReader(payload))
+				if err == nil && resp != nil {
+					_ = resp.Body.Close()
+				}
+			}(relayURL, item)
+		}
 		if err := a.Store.SaveRecord(demoFeedbackCollection, item.ID, item); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

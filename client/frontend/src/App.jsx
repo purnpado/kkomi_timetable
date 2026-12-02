@@ -323,9 +323,6 @@ export default function App() {
               setDockMode(true);
               toggleSideDockBridge(true);
             }}
-            extraActions={
-              <DemoFeedbackWidget inline serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
-            }
           />
 
           <PartnerAgreementBanner requests={requests} user={user} teachersMap={teachersMap} onRespond={handleRespondAgreement} variant="banner" />
@@ -474,6 +471,7 @@ export default function App() {
           events={events}
           onNavigate={setActiveTab}
         />
+        <DemoFeedbackWidget serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
         <ToastHub
           toasts={toasts}
           queuedAlerts={queuedAlerts}

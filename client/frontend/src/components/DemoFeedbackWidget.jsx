@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { MessageSquarePlus, Send, X } from "lucide-react";
 import { apiFetch } from "../events/eventStore";
@@ -11,6 +11,8 @@ const TAB_LABELS = {
   "internal-exam": "교내 시험감독",
   "external-exam": "외부 시험감독",
   calendar: "주중·월중 행사",
+  "room-booking": "특별실 예약",
+  duty: "생활·안전지도",
   reports: "월별·학기별 정산",
   "admin-remote": "시스템 관리",
 };
@@ -22,9 +24,8 @@ const CATEGORIES = [
   { id: "ETC", label: "기타 의견" },
 ];
 
-// DemoFeedbackWidget은 공개 체험 서버(--demo-public)에서 상단 바에 표시되는 원클릭 의견·오류 제보 위젯입니다.
+// DemoFeedbackWidget은 모든 화면 우측 하단에 플로팅으로 따라다니는 원클릭 의견·오류 제보 위젯입니다.
 export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverVersion = "", onNotify, inline = false }) {
-  const [isPublicDemo, setIsPublicDemo] = useState(false);
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState("FEATURE");
   const [schoolLevel, setSchoolLevel] = useState("MIDDLE");
@@ -33,21 +34,7 @@ export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverV
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    apiFetch(serverUrl, "/api/health", user?.id || "")
-      .then((h) => {
-        if (alive) setIsPublicDemo(Boolean(h?.publicDemo));
-      })
-      .catch(() => {
-        if (alive) setIsPublicDemo(false);
-      });
-    return () => { alive = false; };
-  }, [serverUrl, user?.id]);
-
-  if (!isPublicDemo) return null;
-
-  const pageLabel = TAB_LABELS[activeTab] || activeTab || "체험 화면";
+  const pageLabel = TAB_LABELS[activeTab] || activeTab || "기본 화면";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -120,7 +107,7 @@ export default function DemoFeedbackWidget({ serverUrl, user, activeTab, serverV
         <Dialog.Content className="dialog-content" style={{ maxWidth: 480, width: "92vw" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
             <Dialog.Title style={{ margin: 0, fontSize: 16.5, display: "flex", alignItems: "center", gap: 6 }}>
-              <MessageSquarePlus size={18} color="#3b5bdb" /> 꼬미시간 체험 의견·오류 제보
+              <MessageSquarePlus size={18} color="#3b5bdb" /> 꼬미시간 의견·오류 제보
             </Dialog.Title>
             <Dialog.Close asChild>
               <button type="button" className="btn btn-sm" aria-label="닫기"><X size={14} /></button>

@@ -75,7 +75,7 @@ export default function SidebarNav({
           <div style={{ fontWeight: 800, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {schoolCfg.schoolName || "꼬미시간"}
           </div>
-          <div style={{ fontSize: 11, color: "#93c5fd" }}>
+          <div style={{ fontSize: 10.5, color: "#93c5fd", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             꼬미시간 v{summary?.serverVersion || "0.2.1"} · {schoolCfg.schoolLevel === "MIDDLE" ? "중학교" : "고등학교"}
           </div>
         </div>

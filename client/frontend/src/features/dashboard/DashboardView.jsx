@@ -428,7 +428,7 @@ export default function DashboardView({ user, summary, teachers = [], requests =
                   {s.startTime && <div style={{ fontSize: 11, color: "#9c4d00" }}>{s.startTime}~{s.endTime} ({s.durationMinutes}분)</div>}
                 </div>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  {s.actualRoomHidden ? <Lock size={12} /> : <Unlock size={12} />} {s.roomName}
+                  {s.actualRoomHidden ? <Lock size={12} /> : <Unlock size={12} />} {String(s.roomName || "").replace(/^[🔒🔓]\s*/, "")}
                 </span>
               </div>
             ))
