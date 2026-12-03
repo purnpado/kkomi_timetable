@@ -37,7 +37,7 @@ function EventActionButtons({ ev, user, isEventAdmin, onCommit, onEdit, onDelete
 }
 
 // MonthlyCalendarGrid는 월간 학사일정 달력과 선택한 일자의 상세 행사 패널을 표시합니다.
-export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCommit, onEdit, onDelete, onQuickAddDate }) {
+export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCommit, onEdit, onDelete, onQuickAddDate, onMonthChange }) {
   const todayStr = formatLocalYMD(new Date());
   const [cursorYM, setCursorYM] = useState(() => {
     const now = new Date();
@@ -46,11 +46,13 @@ export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCo
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
   const weeks = useMemo(() => buildMonthMatrix(cursorYM.year, cursorYM.month), [cursorYM]);
+  const updateCursorYM = (next) => {
+    setCursorYM(next);
+    if (onMonthChange) onMonthChange(`${next.year}-${String(next.month).padStart(2, "0")}`);
+  };
   const shiftMonth = (delta) => {
-    setCursorYM((prev) => {
-      const d = new Date(prev.year, prev.month - 1 + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() + 1 };
-    });
+    const d = new Date(cursorYM.year, cursorYM.month - 1 + delta, 1);
+    updateCursorYM({ year: d.getFullYear(), month: d.getMonth() + 1 });
   };
   const selectedEvents = useMemo(
     () => (events || []).filter((ev) => eventCoversDate(ev, selectedDate)),
@@ -65,7 +67,7 @@ export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCo
             <button type="button" className="btn btn-sm" onClick={() => shiftMonth(-1)}><ChevronLeft size={14} /></button>
             <span style={{ fontWeight: 800, fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{cursorYM.year}년 {cursorYM.month}월</span>
             <button type="button" className="btn btn-sm" onClick={() => shiftMonth(1)}><ChevronRight size={14} /></button>
-            <button type="button" className="btn btn-sm" onClick={() => { const n = new Date(); setCursorYM({ year: n.getFullYear(), month: n.getMonth() + 1 }); setSelectedDate(todayStr); }}>오늘</button>
+            <button type="button" className="btn btn-sm" onClick={() => { const n = new Date(); updateCursorYM({ year: n.getFullYear(), month: n.getMonth() + 1 }); setSelectedDate(todayStr); }}>오늘</button>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <span className="badge badge-red">휴업일</span>
@@ -151,6 +153,7 @@ export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCo
                     <td>
                       <b>{ev.title}</b>
                       {ev.holidayKind && <span className="badge badge-red" style={{ marginLeft: 6 }}>{HOLIDAY_KIND_LABELS[ev.holidayKind] || ev.holidayKind}</span>}
+                      {ev.studentVisible === false && ev.linkType !== "TEACHER_TRIP" && <span className="badge badge-gray" style={{ marginLeft: 6 }}>학생 비공개</span>}
                       {ev.location && <div style={{ fontSize: 12, color: "#475569" }}>장소: {ev.location}</div>}
                     </td>
                     <td><div>{formatEventTargets(ev)}</div><div style={{ fontSize: 12, color: "#475569" }}>{formatTeacherNames(ev, teachers)}</div></td>
@@ -169,13 +172,17 @@ export function MonthlyCalendarGrid({ events, teachers, user, isEventAdmin, onCo
 }
 
 // WeeklyBriefingTable은 교무회의·공문용 월~금 주간업무표 뷰를 제공합니다.
-export function WeeklyBriefingTable({ events, teachers, user, isEventAdmin, onCommit, onEdit, onDelete }) {
+export function WeeklyBriefingTable({ events, teachers, user, isEventAdmin, onCommit, onEdit, onDelete, onWeekChange }) {
   const [anchorDate, setAnchorDate] = useState(() => formatLocalYMD(new Date()));
   const weekDays = useMemo(() => buildWeekDates(anchorDate), [anchorDate]);
+  const updateAnchor = (nextDate) => {
+    setAnchorDate(nextDate);
+    if (onWeekChange) onWeekChange(nextDate);
+  };
   const shiftWeek = (days) => {
     const d = parseLocalYMD(anchorDate);
     d.setDate(d.getDate() + days);
-    setAnchorDate(formatLocalYMD(d));
+    updateAnchor(formatLocalYMD(d));
   };
 
   return (
@@ -187,7 +194,7 @@ export function WeeklyBriefingTable({ events, teachers, user, isEventAdmin, onCo
         </div>
         <div className="no-print" style={{ display: "flex", gap: 6 }}>
           <button type="button" className="btn btn-sm" onClick={() => shiftWeek(-7)}><ChevronLeft size={14} /> 이전 주</button>
-          <button type="button" className="btn btn-sm" onClick={() => setAnchorDate(formatLocalYMD(new Date()))}>이번 주</button>
+          <button type="button" className="btn btn-sm" onClick={() => updateAnchor(formatLocalYMD(new Date()))}>이번 주</button>
           <button type="button" className="btn btn-sm" onClick={() => shiftWeek(7)}>다음 주 <ChevronRight size={14} /></button>
         </div>
       </div>

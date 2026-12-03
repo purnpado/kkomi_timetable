@@ -106,17 +106,33 @@ func (a *ServerApp) handleExportHWPX(w http.ResponseWriter, r *http.Request) {
 		fileName = "교사개인_시간표.hwpx"
 	default:
 		events, _ := a.Calendar.ListEvents()
-		var rows [][]string
-		for i, ev := range events {
-			rows = append(rows, []string{
-				fmt.Sprintf("%d", i+1), ev.EventDate, ev.Department, ev.Title, exporter.EventLinkTypeLabel(ev.LinkType),
-			})
+		scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+		layout := strings.TrimSpace(r.URL.Query().Get("layout"))
+		switch scope {
+		case "week":
+			baseDate := strings.TrimSpace(r.URL.Query().Get("date"))
+			if layout == "dept" {
+				data, fileName = exporter.BuildWeeklyDeptHWPXData(schoolName, baseDate, events, cfg.Departments)
+			} else {
+				data, fileName = exporter.BuildWeeklyDayHWPXData(schoolName, baseDate, events)
+			}
+		case "month":
+			baseMonth := strings.TrimSpace(r.URL.Query().Get("month"))
+			data, fileName = exporter.BuildMonthlyHWPXData(schoolName, baseMonth, events)
+		default:
+			filtered := exporter.FilterPublicScheduleEvents(events, "", "")
+			var rows [][]string
+			for i, ev := range filtered {
+				rows = append(rows, []string{
+					fmt.Sprintf("%d", i+1), ev.EventDate, ev.Department, ev.Title, exporter.EventLinkTypeLabel(ev.LinkType),
+				})
+			}
+			data = exporter.HWPXDocumentData{
+				SchoolName: schoolName, DocTitle: "주중·월중 학사일정 및 행사표",
+				PeriodText: "전체 확정 및 취합 일정 (근무상황 제외)", Headers: []string{"순번", "행사일", "부서", "행사명", "연동속성"}, Rows: rows,
+			}
+			fileName = "주중월중_학사일정표.hwpx"
 		}
-		data = exporter.HWPXDocumentData{
-			SchoolName: schoolName, DocTitle: "주중·월중 학사일정 및 행사표",
-			PeriodText: "전체 확정 및 취합 일정", Headers: []string{"순번", "행사일", "부서", "행사명", "연동속성"}, Rows: rows,
-		}
-		fileName = "주중월중_학사일정표.hwpx"
 	}
 
 	raw, err := exporter.BuildHWPXBytes(data)
@@ -232,9 +248,23 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 			fileName = "교사별_전체시간표.xlsx"
 		}
 	case "calendar":
+		cfg, _ := a.Timetable.GetSchoolConfig()
+		schoolName := cfg.SchoolName
+		if schoolName == "" {
+			schoolName = "꼬미중·고등학교"
+		}
 		events, _ := a.Calendar.ListEvents()
-		raw, err = exporter.BuildEventsXLSX(events)
-		fileName = "주중월중_학사일정.xlsx"
+		scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+		switch scope {
+		case "week":
+			raw, fileName, err = exporter.BuildWeeklyDayXLSX(schoolName, r.URL.Query().Get("date"), events)
+		case "month":
+			raw, fileName, err = exporter.BuildMonthlyXLSX(schoolName, r.URL.Query().Get("month"), events)
+		default:
+			filtered := exporter.FilterPublicScheduleEvents(events, "", "")
+			raw, err = exporter.BuildEventsXLSX(filtered)
+			fileName = "주중월중_학사일정.xlsx"
+		}
 	case "calendar-template":
 		raw, err = exporter.BuildCalendarTemplateXLSX()
 		fileName = "학사일정_업로드양식.xlsx"
@@ -337,16 +367,32 @@ func (a *ServerApp) handleExportPrint(w http.ResponseWriter, r *http.Request) {
 		htmlDoc = exporter.BuildTeachersPrintHTML(titlePrefix, teachers)
 	default:
 		events, _ := a.Calendar.ListEvents()
-		var rows [][]string
-		for i, ev := range events {
-			rows = append(rows, []string{
-				fmt.Sprintf("%d", i+1), ev.EventDate, ev.Department, ev.Title,
-				exporter.EventLinkTypeLabel(ev.LinkType), exporter.StatusLabel(ev.Status),
-			})
+		scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+		layout := strings.TrimSpace(r.URL.Query().Get("layout"))
+		switch scope {
+		case "week":
+			baseDate := strings.TrimSpace(r.URL.Query().Get("date"))
+			if layout == "dept" {
+				htmlDoc = exporter.BuildWeeklyDeptPrintHTML(titlePrefix, baseDate, events, cfg.Departments)
+			} else {
+				htmlDoc = exporter.BuildWeeklyDayPrintHTML(titlePrefix, baseDate, events)
+			}
+		case "month":
+			baseMonth := strings.TrimSpace(r.URL.Query().Get("month"))
+			htmlDoc = exporter.BuildMonthlyCalendarPrintHTML(titlePrefix, baseMonth, events)
+		default:
+			filtered := exporter.FilterPublicScheduleEvents(events, "", "")
+			var rows [][]string
+			for i, ev := range filtered {
+				rows = append(rows, []string{
+					fmt.Sprintf("%d", i+1), ev.EventDate, ev.Department, ev.Title,
+					exporter.EventLinkTypeLabel(ev.LinkType), exporter.StatusLabel(ev.Status),
+				})
+			}
+			htmlDoc = exporter.BuildHighContrastPrintHTML(
+				fmt.Sprintf("[%s] 교무실 대형 현황판 (주중·월중 행사 & 학사일정)", titlePrefix),
+				[]string{"순번", "일자", "부서", "행사명", "연동속성", "상태"}, rows)
 		}
-		htmlDoc = exporter.BuildHighContrastPrintHTML(
-			fmt.Sprintf("[%s] 교무실 대형 현황판 (주중·월중 행사 & 학사일정)", titlePrefix),
-			[]string{"순번", "일자", "부서", "행사명", "연동속성", "상태"}, rows)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(htmlDoc))

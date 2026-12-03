@@ -418,8 +418,20 @@ type SchoolEvent struct {
 	RecurrenceGroup string         `json:"recurrenceGroup,omitempty"` // 반복 일정 그룹 ID
 	Description     string         `json:"description"`
 	Status          ApprovalStatus `json:"status"` // STAGING -> APPROVED(행사 담당교사 최종 선택)
+	StudentVisible  *bool          `json:"studentVisible,omitempty"` // 학생 교실보드 공개 여부 (nil이면 TEACHER_TRIP 외 기본 공개)
 	ProposedBy      string         `json:"proposedBy"`
 	CommittedBy     string         `json:"committedBy"`
+}
+
+// IsStudentVisible은 해당 행사가 학생용 교실보드에 공개 가능한 행사인지 반환합니다.
+func (e SchoolEvent) IsStudentVisible() bool {
+	if e.LinkType == EventLinkTeacherTrip {
+		return false
+	}
+	if e.StudentVisible != nil {
+		return *e.StudentVisible
+	}
+	return true
 }
 
 // BellPeriod는 교시별 시종시간(수업 중 방해 금지 모드 판정 기준) 및 점심시간 구간을 정의합니다.

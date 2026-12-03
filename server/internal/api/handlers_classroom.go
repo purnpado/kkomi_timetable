@@ -258,7 +258,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	ddays := make([]map[string]string, 0)
 	sort.Slice(allEvents, func(i, j int) bool { return allEvents[i].EventDate < allEvents[j].EventDate })
 	for _, ev := range allEvents {
-		if ev.Status != protocol.StatusApproved || ev.LinkType == protocol.EventLinkTeacherTrip {
+		if ev.Status != protocol.StatusApproved || !ev.IsStudentVisible() {
 			continue
 		}
 		if ev.EventDate >= todayStr && ev.EventDate <= weekEnd && len(publicEvents) < 4 {

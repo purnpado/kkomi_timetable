@@ -1,0 +1,20 @@
+{
+  "name": "꼬미 교실보드 — 학급 시간표·급식",
+  "short_name": "꼬미 교실보드",
+  "start_url": "/?board=1-1",
+  "display": "standalone",
+  "background_color": "#fffcf5",
+  "theme_color": "#f97316",
+  "icons": [
+    {
+      "src": "/kkomi-pixel-study.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/logo.webp",
+      "sizes": "256x256",
+      "type": "image/webp"
+    }
+  ]
+}

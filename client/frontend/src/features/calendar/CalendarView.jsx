@@ -17,6 +17,8 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [quickDate, setQuickDate] = useState(() => formatLocalYMD(new Date()));
+  const [activeMonth, setActiveMonth] = useState(() => formatLocalYMD(new Date()).slice(0, 7));
+  const [activeWeekDate, setActiveWeekDate] = useState(() => formatLocalYMD(new Date()));
   const [bellPresets, setBellPresets] = useState(DEFAULT_BELL_PRESETS);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -164,12 +166,55 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
 
   const exportMenuItems = [
     {
-      label: "주중·월중 학사일정표 (.hwpx)",
+      label: `주중 행사표·요일별 (${activeWeekDate} 주, .hwpx)`,
+      icon: FileText,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/hwpx?kind=calendar&scope=week&layout=day&date=${encodeURIComponent(activeWeekDate)}`, `주중행사표_요일별_${activeWeekDate}.hwpx`).catch((e) => onNotify("한글 출력 실패", e.message, true)),
+    },
+    {
+      label: `주중 행사표·요일별 인쇄 / PDF`,
+      icon: Printer,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=calendar&scope=week&layout=day&date=${encodeURIComponent(activeWeekDate)}`, `주중행사표_요일별_${activeWeekDate}.html`, { openInTab: true }).catch((e) => onNotify("인쇄 열기 실패", e.message, true)),
+    },
+    {
+      label: `주중 행사표·요일별 (.xlsx)`,
+      icon: FileSpreadsheet,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=calendar&scope=week&date=${encodeURIComponent(activeWeekDate)}`, `주중행사표_요일별_${activeWeekDate}.xlsx`).catch((e) => onNotify("엑셀 출력 실패", e.message, true)),
+    },
+    { separator: true },
+    {
+      label: `주중 행사표·부서×요일 (.hwpx)`,
+      icon: FileText,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/hwpx?kind=calendar&scope=week&layout=dept&date=${encodeURIComponent(activeWeekDate)}`, `주중행사표_부서별_${activeWeekDate}.hwpx`).catch((e) => onNotify("한글 출력 실패", e.message, true)),
+    },
+    {
+      label: `주중 행사표·부서×요일 A4가로 인쇄 / PDF`,
+      icon: Printer,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=calendar&scope=week&layout=dept&date=${encodeURIComponent(activeWeekDate)}`, `주중행사표_부서별_${activeWeekDate}.html`, { openInTab: true }).catch((e) => onNotify("인쇄 열기 실패", e.message, true)),
+    },
+    { separator: true },
+    {
+      label: `월중 행사표 A4가로 달력 (${activeMonth}, 인쇄/PDF)`,
+      icon: Printer,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/print?kind=calendar&scope=month&layout=calendar&month=${encodeURIComponent(activeMonth)}`, `월중행사표_${activeMonth}.html`, { openInTab: true }).catch((e) => onNotify("인쇄 열기 실패", e.message, true)),
+    },
+    {
+      label: `월중 행사표 (${activeMonth}, .hwpx)`,
+      icon: FileText,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/hwpx?kind=calendar&scope=month&month=${encodeURIComponent(activeMonth)}`, `월중행사표_${activeMonth}.hwpx`).catch((e) => onNotify("한글 출력 실패", e.message, true)),
+    },
+    {
+      label: `월중 행사표 (${activeMonth}, .xlsx)`,
+      icon: FileSpreadsheet,
+      onSelect: () => downloadAuthenticatedFile(serverUrl, `/api/export/xlsx?kind=calendar&scope=month&month=${encodeURIComponent(activeMonth)}`, `월중행사표_${activeMonth}.xlsx`).catch((e) => onNotify("엑셀 출력 실패", e.message, true)),
+    },
+    { separator: true },
+    {
+      label: "연간 전체 학사일정 (.hwpx)",
       icon: FileText,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/hwpx?kind=calendar", "주중월중_학사일정표.hwpx").catch((e) => onNotify("한글 출력 실패", e.message, true)),
     },
     {
-      label: "주중·월중 학사일정 (.xlsx)",
+      label: "연간 전체 학사일정 (.xlsx)",
       icon: FileSpreadsheet,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar", "주중월중_학사일정.xlsx").catch((e) => onNotify("엑셀 출력 실패", e.message, true)),
     },
@@ -178,12 +223,6 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
       icon: Download,
       onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=calendar-template", "학사일정_업로드양식.xlsx").catch((e) => onNotify("양식 받기 실패", e.message, true)),
     }] : []),
-    { separator: true },
-    {
-      label: "교무실 대형 현황판 인쇄 / PDF",
-      icon: Printer,
-      onSelect: () => downloadAuthenticatedFile(serverUrl, "/api/export/print", "교무실_대형현황판.html", { openInTab: true }).catch((e) => onNotify("현황판 열기 실패", e.message, true)),
-    },
     {
       label: "현재 화면 인쇄",
       icon: Printer,
@@ -272,6 +311,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
             onEdit={openEditForm}
             onDelete={setDeleteTarget}
             onQuickAddDate={openCreateForm}
+            onMonthChange={setActiveMonth}
           />
         </Tabs.Content>
         <Tabs.Content value="week">
@@ -283,6 +323,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
             onCommit={handleCommit}
             onEdit={openEditForm}
             onDelete={setDeleteTarget}
+            onWeekChange={setActiveWeekDate}
           />
         </Tabs.Content>
         <Tabs.Content value="staging">

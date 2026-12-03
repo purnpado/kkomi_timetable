@@ -55,6 +55,7 @@ const BLANK_FORM = (user, initialDate, teachers, schoolConfig) => {
     leadTeachers: preferred ? [preferred.id] : [],
     recurrence: "NONE",
     recurrenceEnd: "",
+    studentVisible: true,
     description: "",
   };
 };
@@ -109,6 +110,7 @@ export default function CalendarEventForm({
         recurrence: editingEvent.recurrence || "NONE",
         recurrenceEnd: editingEvent.recurrenceEnd || "",
         description: editingEvent.description || "",
+        studentVisible: editingEvent.studentVisible !== false,
       });
     } else {
       setForm(BLANK_FORM(user, initialDate, teachers, schoolConfig));
@@ -210,6 +212,7 @@ export default function CalendarEventForm({
         leadTeachers: form.leadTeachers,
         recurrence: isEdit ? "NONE" : form.recurrence,
         recurrenceEnd: isEdit || form.recurrence === "NONE" ? "" : form.recurrenceEnd,
+        studentVisible: form.linkType === "TEACHER_TRIP" ? false : Boolean(form.studentVisible),
         description: form.description.trim() || `${form.department.trim() || "교무기획부"} 등록 행사`,
       };
       await apiFetch(serverUrl, "/api/calendar/events", user.id, {
@@ -432,12 +435,36 @@ export default function CalendarEventForm({
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="비고 / 공문 안내 내용(선택)" />
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {form.id ? <Save size={15} /> : <PlusCircle size={15} />}
-            {form.id ? "수정 저장" : "행사 등록 요청"}
-          </button>
+        <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: form.linkType === "TEACHER_TRIP" ? "#94a3b8" : "#1e293b",
+              cursor: form.linkType === "TEACHER_TRIP" ? "not-allowed" : "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              disabled={form.linkType === "TEACHER_TRIP"}
+              checked={form.linkType !== "TEACHER_TRIP" && Boolean(form.studentVisible)}
+              onChange={(e) => setForm({ ...form, studentVisible: e.target.checked })}
+            />
+            학생 교실보드에 공개
+            <span style={{ fontSize: 11.5, fontWeight: 400, color: "#64748b" }}>
+              {form.linkType === "TEACHER_TRIP" ? "(교사 근무상황은 자동 비공개)" : "(교직원회의 등 내부 행사는 체크 해제)"}
+            </span>
+          </label>
+          <div style={{ display: "flex", gap: 8, flex: 1, minWidth: 260, justifyContent: "flex-end" }}>
+            <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="비고 / 공문 안내 내용(선택)" />
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {form.id ? <Save size={15} /> : <PlusCircle size={15} />}
+              {form.id ? "수정 저장" : "행사 등록 요청"}
+            </button>
+          </div>
         </div>
       </form>
     </div>
