@@ -380,6 +380,7 @@ export default function App() {
             )}
             {activeTab === "dashboard" && (
               <DashboardView
+                serverUrl={serverUrl}
                 user={user}
                 summary={summary}
                 teachers={teachers}

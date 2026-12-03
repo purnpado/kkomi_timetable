@@ -15,6 +15,7 @@ import (
 	"kkomi-timetable/server/internal/modules/event_calendar"
 	"kkomi-timetable/server/internal/modules/external_exam"
 	"kkomi-timetable/server/internal/modules/internal_exam"
+	"kkomi-timetable/server/internal/modules/neis"
 	"kkomi-timetable/server/internal/modules/room_booking"
 	"kkomi-timetable/server/internal/modules/stats"
 	"kkomi-timetable/server/internal/modules/timetable"
@@ -33,6 +34,7 @@ type ServerApp struct {
 	Calendar     *event_calendar.Service
 	RoomBooking  *room_booking.Service
 	Duty         *duty.Service
+	Neis         *neis.Service
 	Stats        *stats.Service
 	OnShutdown   func()
 	loginLimiter *loginRateLimiter
@@ -78,6 +80,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		Calendar:     event_calendar.NewService(store, bus),
 		RoomBooking:  room_booking.NewService(store, bus),
 		Duty:         duty.NewService(store, bus),
+		Neis:         neis.NewService(),
 		Stats:        stats.NewService(store),
 		OnShutdown:   onShutdown,
 		loginLimiter: newLoginRateLimiter(),
@@ -188,6 +191,10 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/duty/swaps/resolve", a.handleDutySwapResolve)
 	mux.HandleFunc("/api/duty/my-alerts", a.handleDutyMyAlerts)
 	mux.HandleFunc("/api/duty/export", a.handleDutyExport)
+
+	// 나이스(NEIS) 교육정보 개방 포털 연동 (학교 검색 · 오늘/내일 급식)
+	mux.HandleFunc("/api/neis/schools", a.handleNeisSchools)
+	mux.HandleFunc("/api/neis/meals", a.handleNeisMeals)
 
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)

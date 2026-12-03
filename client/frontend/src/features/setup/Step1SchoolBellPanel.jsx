@@ -3,6 +3,7 @@ import { Building2, CalendarRange, CheckCircle2, Clock, Sparkles } from "lucide-
 import { cloneCurriculumPreset, DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { apiFetch } from "../../events/eventStore";
 import BellScheduleEditor from "../timetable/BellScheduleEditor";
+import NeisSchoolMealConfigBox from "./NeisSchoolMealConfigBox";
 
 function calcSemesterWeeks(startISO, endISO, breakStartISO = "", breakEndISO = "") {
   if (!startISO || !endISO) return { weeks: 0, breakDays: 0 };
@@ -309,6 +310,14 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
             </button>
           </div>
         </div>
+
+        <NeisSchoolMealConfigBox
+          serverUrl={serverUrl}
+          user={user}
+          config={config}
+          onChangeConfig={onChangeConfig}
+          onNotify={onNotify}
+        />
 
         <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <span style={{ fontSize: 12, color: "#475569", fontWeight: 600 }}>
