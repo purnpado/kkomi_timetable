@@ -1,101 +1,191 @@
-import React, { useMemo } from "react";
-import { ArrowRight, Scale } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Plus, Save, Scale, Sparkles, Trash2 } from "lucide-react";
+import { apiFetch } from "../../events/eventStore";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
 import { computeSchoolWideBalance } from "./schoolWideLoadBalancer";
 
-// SchoolWideExtraBalancePanel은 편제표·교사 수를 바탕으로 전교 평균 시수와 과목별 평균 시수를 비교하고,
-// 학교 평균보다 시수가 남는 교과에 교과 외 시수(창체·자유학기·스포츠클럽·동아리)를 자동 배분해
-// 각 교과의 [교과별 시수 자동 배분] 화면으로 원클릭 전달합니다.
-export default function SchoolWideExtraBalancePanel({ config, teachers = [], onHandOffDept }) {
+const EXTRA_PRESETS = ["창체(자율)", "창체(진로)", "동아리", "학교스포츠클럽", "자유학기(주제선택)", "자유학기(예술체육)", "자유학기(진로탐색)"];
+
+// SchoolWideExtraBalancePanel은 전교 평균 시수 비교와 함께
+// 비교과(창체·자유학기·스포츠클럽 등)의 [자동 균등 배분] 및 [일과계 수동 배정·저장]을 제공합니다.
+export default function SchoolWideExtraBalancePanel({
+  serverUrl,
+  user,
+  config,
+  teachers = [],
+  defaultOpen = false,
+  onHandOffDept,
+  onSaved,
+  onNotify,
+}) {
   const balance = useMemo(() => computeSchoolWideBalance(config, teachers), [config, teachers]);
+  const [draftMap, setDraftMap] = useState(() => ({ ...(config?.deptDistributedExtras || {}) }));
+  const [addingSubj, setAddingSubj] = useState("");
+  const [addTitle, setAddTitle] = useState("자유학기(주제선택)");
+  const [addGrade, setAddGrade] = useState(1);
+  const [addHours, setAddHours] = useState(2);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraftMap({ ...(config?.deptDistributedExtras || {}) });
+  }, [config?.deptDistributedExtras]);
 
   if (!config || balance.deptRows.length === 0) return null;
 
   const deficitCount = balance.deptRows.filter((r) => r.teacherCount > 0 && r.gapFromSchoolAvg < -0.5).length;
 
+  const handleAutoFill = () => {
+    const next = {};
+    balance.deptRows.forEach((row) => {
+      if (row.allocatedExtras.length > 0) {
+        next[row.subject] = row.allocatedExtras.map((ex) => ({
+          title: ex.title,
+          grade: Number(ex.grade || 1),
+          hours: Number(ex.hours || 0),
+        }));
+      }
+    });
+    setDraftMap(next);
+    onNotify?.("비교과 자동 배분 채우기 완료", "부족 교과에 비교과 시수가 자동 채워졌습니다. 필요 시 수동 수정 후 [저장]해 주세요.");
+  };
+
+  const handleAddManual = (subj) => {
+    const cleanTitle = String(addTitle || "").trim();
+    const hrs = Math.max(1, Number(addHours) || 1);
+    if (!cleanTitle) return;
+    setDraftMap((prev) => ({
+      ...prev,
+      [subj]: [...(prev[subj] || []), { title: cleanTitle, grade: Number(addGrade) || 1, hours: hrs }],
+    }));
+    setAddingSubj("");
+  };
+
+  const handleRemoveExtra = (subj, idx) => {
+    setDraftMap((prev) => {
+      const list = (prev[subj] || []).filter((_, i) => i !== idx);
+      const next = { ...prev };
+      if (list.length > 0) next[subj] = list;
+      else delete next[subj];
+      return next;
+    });
+  };
+
+  const handleSaveAll = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(serverUrl, "/api/timetable/config", user.id, {
+        method: "POST",
+        body: JSON.stringify({ ...config, deptDistributedExtras: draftMap }),
+      });
+      onNotify?.("교과별 비교과 배정 저장 완료", "저장된 비교과 시수가 각 교과 시수 배정 화면과 배포 양식에 자동 반영됩니다.");
+      onSaved?.();
+    } catch (err) {
+      onNotify?.("비교과 배정 저장 실패", err.message, true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <FoldCard
-      title="전교 과목별 평균 시수 비교 · 교과 외 시수(창체·자유학기·스동) 자동 배분"
-      badge={`학교 평균 ${balance.schoolAvgHours.toFixed(1)}시간 · 부족 교과 ${deficitCount}개 · 교과외 ${balance.totalExtraHours}시간`}
-      defaultOpen={false}
+      title="전교 평균 시수 비교 · 비교과(창체·자유학기·스동) 자동/수동 교과 배정"
+      badge={`학교 평균 ${balance.schoolAvgHours.toFixed(1)}h · 부족 교과 ${deficitCount}개 · 교과외 ${balance.totalExtraHours}h`}
+      defaultOpen={defaultOpen}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
-          <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
-            <Scale size={12} /> 전교 총 시수 {balance.totalSchoolHours}시간 (교과 {balance.totalRegularHours} + 교과외 {balance.totalExtraHours})
-          </span>
-          <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
-            수업 교사 {balance.totalTeachers}명
-          </span>
-          <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
-            전교 1인당 평균 {balance.schoolAvgHours.toFixed(1)}시간
-          </span>
-          <span style={{ color: "#64748b", fontSize: 11.5 }}>
-            학교 평균보다 시수가 낮은 교과에 창체·자유학기·스포츠클럽 시수를 우선 배분했습니다. 우측 버튼으로 해당 교과 배정에 바로 넘겨 교사별로 나누세요.
-          </span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
+            <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+              <Scale size={12} /> 전교 총 {balance.totalSchoolHours}h (교과 {balance.totalRegularHours} + 비교과 {balance.totalExtraHours})
+            </span>
+            <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
+              1인당 평균 {balance.schoolAvgHours.toFixed(1)}h ({balance.totalTeachers}명)
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm" onClick={handleAutoFill}>
+              <Sparkles size={12} /> 부족 교과 자동 배분 채우기
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setDraftMap({})}>
+              <Trash2 size={12} /> 배정 비우기
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={handleSaveAll}>
+              <Save size={12} /> {saving ? "저장 중..." : "교과별 비교과 배정 저장"}
+            </button>
+          </div>
         </div>
 
-        <div style={{ overflowX: "auto" }}>
-          <table className="table" style={{ fontSize: 12 }}>
+        <div className="table-wrap">
+          <table className="table table-compact" style={{ fontSize: 12 }}>
             <thead>
               <tr>
                 <th>교과</th>
-                <th>교사 수</th>
-                <th>교과 총시수</th>
+                <th>교사</th>
                 <th>교과 평균</th>
                 <th>학교 평균 대비</th>
-                <th>배분된 교과 외 시수 (창체·자유학기·스동)</th>
+                <th>배정된 비교과 시수 (자동·수동 편집)</th>
                 <th>최종 평균</th>
-                <th>교과 배정 전달</th>
+                <th>이동</th>
               </tr>
             </thead>
             <tbody>
               {balance.deptRows.map((row) => {
                 const isDeficit = row.teacherCount > 0 && row.gapFromSchoolAvg < -0.5;
                 const isSurplus = row.teacherCount > 0 && row.gapFromSchoolAvg > 0.8;
+                const assignedList = draftMap[row.subject] || [];
+                const extraSum = assignedList.reduce((s, ex) => s + Number(ex.hours || 0), 0);
+                const finalAvg = row.teacherCount > 0 ? (row.deptHours + extraSum) / row.teacherCount : 0;
                 return (
                   <tr key={row.subject}>
                     <td><b>{row.subject}</b></td>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount}명</td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.deptHours}시간</td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount > 0 ? `${row.deptAvg.toFixed(1)}시간` : "-"}</td>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount > 0 ? `${row.deptAvg.toFixed(1)}h` : "-"}</td>
                     <td>
                       {row.teacherCount === 0 ? (
                         <span className="badge badge-gray">교사 미등록</span>
                       ) : (
-                        <span
-                          className={`badge ${isDeficit ? "badge-amber" : isSurplus ? "badge-blue" : "badge-green"}`}
-                          style={{ fontVariantNumeric: "tabular-nums" }}
-                        >
-                          {row.gapFromSchoolAvg >= 0 ? "+" : ""}{row.gapFromSchoolAvg.toFixed(1)}시간 {isDeficit ? "(부족)" : isSurplus ? "(충분)" : "(적정)"}
+                        <span className={`badge ${isDeficit ? "badge-amber" : isSurplus ? "badge-blue" : "badge-green"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {row.gapFromSchoolAvg >= 0 ? "+" : ""}{row.gapFromSchoolAvg.toFixed(1)}h {isDeficit ? "(부족)" : isSurplus ? "(충분)" : "(적정)"}
                         </span>
                       )}
                     </td>
                     <td>
-                      {row.allocatedExtras.length === 0 ? (
-                        <span style={{ color: "#94a3b8" }}>-</span>
-                      ) : (
-                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                          {row.allocatedExtras.map((ex, i) => (
-                            <span key={`${ex.title}-${ex.grade}-${i}`} className="badge badge-green" style={{ fontSize: 11 }}>
-                              {ex.title} ({ex.grade}학년 {ex.hours}시간)
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                        {assignedList.map((ex, i) => (
+                          <span key={`${ex.title}-${ex.grade}-${i}`} className="badge badge-amber" style={{ fontSize: 11, gap: 4 }}>
+                            {ex.title} ({ex.grade}학 {ex.hours}h)
+                            <button type="button" style={{ border: 0, background: "none", cursor: "pointer", color: "#c92a2a", fontWeight: 800, padding: 0 }} onClick={() => handleRemoveExtra(row.subject, i)}>×</button>
+                          </span>
+                        ))}
+                        {addingSubj === row.subject ? (
+                          <div style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+                            <input list="extra-preset-list" className="input" style={{ width: 120, padding: "2px 6px", fontSize: 11 }} value={addTitle} onChange={(e) => setAddTitle(e.target.value)} placeholder="비교과명" />
+                            <select className="select" style={{ width: 58, padding: "2px 4px", fontSize: 11 }} value={addGrade} onChange={(e) => setAddGrade(Number(e.target.value))}>
+                              {[1, 2, 3].map((g) => <option key={g} value={g}>{g}학</option>)}
+                            </select>
+                            <input type="number" min={1} max={20} className="input" style={{ width: 44, padding: "2px 4px", fontSize: 11, textAlign: "center" }} value={addHours} onChange={(e) => setAddHours(e.target.value)} />
+                            <button type="button" className="btn btn-sm btn-primary" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => handleAddManual(row.subject)}>추가</button>
+                            <button type="button" className="btn btn-sm" style={{ padding: "2px 6px", fontSize: 11 }} onClick={() => setAddingSubj("")}>취소</button>
+                          </div>
+                        ) : (
+                          <button type="button" className="btn btn-sm" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => setAddingSubj(row.subject)}>
+                            <Plus size={11} /> 수동 추가
+                          </button>
+                        )}
+                      </div>
                     </td>
-                    <td style={{ fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "#0f172a" }}>
-                      {row.teacherCount > 0 ? `${row.finalAvg.toFixed(1)}시간` : "-"}
+                    <td style={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+                      {row.teacherCount > 0 ? `${finalAvg.toFixed(1)}h` : "-"}
                     </td>
                     <td>
                       <button
                         type="button"
-                        className={`btn btn-sm ${row.allocatedExtras.length > 0 ? "btn-primary" : ""}`}
+                        className="btn btn-sm"
                         style={{ fontSize: 11, padding: "3px 8px" }}
                         disabled={row.teacherCount === 0}
-                        onClick={() => onHandOffDept?.(row.subject, row.allocatedExtras)}
+                        onClick={() => onHandOffDept?.(row.subject, assignedList)}
                       >
-                        교과 배정에 적용 <ArrowRight size={11} />
+                        열기 <ArrowRight size={11} />
                       </button>
                     </td>
                   </tr>
@@ -103,6 +193,9 @@ export default function SchoolWideExtraBalancePanel({ config, teachers = [], onH
               })}
             </tbody>
           </table>
+          <datalist id="extra-preset-list">
+            {EXTRA_PRESETS.map((p) => <option key={p} value={p} />)}
+          </datalist>
         </div>
       </div>
     </FoldCard>

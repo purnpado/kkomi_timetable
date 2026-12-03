@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Lock, RefreshCw, Unlock } from "lucide-react";
+import { Lock, RefreshCw, Sparkles, Unlock } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import {
   convertPlanToTeachingLoads,
@@ -7,7 +7,13 @@ import {
   solveAllPlans,
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
-import { buildDefaultHomeroomLocks, buildTeacherConfigRows, computeAssignedExtraHoursMap } from "./expertLoadHomeroom";
+import {
+  buildCustomPlanFromAssignments,
+  buildDefaultHomeroomLocks,
+  buildTeacherConfigRows,
+  computeAssignedExtraHoursMap,
+  extractSubjectAssignments,
+} from "./expertLoadHomeroom";
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertManualGradeMatrix from "./ExpertManualGradeMatrix";
 import ExpertSubjectProgressBar from "./ExpertSubjectProgressBar";
@@ -142,6 +148,11 @@ export default function ExpertLoadSimulator({
 
   const [extraDuties, setExtraDuties] = useState([]);
   useEffect(() => {
+    const saved = config?.deptDistributedExtras?.[selectedSubject] || [];
+    setExtraDuties(saved.map((ex, i) => ({ id: `cfg-${selectedSubject}-${i}`, title: ex.title, grade: Number(ex.grade || 1), hours: Number(ex.hours || 0) })));
+  }, [config?.deptDistributedExtras, selectedSubject]);
+
+  useEffect(() => {
     if (!handedDept?.subject) return;
     handleSubjectChange(handedDept.subject);
     setExtraDuties((handedDept.extras || []).map((ex, i) => ({ id: `handed-${handedDept.nonce}-${i}`, title: ex.title, grade: Number(ex.grade || 1), hours: Number(ex.hours || 0) })));
@@ -160,6 +171,7 @@ export default function ExpertLoadSimulator({
 
   const [improvements, setImprovements] = useState({ evenDiff: 0, multiGrade: 0, splitCount: 0 });
   const [activeMode, setActiveMode] = useState("MIN_GRADES");
+  const [useAutoPlan, setUseAutoPlan] = useState(false);
   const [cardDetailMode, setCardDetailMode] = useState(true);
   const [filterTeacherId, setFilterTeacherId] = useState("");
   const [dragKey, setDragKey] = useState("");
@@ -169,18 +181,32 @@ export default function ExpertLoadSimulator({
   const [distributing, setDistributing] = useState(false);
   const [showManualMatrix, setShowManualMatrix] = useState(true);
 
+  const savedAssignments = useMemo(
+    () => extractSubjectAssignments(existingLoads, selectedSubject),
+    [existingLoads, selectedSubject]
+  );
+
+  useEffect(() => {
+    setUseAutoPlan(false);
+    setManualEdits(null);
+  }, [selectedSubject]);
+
   const plans = useMemo(
     () => solveAllPlans({ gradeConfigs, teachersConfig, extraDuties, principles, lockedClasses, improvements }),
     [gradeConfigs, teachersConfig, extraDuties, principles, lockedClasses, improvements]
   );
 
-  useEffect(() => { setManualEdits(null); }, [plans, activeMode]);
-
   const currentPlan = useMemo(() => {
-    const base = plans[activeMode] || plans.EVEN_HOURS;
-    if (!manualEdits || !base) return base;
-    return { ...base, assignments: manualEdits };
-  }, [plans, activeMode, manualEdits]);
+    const autoBase = plans[activeMode] || plans.EVEN_HOURS;
+    if (manualEdits) {
+      return buildCustomPlanFromAssignments(manualEdits, autoBase, teachersConfig, "직접 배정");
+    }
+    if (useAutoPlan && autoBase) return autoBase;
+    if (Object.keys(savedAssignments).length > 0) {
+      return buildCustomPlanFromAssignments(savedAssignments, autoBase, teachersConfig, "등록된 배정");
+    }
+    return buildCustomPlanFromAssignments({}, autoBase, teachersConfig, "미배정 (빈칸 배포)");
+  }, [plans, activeMode, manualEdits, useAutoPlan, savedAssignments, teachersConfig]);
 
   const teacherPaletteMap = useMemo(() => {
     const map = {};
@@ -209,13 +235,21 @@ export default function ExpertLoadSimulator({
     });
   };
 
-  const handleSwapCards = (targetKey) => {
-    if (!dragKey || dragKey === targetKey || !currentPlan) return;
-    const base = { ...(currentPlan.assignments || {}) };
-    if (!base[dragKey] || !base[targetKey]) return;
-    [base[dragKey], base[targetKey]] = [base[targetKey], base[dragKey]];
-    setManualEdits(base);
-    setDragKey("");
+  const handleClickClassCard = (key, hoursPerClass) => {
+    const parts = currentPlan?.assignments?.[key];
+    if (!parts || parts.length === 0) {
+      if (teachersConfig.length === 0) return;
+      const base = { ...(currentPlan?.assignments || {}), [key]: [{ teacherId: teachersConfig[0].id, hours: hoursPerClass }] };
+      setManualEdits(base);
+      return;
+    }
+    if (!useAutoPlan && parts.length === 1 && teachersConfig.length > 1) {
+      const curIdx = teachersConfig.findIndex((t) => t.id === parts[0].teacherId);
+      const nextTeacher = teachersConfig[(curIdx + 1) % teachersConfig.length];
+      setManualEdits({ ...(currentPlan?.assignments || {}), [key]: [{ teacherId: nextTeacher.id, hours: hoursPerClass }] });
+      return;
+    }
+    toggleLockClass(key);
   };
 
   const submitPlan = async (autoApprove) => {
@@ -293,50 +327,9 @@ export default function ExpertLoadSimulator({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <ExpertSubjectProgressBar
-        serverUrl={serverUrl}
-        isAdmin={isAdmin}
-        user={user}
-        subjectCatalog={subjectCatalog}
-        mySubjects={mySubjects}
-        selectedSubject={selectedSubject}
-        onSelectSubject={handleSubjectChange}
-        existingLoads={existingLoads}
-        myExtraLoads={myExtraLoads}
-        blockHours={blockHours}
-        onChangeBlockHours={setBlockHours}
-        onDistributeToDepts={handleDistributeToDepts}
-        distributing={distributing}
-        onNotify={onNotify}
-      />
+      <ExpertSubjectProgressBar serverUrl={serverUrl} isAdmin={isAdmin} user={user} subjectCatalog={subjectCatalog} mySubjects={mySubjects} selectedSubject={selectedSubject} onSelectSubject={handleSubjectChange} existingLoads={existingLoads} myExtraLoads={myExtraLoads} blockHours={blockHours} onChangeBlockHours={setBlockHours} onDistributeToDepts={handleDistributeToDepts} distributing={distributing} onNotify={onNotify} />
 
-      <ExpertSettingsDrawer
-        selectedSubject={selectedSubject}
-        matchedCurrItem={matchedCurrItem}
-        onSyncCurriculum={() => syncFromCurriculum(selectedSubject, matchedCurrItem)}
-        gradeConfigs={gradeConfigs}
-        setGradeConfigs={setGradeConfigs}
-        totalSubjectHrs={totalSubjectHrs}
-        extraDuties={extraDuties}
-        setExtraDuties={setExtraDuties}
-        teachersConfig={teachersConfig}
-        teacherPaletteMap={teacherPaletteMap}
-        updateTeacherRule={updateTeacherRule}
-        principles={principles}
-        setPrinciples={setPrinciples}
-        onApplyDualSplit={handleApplyDualSplit}
-        includeAssignedExtra={includeAssignedExtra}
-        setIncludeAssignedExtra={setIncludeAssignedExtra}
-        includeAllTeachers={includeAllTeachers}
-        setIncludeAllTeachers={setIncludeAllTeachers}
-        isAdmin={isAdmin}
-        allTeachers={teachers}
-        primaryMatchedIds={primaryMatchedIds}
-        invitedIds={invitedIds}
-        onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))}
-        simultaneousGroup={simultaneousGroup}
-        onChangeSimGroup={setSimultaneousGroup}
-      />
+      <ExpertSettingsDrawer selectedSubject={selectedSubject} matchedCurrItem={matchedCurrItem} onSyncCurriculum={() => syncFromCurriculum(selectedSubject, matchedCurrItem)} gradeConfigs={gradeConfigs} setGradeConfigs={setGradeConfigs} totalSubjectHrs={totalSubjectHrs} extraDuties={extraDuties} setExtraDuties={setExtraDuties} teachersConfig={teachersConfig} teacherPaletteMap={teacherPaletteMap} updateTeacherRule={updateTeacherRule} principles={principles} setPrinciples={setPrinciples} onApplyDualSplit={handleApplyDualSplit} includeAssignedExtra={includeAssignedExtra} setIncludeAssignedExtra={setIncludeAssignedExtra} includeAllTeachers={includeAllTeachers} setIncludeAllTeachers={setIncludeAllTeachers} isAdmin={isAdmin} allTeachers={teachers} primaryMatchedIds={primaryMatchedIds} invitedIds={invitedIds} onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))} simultaneousGroup={simultaneousGroup} onChangeSimGroup={setSimultaneousGroup} />
 
       <div className="grid-2" style={{ gridTemplateColumns: showManualMatrix ? "minmax(0, 1.15fr) minmax(320px, 1fr)" : "1fr", alignItems: "start" }}>
         <div className="card" style={{ padding: 14 }}>
@@ -354,13 +347,24 @@ export default function ExpertLoadSimulator({
                 <button type="button" className={`btn btn-sm ${showManualMatrix ? "btn-primary" : ""}`} onClick={() => setShowManualMatrix((v) => !v)}>
                   학년별 시수 수동 조정 {showManualMatrix ? "ON" : "OFF"}
                 </button>
-                {PLAN_MODES.map((m) => (
-                  <button key={m.key} type="button" className={`btn btn-sm ${activeMode === m.key ? "btn-primary" : ""}`} onClick={() => setActiveMode(m.key)} title={m.desc}>
+                <button type="button" className={`btn btn-sm ${useAutoPlan ? "btn-green" : ""}`} onClick={() => { setUseAutoPlan(true); setManualEdits(null); }}>
+                  <Sparkles size={12} /> 자동 추천 채우기
+                </button>
+                {useAutoPlan && PLAN_MODES.map((m) => (
+                  <button key={m.key} type="button" className={`btn btn-sm ${activeMode === m.key ? "btn-primary" : ""}`} onClick={() => { setActiveMode(m.key); setManualEdits(null); }} title={m.desc}>
                     {m.label}
                   </button>
                 ))}
               </div>
             </div>
+            {extraDuties.length > 0 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "7px 10px", marginBottom: 8, borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c", fontSize: 12 }}>
+                <b style={{ color: "#b4690e" }}>일과계 배정 비교과:</b>
+                {extraDuties.map((d) => (
+                  <span key={d.id} className="badge badge-amber">{d.title} ({d.grade}학년 {d.hours}h)</span>
+                ))}
+              </div>
+            )}
 
             <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -374,8 +378,8 @@ export default function ExpertLoadSimulator({
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                 <button type="button" className="btn btn-sm" onClick={() => setCardDetailMode((v) => !v)}>{cardDetailMode ? "간단히" : "이름·고정"}</button>
                 <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({ ...(currentPlan?.assignments || {}) })}>모두 고정</button>
-                <button type="button" className="btn btn-sm" onClick={() => { setImprovements({ evenDiff: 0, multiGrade: 0, splitCount: 0 }); setLockedClasses({}); setManualEdits(null); }}>
-                  <RefreshCw size={11} /> 초기화 ({Object.keys(lockedClasses).length})
+                <button type="button" className="btn btn-sm" onClick={() => { setUseAutoPlan(false); setImprovements({ evenDiff: 0, multiGrade: 0, splitCount: 0 }); setLockedClasses({}); setManualEdits({}); }}>
+                  <RefreshCw size={11} /> 빈칸 초기화
                 </button>
               </div>
             </div>
@@ -397,29 +401,39 @@ export default function ExpertLoadSimulator({
                       const subPal = sub ? teacherPaletteMap[sub.teacherId] || TEACHER_PALETTE[1] : null;
                       const isPinned = Boolean(lockedClasses[key]);
                       const dimmed = filterTeacherId && !parts.some((p) => p.teacherId === filterTeacherId);
+                      const isUnassigned = !main;
                       return (
                         <div
                           key={key}
-                          draggable
+                          draggable={!isUnassigned}
                           onDragStart={() => setDragKey(key)}
                           onDragOver={(e) => e.preventDefault()}
-                          onDrop={() => handleSwapCards(key)}
-                          onClick={() => cardDetailMode && toggleLockClass(key)}
-                          title={`${key}반: ${parts.map((p) => `${teacherNameMap[p.teacherId]?.name || p.teacherId} ${p.hours}시간`).join(" + ")}`}
+                          onDrop={() => {
+                            if (!dragKey || dragKey === key || !currentPlan) return;
+                            const base = { ...(currentPlan.assignments || {}) };
+                            if (!base[dragKey] || !base[key]) return;
+                            [base[dragKey], base[key]] = [base[key], base[dragKey]];
+                            setManualEdits(base);
+                            setDragKey("");
+                          }}
+                          onClick={() => handleClickClassCard(key, g.hoursPerClass)}
+                          title={isUnassigned ? `${key}반 미배정 (클릭하여 교사 지정)` : `${key}반: ${parts.map((p) => `${teacherNameMap[p.teacherId]?.name || p.teacherId} ${p.hours}시간`).join(" + ")} (클릭하여 변경/고정)`}
                           style={{
-                            position: "relative", minWidth: cardDetailMode ? 90 : 50, padding: "6px 9px", borderRadius: 11,
-                            background: mainPal.bg, border: isPinned ? "2px solid #2a2421" : `1.5px solid ${mainPal.border}`,
-                            borderRight: subPal ? `6px solid ${subPal.strip}` : undefined, color: mainPal.text,
-                            cursor: "grab", opacity: dimmed ? 0.3 : 1, fontVariantNumeric: "tabular-nums",
+                            position: "relative", minWidth: cardDetailMode ? 94 : 50, padding: "6px 9px", borderRadius: 11,
+                            background: isUnassigned ? "#ffffff" : mainPal.bg,
+                            border: isUnassigned ? "1.5px dashed var(--border-strong)" : isPinned ? "2px solid #2a2421" : `1.5px solid ${mainPal.border}`,
+                            borderRight: subPal ? `6px solid ${subPal.strip}` : undefined,
+                            color: isUnassigned ? "var(--muted)" : mainPal.text,
+                            cursor: "pointer", opacity: dimmed ? 0.3 : 1, fontVariantNumeric: "tabular-nums",
                           }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 800 }}>
                             <span>{c}반</span>
-                            {isPinned ? <Lock size={11} /> : cardDetailMode && <Unlock size={10} style={{ opacity: 0.4 }} />}
+                            {isUnassigned ? <span style={{ fontSize: 10 }}>빈칸</span> : isPinned ? <Lock size={11} /> : cardDetailMode && <Unlock size={10} style={{ opacity: 0.4 }} />}
                           </div>
                           {cardDetailMode && (
                             <div style={{ fontSize: 11, marginTop: 2, whiteSpace: "nowrap" }}>
-                              {teacherNameMap[main?.teacherId]?.name || "-"}{sub ? ` + ${teacherNameMap[sub.teacherId]?.name} (${main.hours}+${sub.hours})` : ` (${main?.hours || 0}h)`}
+                              {isUnassigned ? "클릭해 지정" : `${teacherNameMap[main?.teacherId]?.name || "-"}${sub ? ` + ${teacherNameMap[sub.teacherId]?.name} (${main.hours}+${sub.hours})` : ` (${main?.hours || 0}h)`}`}
                             </div>
                           )}
                         </div>
@@ -432,17 +446,7 @@ export default function ExpertLoadSimulator({
           </div>
 
         {showManualMatrix && (
-          <ExpertManualGradeMatrix
-            gradeConfigs={gradeConfigs}
-            teachersConfig={teachersConfig}
-            currentPlan={currentPlan}
-            teacherPaletteMap={teacherPaletteMap}
-            onApplyManualMatrix={(next) => {
-              setLockedClasses(next);
-              setManualEdits(next);
-              onNotify("학년별 수동 시수 반영 완료", "입력한 학년별 교사 시수대로 반 배정표가 갱신·고정되었습니다.");
-            }}
-          />
+          <ExpertManualGradeMatrix subjectKey={selectedSubject} gradeConfigs={gradeConfigs} teachersConfig={teachersConfig} currentPlan={currentPlan} teacherPaletteMap={teacherPaletteMap} onApplyManualMatrix={(next) => { setLockedClasses(next); setManualEdits(next); onNotify("학년별 수동 시수 반영 완료", "입력한 학년별 교사 시수대로 반 배정표가 갱신·고정되었습니다."); }} />
         )}
       </div>
 
@@ -454,39 +458,17 @@ export default function ExpertLoadSimulator({
               const hrs = Object.values(ld.classHours || {}).reduce((s, v) => s + Number(v || 0), 0);
               return (
                 <div key={ld.id} style={{ padding: "10px 12px", borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <b>{ld.subject} · {ld.grade}학년</b>
-                    <span className="badge badge-amber">주당 {hrs}시간</span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
-                    담당 반: {Object.entries(ld.classHours || {}).map(([cls, h]) => `${cls}(${h}h)`).join(", ")}
-                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>{ld.subject} · {ld.grade}학년</b><span className="badge badge-amber">주당 {hrs}시간</span></div>
+                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>담당 반: {Object.entries(ld.classHours || {}).map(([cls, h]) => `${cls}(${h}h)`).join(", ")}</div>
                 </div>
               );
             })}
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
-            ※ 일과계에서 배정한 비교과 시수는 아래 교사별 총 시수 합계에 자동으로 합산됩니다.
-          </div>
+          <div style={{ fontSize: 11.5, color: "var(--muted)" }}>※ 일과계에서 배정한 비교과 시수는 아래 교사별 총 시수 합계에 자동으로 합산됩니다.</div>
         </div>
       )}
 
-      <ExpertLoadSummary
-        serverUrl={serverUrl}
-        user={user}
-        plan={currentPlan}
-        gradeConfigs={gradeConfigs}
-        teacherPaletteMap={teacherPaletteMap}
-        subjectLabel={selectedSubject}
-        submissionNote={submissionNote}
-        setSubmissionNote={setSubmissionNote}
-        isAdmin={isAdmin}
-        submitting={submitting}
-        onLoadsApplied={onLoadsApplied}
-        onNotify={onNotify}
-        onSubmitToAdmin={() => submitPlan(false)}
-        onApplyDirectly={() => submitPlan(true)}
-      />
+      <ExpertLoadSummary serverUrl={serverUrl} user={user} plan={currentPlan} gradeConfigs={gradeConfigs} teacherPaletteMap={teacherPaletteMap} subjectLabel={selectedSubject} submissionNote={submissionNote} setSubmissionNote={setSubmissionNote} isAdmin={isAdmin} submitting={submitting} onLoadsApplied={onLoadsApplied} onNotify={onNotify} onSubmitToAdmin={() => submitPlan(false)} onApplyDirectly={() => submitPlan(true)} />
     </div>
   );
 }

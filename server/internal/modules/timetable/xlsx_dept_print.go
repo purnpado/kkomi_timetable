@@ -34,8 +34,16 @@ th { background: #e2e8f0; font-weight: 700; }
 		curr, hasCurr := data.CurrBySubj[subj]
 		sb.WriteString(`<section class="dept-page">`)
 		sb.WriteString(fmt.Sprintf(`<h2>[%s] %s 교과협의회 교사별·학급별 시수 배당표</h2>`, html.EscapeString(data.SchoolName), html.EscapeString(subj)))
-		sb.WriteString(fmt.Sprintf(`<div class="meta"><span>학급현황: 1학년 %d반 · 2학년 %d반 · 3학년 %d반</span><span>출력일: %s</span></div>`,
-			data.Config.GradeClassCounts[1], data.Config.GradeClassCounts[2], data.Config.GradeClassCounts[3], time.Now().Format("2006-01-02")))
+		extraNote := ""
+		if extras := data.Config.DeptDistributedExtras[subj]; len(extras) > 0 {
+			var parts []string
+			for _, ex := range extras {
+				parts = append(parts, fmt.Sprintf("%s(%d학년 %d시간)", ex.Title, ex.Grade, ex.Hours))
+			}
+			extraNote = fmt.Sprintf(` · 일과계 배정 비교과: <b>%s</b>`, html.EscapeString(strings.Join(parts, ", ")))
+		}
+		sb.WriteString(fmt.Sprintf(`<div class="meta"><span>학급현황: 1학년 %d반 · 2학년 %d반 · 3학년 %d반%s</span><span>출력일: %s</span></div>`,
+			data.Config.GradeClassCounts[1], data.Config.GradeClassCounts[2], data.Config.GradeClassCounts[3], extraNote, time.Now().Format("2006-01-02")))
 		sb.WriteString(`<table><thead><tr><th>학년</th><th>교사명</th><th>과목</th><th>특별실</th><th>연강</th>`)
 		for _, cls := range data.ClassCols {
 			sb.WriteString(fmt.Sprintf(`<th>%s</th>`, html.EscapeString(cls)))

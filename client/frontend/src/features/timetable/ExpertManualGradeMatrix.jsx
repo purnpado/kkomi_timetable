@@ -86,6 +86,7 @@ function buildAssignmentsFromMatrix(matrix, gradeConfigs, teachersConfig) {
 
 // ExpertManualGradeMatrix는 교사별·학년별 시수를 수동으로 직접 입력해 반 배정표에 즉시 반영하는 매트릭스 패널입니다.
 export default function ExpertManualGradeMatrix({
+  subjectKey = "",
   gradeConfigs = [],
   teachersConfig = [],
   currentPlan,
@@ -101,7 +102,7 @@ export default function ExpertManualGradeMatrix({
 
   useEffect(() => {
     setMatrix(extractMatrixFromPlan(currentPlan?.assignments, teachersConfig));
-  }, [currentPlan?.meta?.key, teachersConfig.length]);
+  }, [subjectKey, currentPlan?.meta?.key, teachersConfig.length]);
 
   const gradeNeeds = useMemo(() => {
     const map = {};

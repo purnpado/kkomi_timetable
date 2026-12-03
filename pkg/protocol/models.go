@@ -183,7 +183,15 @@ type SchoolConfig struct {
 	CreativeActivities    []CreativeActivitySlot    `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
 	CurriculumSubjects    []CurriculumSubject       `json:"curriculumSubjects,omitempty"`    // 현재 활성 학기 2022 개정 교육과정 편제표 과목 목록
 	SemesterCurriculums   map[int][]CurriculumSubject `json:"semesterCurriculums,omitempty"` // 학기(1·2)별 분리 교육과정 편제표 (자유학기·집중이수 구분)
-	SetupCompletedSteps   []string                  `json:"setupCompletedSteps,omitempty"`   // 완료 처리된 초기 설정 단계 키
+	DeptDistributedExtras map[string][]DeptExtraDuty  `json:"deptDistributedExtras,omitempty"` // 교과명 -> 일과계가 묶어 배포한 비교과 시수 목록
+	SetupCompletedSteps   []string                    `json:"setupCompletedSteps,omitempty"`   // 완료 처리된 초기 설정 단계 키
+}
+
+// DeptExtraDuty는 일과계가 시수가 적은 교과에 묶어서 함께 배포하는 비교과(창체·자유학기·스포츠클럽 등) 시수 항목입니다.
+type DeptExtraDuty struct {
+	Title string `json:"title"`
+	Grade int    `json:"grade"`
+	Hours int    `json:"hours"`
 }
 
 // TeachingLoad는 컴시간 방식 교사별·과목별·학급별 주당 배당 시수표 행 모델입니다.

@@ -173,3 +173,60 @@ export function buildTeacherConfigRows(matchedTeachers, teacherRules, assignedEx
     };
   });
 }
+
+// extractSubjectAssignments는 마스터 시수표에서 특정 교과의 실제 배정된 학급별 담당 교사·시수를 추출합니다.
+export function extractSubjectAssignments(existingLoads, subject) {
+  const target = String(subject || "").trim();
+  const assignments = {};
+  (existingLoads || []).forEach((ld) => {
+    if (String(ld.subject || "").trim() !== target) return;
+    Object.entries(ld.classHours || {}).forEach(([cls, h]) => {
+      const hrs = Number(h || 0);
+      if (hrs <= 0 || !ld.teacherId) return;
+      if (!assignments[cls]) assignments[cls] = [];
+      assignments[cls].push({ teacherId: ld.teacherId, hours: hrs });
+    });
+  });
+  return assignments;
+}
+
+// buildCustomPlanFromAssignments는 빈칸(미배정) 또는 수동 입력된 반 배정 맵으로 교사별 시수 통계를 재계산합니다.
+export function buildCustomPlanFromAssignments(assignments, basePlan, teachersConfig, label) {
+  const byTeacher = {};
+  (teachersConfig || []).forEach((t) => {
+    const care = Number(t.homeroomCare || 0) + Number(t.positionCare || 0) + Number(t.headCare || 0) + Number(t.otherCare || 0);
+    byTeacher[t.id] = { teacher: t, byGrade: { 1: 0, 2: 0, 3: 0 }, totalSum: 0, care, target: 16, gradeCount: 0, classCount: 0, splitCount: 0, prepLoad: 0 };
+  });
+  Object.entries(assignments || {}).forEach(([cls, parts]) => {
+    const g = Number(String(cls).split("-")[0] || 0);
+    const isSplit = (parts || []).length > 1;
+    (parts || []).forEach((p) => {
+      const st = byTeacher[p.teacherId];
+      if (!st) return;
+      const hrs = Number(p.hours || 0);
+      if (g >= 1 && g <= 3) st.byGrade[g] = (st.byGrade[g] || 0) + hrs;
+      st.totalSum += hrs;
+      st.classCount += 1;
+      if (isSplit) st.splitCount += 1;
+    });
+  });
+  const stats = Object.values(byTeacher).map((st) => {
+    const gCnt = [1, 2, 3].filter((g) => st.byGrade[g] > 0).length;
+    return { ...st, gradeCount: gCnt, prepLoad: gCnt * 4 + st.classCount };
+  });
+  const totals = stats.map((s) => s.totalSum + s.care);
+  const maxDiff = totals.length > 1 ? Math.max(...totals) - Math.min(...totals) : 0;
+  return {
+    ...(basePlan || {}),
+    meta: { key: label, label },
+    assignments: assignments || {},
+    perTeacherStats: stats,
+    metrics: {
+      ...(basePlan?.metrics || {}),
+      feasible: true,
+      maxDiff,
+      multiGradeCount: stats.filter((s) => s.gradeCount > 1).length,
+      splitCount: Object.values(assignments || {}).filter((p) => (p || []).length > 1).length,
+    },
+  };
+}

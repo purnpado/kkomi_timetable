@@ -197,13 +197,17 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
         <>
           {isAdmin && showSchoolWide && (
             <SchoolWideExtraBalancePanel
+              serverUrl={serverUrl}
+              user={user}
               config={config}
               teachers={regularTeachers}
               defaultOpen
+              onSaved={fetchCurriculum}
+              onNotify={onNotify}
               onHandOffDept={(subject, extras) => {
                 setHandedDept({ subject, extras, nonce: Date.now() });
                 setShowSchoolWide(false);
-                onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 교과 외 시수 ${extras.reduce((s, x) => s + x.hours, 0)}시간이 자동 채워졌습니다.`);
+                onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 비교과 시수 ${extras.reduce((s, x) => s + Number(x.hours || 0), 0)}시간이 반영되었습니다.`);
               }}
             />
           )}
