@@ -93,8 +93,8 @@ export default function UpdateProgressModal({ state, onClose }) {
                 background: isError
                   ? "linear-gradient(90deg, #ef4444, #f87171)"
                   : isDone
-                    ? "linear-gradient(90deg, #10b981, #34d399)"
-                    : "linear-gradient(90deg, #4f46e5, #6366f1, #38bdf8)",
+                    ? "linear-gradient(90deg, #129b6d, #34d399)"
+                    : "linear-gradient(90deg, #ff8b59, #ffb347, #4ade80)",
                 transition: "width 0.35s cubic-bezier(0.23, 1, 0.32, 1)",
               }}
             />

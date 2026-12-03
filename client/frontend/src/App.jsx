@@ -52,6 +52,7 @@ export default function App() {
   const [updateBanner, setUpdateBanner] = useState(null);
   const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [updateProgress, setUpdateProgress] = useState({ open: false });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [summary, setSummary] = useState(null);
   const [teachers, setTeachers] = useState([]);
@@ -315,6 +316,9 @@ export default function App() {
           updateSlot={!user?.mustChangePassword && (
             <UpdateNotificationBanner variant="sidebar" serverUrl={serverUrl} user={user} wsUpdateEvent={updateBanner} onDismissWsEvent={() => setUpdateBanner(null)} onNotify={pushToast} />
           )}
+          mobileOpen={mobileNavOpen}
+          onOpenMobile={() => setMobileNavOpen(true)}
+          onCloseMobile={() => setMobileNavOpen(false)}
           onSelectTab={(tabId) => handleNavigate(tabId)}
           onOpenPassword={() => setPwModalOpen(true)}
           onLogout={handleLogout}
@@ -326,6 +330,7 @@ export default function App() {
             wsStatus={wsStatus}
             clockText={clockText}
             onOpenPalette={() => setPaletteOpen(true)}
+            onOpenMobileNav={() => setMobileNavOpen(true)}
             onEnableDock={() => {
               setDockMode(true);
               toggleSideDockBridge(true);

@@ -131,7 +131,7 @@ export default function UpdateNotificationBanner({
     return (
       <div className="sidebar-update-pill no-print">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 700, color: "#63e6be" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 800, color: "#0c855a" }}>
             <Download size={13} /> 새 버전 {displayVer}
           </span>
           <button
@@ -146,7 +146,7 @@ export default function UpdateNotificationBanner({
             ×
           </button>
         </div>
-        <div style={{ fontSize: 10.5, color: "#cbd5e1" }}>
+        <div style={{ fontSize: 10.5, color: "#4a5568", fontWeight: 600 }}>
           {channelBadge}{localVer ? ` · 현재 v${localVer}` : ""}
         </div>
         <div style={{ display: "flex", gap: 5 }}>

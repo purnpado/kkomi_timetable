@@ -1,7 +1,7 @@
 import React from "react";
 import {
   BarChart3, CalendarDays, DoorOpen, Globe, KeyRound, LayoutDashboard,
-  LogOut, Rocket, ServerCog, ShieldAlert, ShieldCheck, SlidersHorizontal, TableProperties,
+  LogOut, Menu, Rocket, ServerCog, ShieldAlert, ShieldCheck, SlidersHorizontal, TableProperties, X,
 } from "lucide-react";
 import { formatUserDisplayName, hasRole, ROLE_LABELS } from "../../events/eventStore";
 import { computeSetupProgress } from "../../constants/curriculumPresets2022";
@@ -48,6 +48,9 @@ export default function SidebarNav({
   pendingQueueCount = 0,
   pendingEventCount = 0,
   updateSlot = null,
+  mobileOpen = false,
+  onCloseMobile,
+  onOpenMobile,
   onSelectTab,
   onOpenPassword,
   onLogout,
@@ -63,22 +66,34 @@ export default function SidebarNav({
     cellsCount,
   });
 
+  const handlePick = (tabId) => {
+    onSelectTab(tabId);
+    if (onCloseMobile) onCloseMobile();
+  };
+
   return (
-    <aside className="sidebar no-print">
+    <>
+    {mobileOpen && <div className="mobile-drawer-backdrop no-print" onClick={onCloseMobile} />}
+    <aside className={`sidebar no-print ${mobileOpen ? "mobile-open" : ""}`}>
       <div className="brand-box">
         <img
-          src="/logo.webp"
+          src="/kkomi-pixel-wink.jpg"
           alt="꼬미시간 로고"
-          style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+          style={{ width: 42, height: 42, borderRadius: 13, objectFit: "cover", flexShrink: 0, border: "2px solid #fff", imageRendering: "pixelated", boxShadow: "0 4px 10px rgba(255,123,71,0.18)" }}
         />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontWeight: 900, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text)" }}>
             {schoolCfg.schoolName || "꼬미시간"}
           </div>
-          <div style={{ fontSize: 10.5, color: "#93c5fd", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             꼬미시간 v{summary?.serverVersion || "0.2.1"} · {schoolCfg.schoolLevel === "MIDDLE" ? "중학교" : "고등학교"}
           </div>
         </div>
+        {mobileOpen && (
+          <button type="button" className="btn btn-sm" onClick={onCloseMobile} aria-label="메뉴 닫기" style={{ padding: 5 }}>
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       {NAV_GROUPS.map((grp) => {
@@ -99,7 +114,7 @@ export default function SidebarNav({
                   key={item.id}
                   type="button"
                   className={`nav-btn ${activeTab === item.id ? "active" : ""}`}
-                  onClick={() => onSelectTab(item.id)}
+                  onClick={() => handlePick(item.id)}
                 >
                   <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
                     <Icon size={16} /> {!canSetup && item.teacherLabel ? item.teacherLabel : item.label}
@@ -129,7 +144,7 @@ export default function SidebarNav({
             <span style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {formatUserDisplayName(user)}
             </span>
-            <span style={{ fontSize: 10.5, padding: "2px 6px", borderRadius: 999, background: "rgba(147,197,253,0.16)", color: "#93c5fd", fontWeight: 700, flexShrink: 0 }}>
+            <span className="badge badge-blue" style={{ fontSize: 10.5, padding: "2px 7px" }}>
               {ROLE_LABELS[(user.roles || [])[0]] || "교사"}
               {(user.roles || []).length > 1 ? ` +${user.roles.length - 1}` : ""}
             </span>
@@ -145,5 +160,26 @@ export default function SidebarNav({
         </div>
       </div>
     </aside>
+    <nav className="mobile-bottom-dock no-print" aria-label="모바일 빠른 메뉴">
+      {[
+        { id: "dashboard", label: "홈", icon: LayoutDashboard },
+        { id: "timetable", label: "시간표", icon: TableProperties },
+        { id: "calendar", label: "행사", icon: CalendarDays },
+        { id: "room-booking", label: "특별실", icon: DoorOpen },
+      ].map((m) => {
+        const MIcon = m.icon;
+        return (
+          <button key={m.id} type="button" className={`mobile-dock-btn ${activeTab === m.id ? "active" : ""}`} onClick={() => handlePick(m.id)}>
+            <MIcon size={17} />
+            <span>{m.label}</span>
+          </button>
+        );
+      })}
+      <button type="button" className={`mobile-dock-btn ${mobileOpen ? "active" : ""}`} onClick={onOpenMobile}>
+        <Menu size={17} />
+        <span>더보기</span>
+      </button>
+    </nav>
+    </>
   );
 }

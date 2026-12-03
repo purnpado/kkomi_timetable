@@ -106,86 +106,126 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #3b5bdb 100%)", padding: 20 }}>
-      <div className="card" style={{ width: "min(560px, 95vw)", padding: 28, boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
-          <img
-            src="/logo.webp"
-            alt="꼬미시간 로고"
-            style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
-          />
-          <div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>꼬미시간 (KkomiTimetable)</h1>
-            <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 2 }}>
-              중·고등학교 학사 시간표 · 내/외부 시험감독 · 행사 통합 솔루션
+    <div className="login-scene">
+      <div className="login-shell">
+        <div className="login-hero">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span className="badge badge-amber" style={{ background: "#fff0e6", color: "#cc4a1b", borderColor: "#ffd4be" }}>
+              🐾 꼬미시간 · 스마트 교무실
+            </span>
+            <span className="badge badge-green">반응형 웹·앱</span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 10 }}>
+              <img
+                src="/kkomi-pixel-study.jpg"
+                alt="수업 꼬미"
+                style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", transform: "rotate(-8deg)", boxShadow: "0 6px 14px rgba(42,36,33,0.12)" }}
+              />
+              <img
+                src="/kkomi-pixel-wink.jpg"
+                alt="꼬미시간 도트 꼬미"
+                style={{ width: 108, height: 108, borderRadius: 28, objectFit: "cover", border: "4px solid #fff", imageRendering: "pixelated", transform: "rotate(-2deg)", boxShadow: "0 10px 24px rgba(255,123,71,0.24)" }}
+              />
+              <img
+                src="/kkomi-pixel-lunch.jpg"
+                alt="급식 꼬미"
+                style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", transform: "rotate(8deg)", boxShadow: "0 6px 14px rgba(42,36,33,0.12)" }}
+              />
             </div>
+            <div style={{ background: "#fff", border: "2px solid #ffd4be", borderRadius: 16, padding: "9px 15px", fontSize: 13.5, fontWeight: 800, color: "#5c3a21", boxShadow: "0 4px 0 rgba(255,212,190,0.6)" }}>
+              “야옹~ 선생님, 오늘도 기분 좋은 하루 보내세요!”
+            </div>
+            <div style={{ fontSize: 21, fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.35 }}>
+              복잡한 시간표·결보강·행사를
+              <br />
+              <span style={{ color: "#e05d2b" }}>다이어리처럼 가볍게!</span>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+              <span className="badge badge-blue">실시간 결보강</span>
+              <span className="badge badge-amber">주중·월중 행사</span>
+              <span className="badge badge-green">학생 교실보드</span>
+            </div>
+          </div>
+
+          <div style={{ fontSize: 12, color: "var(--muted)", textAlign: "center", fontWeight: 600 }}>
+            교무실 PC · 태블릿 · 스마트폰 어디서나 딱 맞게 열려요
           </div>
         </div>
 
-        {publicDemo && (
-          <div style={{ padding: "10px 12px", borderRadius: 10, background: "#f0f9ff", border: "1px solid #7dd3fc", marginBottom: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: "#0369a1" }}>
-                공개 웹 체험 서버 · 역할별 원클릭 로그인
-              </span>
-              <span className="badge badge-blue">공용 비밀번호: 1234</span>
+        <div className="login-form-pane">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div>
+              <h1 style={{ margin: 0, fontSize: 21, fontWeight: 900 }}>반가워요, 선생님! 👋</h1>
+              <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>
+                꼬미시간 (KkomiTimetable) 교무 통합 솔루션
+              </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
-              {[
-                { username: "kim", label: "김교무 (교무부장·최고관리자)" },
-                { username: "timetable", label: "이수업 (시간표 담당·일과계)" },
-                { username: "internal", label: "박평가 (교내 시험감독 담당)" },
-                { username: "t06", label: "강국어 (일반 교사·1-2 담임)" },
-              ].map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={loading}
-                  style={{ justifyContent: "center", background: "#ffffff" }}
-                  onClick={() => performLogin({ username: acc.username, password: "1234" })}
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
+            <span className="badge badge-green">{dirStatus || "확인 중"}</span>
           </div>
-        )}
 
-        <Tabs.Root value={loginMode} onValueChange={setLoginMode} style={{ marginBottom: 14 }}>
-          <Tabs.List className="radix-tabs-list" aria-label="로그인 방식 선택" style={{ width: "100%" }}>
-            <Tabs.Trigger value="select" className="radix-tabs-trigger" style={{ flex: 1, justifyContent: "center" }}>
-              <UserCheck size={14} /> 간편 선택 로그인
-            </Tabs.Trigger>
-            <Tabs.Trigger value="manual" className="radix-tabs-trigger" style={{ flex: 1, justifyContent: "center" }}>
-              직접 입력 로그인 (과목 · 성명/ID)
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+          {publicDemo && (
+            <div style={{ padding: "10px 12px", borderRadius: 14, background: "#fffcf2", border: "1.5px solid #fae39c" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12.5, fontWeight: 800, color: "#b4690e" }}>
+                  공개 웹 체험 서버 · 역할별 원클릭 로그인
+                </span>
+                <span className="badge badge-amber">비밀번호: 1234</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
+                {[
+                  { username: "kim", label: "김교무 (교무부장·최고관리자)" },
+                  { username: "timetable", label: "이수업 (시간표 담당·일과계)" },
+                  { username: "internal", label: "박평가 (교내 시험감독 담당)" },
+                  { username: "t06", label: "강국어 (일반 교사·1-2 담임)" },
+                ].map((acc) => (
+                  <button
+                    key={acc.username}
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={loading}
+                    style={{ justifyContent: "center", background: "#ffffff" }}
+                    onClick={() => performLogin({ username: acc.username, password: "1234" })}
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 700 }}>
+          <Tabs.Root value={loginMode} onValueChange={setLoginMode}>
+            <Tabs.List className="radix-tabs-list" aria-label="로그인 방식 선택" style={{ width: "100%" }}>
+              <Tabs.Trigger value="select" className="radix-tabs-trigger" style={{ flex: 1, justifyContent: "center" }}>
+                <UserCheck size={14} /> 간편 선택 로그인
+              </Tabs.Trigger>
+              <Tabs.Trigger value="manual" className="radix-tabs-trigger" style={{ flex: 1, justifyContent: "center" }}>
+                직접 입력 로그인
+              </Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
+
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 4 }}>
                 <Server size={12} style={{ verticalAlign: "middle" }} /> 교무실 메인 서버 주소 (업무망 LAN)
               </label>
-              <span className="badge badge-blue">{dirStatus || "확인 중"}</span>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="input"
+                  value={serverUrl}
+                  onChange={(e) => setServerUrl(e.target.value)}
+                  onBlur={() => loadDirectory(serverUrl)}
+                  placeholder="예: http://192.168.0.10:18090"
+                />
+                <AppTooltip content="서버 연결 및 교사 목록 새로고침">
+                  <button type="button" className="btn btn-sm" onClick={() => loadDirectory(serverUrl)} aria-label="교사 목록 새로고침">
+                    <RefreshCw size={14} />
+                  </button>
+                </AppTooltip>
+              </div>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                className="input"
-                value={serverUrl}
-                onChange={(e) => setServerUrl(e.target.value)}
-                onBlur={() => loadDirectory(serverUrl)}
-                placeholder="예: http://192.168.0.10:18090"
-              />
-              <AppTooltip content="서버 연결 및 교사 목록 새로고침">
-                <button type="button" className="btn btn-sm" onClick={() => loadDirectory(serverUrl)} aria-label="교사 목록 새로고침">
-                  <RefreshCw size={14} />
-                </button>
-              </AppTooltip>
-            </div>
-          </div>
 
           {loginMode === "select" && directory.length > 0 ? (
             <div className="grid-2">
@@ -246,17 +286,18 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
 
           {error && <div className="badge badge-red" style={{ padding: "8px 12px", borderRadius: 8 }}>{error}</div>}
 
-          <button type="submit" className="btn btn-primary" style={{ justifyContent: "center", padding: "12px 16px", fontSize: 14 }} disabled={loading}>
-            <ShieldCheck size={17} /> {loading ? "연결 중..." : "업무망 서버 접속 및 로그인"}
+          <button type="submit" className="btn btn-primary" style={{ justifyContent: "center", padding: "13px 16px", fontSize: 14.5 }} disabled={loading}>
+            <ShieldCheck size={17} /> {loading ? "연결 중..." : "🐾 꼬미시간 들어가기 →"}
           </button>
         </form>
 
         {isFreshSetup && (
-          <div style={{ marginTop: 14, padding: "10px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid #cbd5e1", fontSize: 12, color: "#475569", display: "flex", gap: 8, alignItems: "flex-start" }}>
-            <Info size={15} color="#3b5bdb" style={{ flexShrink: 0, marginTop: 1 }} />
+          <div style={{ padding: "10px 12px", borderRadius: 12, background: "#fffcf2", border: "1.5px solid #fae39c", fontSize: 12, color: "#5c534a", display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <Info size={15} color="#e05d2b" style={{ flexShrink: 0, marginTop: 1 }} />
             <span>최초 설치 상태입니다. 기본 최고관리자(<b>admin</b>) 계정으로 로그인한 뒤 비밀번호를 변경하고 교사 명렬표를 등록해 주세요.</span>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

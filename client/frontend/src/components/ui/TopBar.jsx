@@ -1,13 +1,18 @@
 import React from "react";
-import { Bell, BellOff, Clock, Columns, Search } from "lucide-react";
+import { Bell, BellOff, Clock, Columns, Menu, Search } from "lucide-react";
 import AppTooltip from "./AppTooltip";
 import { StatusDot } from "./SmartVisualKit";
 
 // TopBar는 상단 빠른 검색(Ctrl+K), 수업 중 방해금지 상태, WebSocket 실시간 상태 및 사이드 위젯 전환 버튼을 제공합니다.
-export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock, extraActions }) {
+export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock, onOpenMobileNav, extraActions }) {
   return (
     <header className="topbar no-print">
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {onOpenMobileNav && (
+          <button type="button" className="btn btn-sm mobile-menu-btn" onClick={onOpenMobileNav} aria-label="전체 메뉴 열기">
+            <Menu size={15} /> 메뉴
+          </button>
+        )}
         <AppTooltip content="교사 현재 위치·학급·행사를 즉시 검색합니다 (Ctrl+K)">
           <button type="button" className="btn btn-sm" onClick={onOpenPalette}>
             <Search size={14} /> 교사 위치·학급·행사 검색 <span className="badge badge-gray">Ctrl+K</span>

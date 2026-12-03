@@ -34,18 +34,18 @@ function StatGauge({ label, value, max, color }) {
   const c = 2 * Math.PI * r;
   const offset = c - (pct / 100) * c;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,0.12)", padding: "8px 12px", borderRadius: 12 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,0.86)", border: "1.5px solid #f0e4d2", padding: "8px 12px", borderRadius: 16 }}>
       <svg width="52" height="52" viewBox="0 0 52 52">
-        <circle cx="26" cy="26" r={r} stroke="rgba(255,255,255,0.22)" strokeWidth="5" fill="none" />
+        <circle cx="26" cy="26" r={r} stroke="#efe6d8" strokeWidth="5" fill="none" />
         <circle
           cx="26" cy="26" r={r} stroke={color} strokeWidth="5" fill="none"
           strokeDasharray={c} strokeDashoffset={offset} strokeLinecap="round" transform="rotate(-90 26 26)"
         />
-        <text x="26" y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="#ffffff">{value}</text>
+        <text x="26" y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="#2a2421">{value}</text>
       </svg>
       <div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>{label}</div>
-        <div style={{ fontSize: 11, color: "#cbd5e1" }}>연간 {pct}%</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#2a2421" }}>{label}</div>
+        <div style={{ fontSize: 11, color: "#786f66", fontWeight: 600 }}>연간 {pct}%</div>
       </div>
     </div>
   );
@@ -163,22 +163,21 @@ export default function DashboardView({ serverUrl, user, summary, teachers = [],
         variant="card"
       />
       <div className="hero-banner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
-        <div>
-          <div style={{ fontSize: 12, color: "#bae6fd", fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <CalendarDays size={14} /> 꼬미시간 {summary?.serverVersion ? `v${summary.serverVersion}` : ""} · {summary?.todayDate}
-            {semesterBadge && <span style={{ background: "rgba(255,255,255,0.16)", color: "#fff", padding: "1px 8px", borderRadius: 999, fontSize: 11 }}>{semesterBadge}</span>}
-          </div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
-            안녕하세요, {formatUserDisplayName(user)}{user?.position && user?.position !== user?.name ? ` (${user.position})` : ""}
-          </h2>
-          <div style={{ fontSize: 13, color: "#e2e8f0", marginTop: 4 }}>
-            오늘의 수업·담임반·시험감독·학사일정·결재 현황을 한눈에 확인하세요.
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <img src="/kkomi-pixel-study.jpg" alt="꼬미 인사" style={{ width: 66, height: 66, borderRadius: 20, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", flexShrink: 0, boxShadow: "0 8px 20px rgba(255,123,71,0.20)", transform: "rotate(-2deg)" }} />
+          <div>
+            <div style={{ fontSize: 12, color: "#cc4a1b", fontWeight: 800, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <CalendarDays size={14} /> 꼬미시간 {summary?.serverVersion ? `v${summary.serverVersion}` : ""} · {summary?.todayDate}
+              {semesterBadge && <span className="badge badge-amber" style={{ fontSize: 11 }}>{semesterBadge}</span>}
+            </div>
+            <h2 style={{ margin: 0, fontSize: 21, fontWeight: 900, color: "#2a2421" }}>안녕하세요, {formatUserDisplayName(user)}{user?.position && user?.position !== user?.name ? ` (${user.position})` : ""} 👋</h2>
+            <div style={{ fontSize: 13, color: "#5c534a", marginTop: 4, fontWeight: 600 }}>오늘의 수업·담임반·시험감독·학사일정·결재 현황을 한눈에 확인하세요.</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <StatGauge label="교내 감독" value={user?.internalExamCount || 0} max={10} color="#74c0fc" />
-          <StatGauge label="외부 감독" value={user?.externalExamCount || 0} max={6} color="#63e6be" />
-          <StatGauge label="결보강" value={user?.substitutionCount || 0} max={12} color="#ffd43b" />
+          <StatGauge label="교내 감독" value={user?.internalExamCount || 0} max={10} color="#5b6cf9" />
+          <StatGauge label="외부 감독" value={user?.externalExamCount || 0} max={6} color="#129b6d" />
+          <StatGauge label="결보강" value={user?.substitutionCount || 0} max={12} color="#ff7b47" />
         </div>
       </div>
 
@@ -204,7 +203,7 @@ export default function DashboardView({ serverUrl, user, summary, teachers = [],
             </div>
           </div>
           <ProgressBar value={timelineState.pct} max={100} tone={timelineState.tone} showPct={false} height={6} />
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(7, bells.length)}, minmax(0, 1fr))`, gap: 6, marginTop: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(105px, 1fr))", gap: 6, marginTop: 8 }}>
             {bells.map((b) => {
               const nowMin = toMinutes(nowHHMM);
               const isCur = b.period === timelineState.currentPeriod;
