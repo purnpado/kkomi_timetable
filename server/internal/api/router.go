@@ -100,6 +100,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	// 인증 및 교사/권한 관리
 	mux.HandleFunc("/api/auth/directory", a.handleAuthDirectory)
 	mux.HandleFunc("/api/auth/login", a.handleLogin)
+	mux.HandleFunc("/api/auth/me", a.handleAuthMe)
 	mux.HandleFunc("/api/auth/logout", a.handleLogout)
 	mux.HandleFunc("/api/auth/change-password", a.handleChangePassword)
 	mux.HandleFunc("/api/auth/reset-password", a.handleResetPassword)
@@ -227,6 +228,14 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeError(w, http.StatusNotFound, "존재하지 않는 API 경로입니다")
 				return
+			}
+			// 업데이트 직후 브라우저가 구버전 index.html을 캐시해 청크 404(빈 화면)가 발생하지 않도록 방지
+			if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".html") {
+				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+				w.Header().Set("Pragma", "no-cache")
+				w.Header().Set("Expires", "0")
+			} else if strings.HasPrefix(r.URL.Path, "/assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
 			fileServer.ServeHTTP(w, r)
 		})

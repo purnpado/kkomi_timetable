@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
-import { apiFetch, applySelfUpdateBridge, getClientVersionBridge, hasRole, isWailsRuntime, waitServerRestartAndReload } from "../../events/eventStore";
+import { apiFetch, applySelfUpdateBridge, emitUpdateProgress, getClientVersionBridge, hasRole, isWailsRuntime, waitServerRestartAndReload } from "../../events/eventStore";
 
 function parseVerParts(v) {
   const clean = String(v || "").trim().replace(/^[vV]/, "").split("+")[0];
@@ -79,29 +79,48 @@ export default function UpdateNotificationBanner({
 
   const handleOneClickUpdate = async () => {
     setBusy(true);
+    emitUpdateProgress({
+      open: true,
+      status: "running",
+      stepIndex: 0,
+      percent: 15,
+      targetVersion: displayVer,
+      message: `최신 릴리즈(${displayVer})를 내려받고 무결성을 검증하고 있습니다...`,
+    });
     try {
       if (isMaster && hasRemoteUpdate && !hasPatchUpdate) {
         const res = await apiFetch(serverUrl, "/api/system/release-update", user.id, {
           method: "POST",
           body: JSON.stringify({ target: "all" }),
         });
-        onNotify?.(
-          "업데이트 적용 · 재시작 중",
-          `${res.status || `새 버전(${displayVer})을 반영했습니다.`} 서버 재시작이 완료되면 화면이 자동으로 새로고침됩니다.`,
-          true
-        );
+        emitUpdateProgress({
+          open: true,
+          status: "running",
+          stepIndex: 2,
+          percent: 68,
+          targetVersion: displayVer,
+          message: `${res.status || `새 버전(${displayVer}) 적용 완료!`} 서버가 안전하게 재시작되는 중입니다...`,
+        });
         if (inDesktop) {
           setTimeout(() => {
             applySelfUpdateBridge().catch(() => {});
           }, 1200);
         } else {
-          waitServerRestartAndReload(serverUrl);
+          waitServerRestartAndReload(serverUrl, { previousVersion: checkData?.serverVersion || localVer });
         }
       } else if (inDesktop) {
+        emitUpdateProgress({ open: true, status: "running", stepIndex: 1, percent: 55, targetVersion: displayVer, message: "클라이언트 패치를 적용하고 재실행합니다..." });
         await applySelfUpdateBridge();
         onNotify?.("클라이언트 패치 적용", "새 버전을 내려받아 재실행합니다.");
       }
     } catch (err) {
+      emitUpdateProgress({
+        open: true,
+        status: "error",
+        percent: 100,
+        targetVersion: displayVer,
+        message: err?.message || "업데이트 확인/적용 중 오류가 발생했습니다.",
+      });
       onNotify?.("업데이트 적용 안내", err?.message || "업데이트 확인/적용 중 오류가 발생했습니다.", true);
     } finally {
       setBusy(false);

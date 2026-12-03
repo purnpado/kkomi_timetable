@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList } from "lucide-react";
 import {
   apiFetch, checkInClassNow, clearAuthToken, connectDesktopBridge,
@@ -6,10 +6,12 @@ import {
   resolveServerUrl, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
   toggleSideDockBridge,
 } from "./events/eventStore";
+import { ChunkErrorBoundary, lazyWithRetry } from "./utils/lazyWithRetry";
 import { AppTooltipProvider } from "./components/ui/AppTooltip";
 import SidebarNav from "./components/ui/SidebarNav";
 import TopBar from "./components/ui/TopBar";
 import UpdateNotificationBanner from "./components/ui/UpdateNotificationBanner";
+import UpdateProgressModal from "./components/ui/UpdateProgressModal";
 import PartnerAgreementBanner from "./components/ui/PartnerAgreementBanner";
 import ToastHub from "./components/ui/ToastHub";
 import ApprovalModal from "./components/ui/ApprovalModal";
@@ -21,17 +23,17 @@ import DashboardView from "./features/dashboard/DashboardView";
 import DemoFeedbackWidget from "./components/DemoFeedbackWidget";
 import DutyAlertBanner from "./features/duty/DutyAlertBanner";
 
-const SchoolSetupView = lazy(() => import("./features/setup/SchoolSetupView"));
-const TimetablePlanningView = lazy(() => import("./features/timetable/TimetablePlanningView"));
-const TimetableView = lazy(() => import("./features/timetable/TimetableView"));
-const InternalExamView = lazy(() => import("./features/internal-exam/InternalExamView"));
-const ExternalExamView = lazy(() => import("./features/external-exam/ExternalExamView"));
-const CalendarView = lazy(() => import("./features/calendar/CalendarView"));
-const RoomBookingView = lazy(() => import("./features/room-booking/RoomBookingView"));
-const DutyScheduleView = lazy(() => import("./features/duty/DutyScheduleView"));
-const ClassroomBoardView = lazy(() => import("./features/classroom/ClassroomBoardView"));
-const ReportsSettlementView = lazy(() => import("./features/reports/ReportsSettlementView"));
-const AdminRemoteView = lazy(() => import("./features/admin-remote/AdminRemoteView"));
+const SchoolSetupView = lazyWithRetry(() => import("./features/setup/SchoolSetupView"));
+const TimetablePlanningView = lazyWithRetry(() => import("./features/timetable/TimetablePlanningView"));
+const TimetableView = lazyWithRetry(() => import("./features/timetable/TimetableView"));
+const InternalExamView = lazyWithRetry(() => import("./features/internal-exam/InternalExamView"));
+const ExternalExamView = lazyWithRetry(() => import("./features/external-exam/ExternalExamView"));
+const CalendarView = lazyWithRetry(() => import("./features/calendar/CalendarView"));
+const RoomBookingView = lazyWithRetry(() => import("./features/room-booking/RoomBookingView"));
+const DutyScheduleView = lazyWithRetry(() => import("./features/duty/DutyScheduleView"));
+const ClassroomBoardView = lazyWithRetry(() => import("./features/classroom/ClassroomBoardView"));
+const ReportsSettlementView = lazyWithRetry(() => import("./features/reports/ReportsSettlementView"));
+const AdminRemoteView = lazyWithRetry(() => import("./features/admin-remote/AdminRemoteView"));
 
 export default function App() {
   const [serverUrl, setServerUrl] = useState("http://127.0.0.1:18090");
@@ -48,6 +50,8 @@ export default function App() {
   const [clockText, setClockText] = useState(() => new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
   const [wsStatus, setWsStatus] = useState("connected");
   const [updateBanner, setUpdateBanner] = useState(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
+  const [updateProgress, setUpdateProgress] = useState({ open: false });
 
   const [summary, setSummary] = useState(null);
   const [teachers, setTeachers] = useState([]);
@@ -59,11 +63,26 @@ export default function App() {
   const [queuedAlerts, setQueuedAlerts] = useState([]);
 
   useEffect(() => {
-    resolveServerUrl().then(setServerUrl);
-    const timer = setInterval(() => {
-      setClockText(new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-    }, 15000);
-    return () => clearInterval(timer);
+    let active = true;
+    resolveServerUrl().then(async (srv) => {
+      if (!active) return;
+      setServerUrl(srv);
+      const tok = getAuthToken();
+      if (!tok) { setRestoringSession(false); return; }
+      try {
+        const me = await apiFetch(srv, "/api/auth/me", "");
+        if (active && me?.id) {
+          setUser(me);
+          if (me.mustChangePassword) setPwModalOpen(true);
+          connectDesktopBridge(srv, me.id, tok);
+        }
+      } catch { clearAuthToken(); }
+      if (active) setRestoringSession(false);
+    });
+    const onProgress = (ev) => setUpdateProgress((prev) => ({ ...prev, ...(ev.detail || {}) }));
+    window.addEventListener("kkomi:update-progress", onProgress);
+    const timer = setInterval(() => setClockText(new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })), 15000);
+    return () => { active = false; clearInterval(timer); window.removeEventListener("kkomi:update-progress", onProgress); };
   }, []);
 
   useEffect(() => {
@@ -267,6 +286,9 @@ export default function App() {
     if (boardParam !== null) {
       return <Suspense fallback={<div style={{ padding: 24, textAlign: "center" }}>교실보드를 불러오는 중입니다...</div>}><ClassroomBoardView serverUrl={serverUrl} initialClass={boardParam} /></Suspense>;
     }
+    if (restoringSession) {
+      return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", color: "var(--muted)", fontWeight: 600 }}>로그인 세션을 확인하는 중입니다...</div>;
+    }
     if (!user) {
       return <LoginView initialServerUrl={serverUrl} onLoginSuccess={(srv, usr) => { setServerUrl(srv); setUser(usr); if (usr.mustChangePassword) setPwModalOpen(true); }} />;
     }
@@ -333,6 +355,7 @@ export default function App() {
           )}
 
           <main className="content-scroll">
+            <ChunkErrorBoundary>
             <Suspense fallback={<div className="card" style={{ padding: 24, color: "#64748b" }}>화면을 불러오는 중입니다...</div>}>
             {activeTab === "school-setup" && hasRole(user, "MASTER", "TIMETABLE_ADMIN") && (
               <SchoolSetupView
@@ -395,35 +418,17 @@ export default function App() {
                 onNotify={pushToast}
               />
             )}
-            {activeTab === "internal-exam" && (
-              <InternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} />
-            )}
+            {activeTab === "internal-exam" && <InternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} />}
             {activeTab === "room-booking" && <RoomBookingView serverUrl={serverUrl} user={user} onNotify={pushToast} />}
-            {activeTab === "external-exam" && (
-              <ExternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} onRefresh={() => refreshAll()} />
-            )}
-            {activeTab === "calendar" && (
-              <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onNotify={pushToast} />
-            )}
-            {activeTab === "duty" && summary?.schoolConfig?.enableDutyModule && (
-              <DutyScheduleView serverUrl={serverUrl} user={user} teachers={teachers} onNotify={pushToast} />
-            )}
-            {activeTab === "reports" && (
-              <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />
-            )}
+            {activeTab === "external-exam" && <ExternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} onRefresh={() => refreshAll()} />}
+            {activeTab === "calendar" && <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onNotify={pushToast} />}
+            {activeTab === "duty" && summary?.schoolConfig?.enableDutyModule && <DutyScheduleView serverUrl={serverUrl} user={user} teachers={teachers} onNotify={pushToast} />}
+            {activeTab === "reports" && <ReportsSettlementView serverUrl={serverUrl} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />}
             {activeTab === "admin-remote" && (
-              <AdminRemoteView
-                serverUrl={serverUrl}
-                serverVersion={summary?.serverVersion || ""}
-                user={user}
-                teachers={teachers}
-                schoolConfig={summary?.schoolConfig}
-                onRefresh={() => refreshAll()}
-                onResetComplete={() => resetClientSession()}
-                onNotify={pushToast}
-              />
+              <AdminRemoteView serverUrl={serverUrl} serverVersion={summary?.serverVersion || ""} user={user} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onResetComplete={() => resetClientSession()} onNotify={pushToast} />
             )}
             </Suspense>
+            </ChunkErrorBoundary>
           </main>
         </div>
 
@@ -473,5 +478,10 @@ export default function App() {
     );
   };
 
-  return <AppTooltipProvider>{renderMainContent()}</AppTooltipProvider>;
+  return (
+    <AppTooltipProvider>
+      {renderMainContent()}
+      <UpdateProgressModal state={updateProgress} onClose={() => setUpdateProgress({ open: false })} />
+    </AppTooltipProvider>
+  );
 }

@@ -221,26 +221,57 @@ export function isSubstituteExcluded(t) {
   return effectiveTeacherType(t) !== "SUBJECT";
 }
 
-export function waitServerRestartAndReload(serverUrl, maxWaitMs = 30000) {
+export function emitUpdateProgress(patch) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("kkomi:update-progress", { detail: patch }));
+  }
+}
+
+export function waitServerRestartAndReload(serverUrl, options = {}) {
+  const maxWaitMs = typeof options === "number" ? options : options.maxWaitMs || 45000;
+  const previousVersion = typeof options === "object" ? String(options.previousVersion || "").replace(/^[vV]/, "") : "";
   const base = String(serverUrl || window.location.origin).replace(/\/$/, "");
   const start = Date.now();
+  let sawOffline = false;
+  let polls = 0;
+
   const poll = async () => {
+    polls += 1;
     try {
       const resp = await fetch(`${base}/api/health?t=${Date.now()}`, { cache: "no-store" });
       if (resp.ok) {
-        window.location.reload();
-        return;
+        let curVer = "";
+        try {
+          const data = await resp.json();
+          curVer = String(data?.version || "").replace(/^[vV]/, "");
+        } catch {
+          // ignore
+        }
+        const versionChanged = Boolean(previousVersion && curVer && curVer !== previousVersion);
+        if (sawOffline || versionChanged || polls >= 4) {
+          emitUpdateProgress({
+            open: true,
+            status: "done",
+            stepIndex: 3,
+            percent: 100,
+            message: curVer ? `v${curVer} 서버 연결 완료! 최신 화면을 불러옵니다.` : "서버 재시작이 완료되어 최신 화면을 불러옵니다.",
+          });
+          setTimeout(() => window.location.reload(), 700);
+          return;
+        }
+      } else {
+        sawOffline = true;
       }
     } catch {
-      // 재시작 중 일시 연결 끊김 무시
+      sawOffline = true;
     }
     if (Date.now() - start < maxWaitMs) {
-      setTimeout(poll, 1000);
+      setTimeout(poll, 1100);
     } else {
       window.location.reload();
     }
   };
-  setTimeout(poll, 2200);
+  setTimeout(poll, 1800);
 }
 
 export const ROLE_LABELS = {

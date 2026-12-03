@@ -258,3 +258,17 @@ func (a *ServerApp) handleInternalExamTeacherPolicy(w http.ResponseWriter, r *ht
 	fairness, _ := a.InternalExam.CalculateFairnessSummary()
 	writeJSON(w, http.StatusOK, fairness)
 }
+
+// handleAuthMe는 새로고침 또는 업데이트 재시작 이후 저장된 Bearer 세션 토큰으로 현재 로그인 교사 정보를 복구합니다.
+func (a *ServerApp) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireAuthAllowPasswordChange(w, r)
+	if !ok {
+		return
+	}
+	actor.MustChangePassword = mustEnforcePasswordChange(actor)
+	writeJSON(w, http.StatusOK, actor)
+}
