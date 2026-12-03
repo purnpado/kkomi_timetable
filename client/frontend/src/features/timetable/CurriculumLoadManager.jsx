@@ -207,10 +207,11 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
               }}
             />
           )}
-          <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
+          <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} externalLoads={loads} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
         </>
       ) : (
         <>
+          <FoldCard title="학교 기준 설정 (학급수 · 요일별 기준시수 · 교과교실)" summary={`1~3학년 ${[1, 2, 3].map((g) => `${g}학 ${config.gradeClassCounts?.[g] || 0}반`).join("·")} · 특별실 ${(config.specialRooms || []).length}실`} defaultOpen={false}>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className="card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
@@ -301,6 +302,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
               </div>
             </div>
           </div>
+          </FoldCard>
 
           {summary && (
             <div className="card">
@@ -323,13 +325,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                     <Upload size={13} /> 시수표 엑셀 일괄 업로드
                     <input type="file" accept=".xlsx" style={{ display: "none" }} onChange={(e) => handleImportLoadsXLSX(e.target.files?.[0])} />
                   </label>
-                  <DeptLoadExcelToolbar
-                    serverUrl={serverUrl}
-                    user={user}
-                    isAdmin={isAdmin}
-                    onUploaded={fetchCurriculum}
-                    onNotify={onNotify}
-                  />
+                  <DeptLoadExcelToolbar serverUrl={serverUrl} user={user} isAdmin={isAdmin} onUploaded={fetchCurriculum} onNotify={onNotify} />
                   <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
                     <input type="checkbox" checked={clearBeforeGen} onChange={(e) => setClearBeforeGen(e.target.checked)} />
                     기존(비고정) 초기화
