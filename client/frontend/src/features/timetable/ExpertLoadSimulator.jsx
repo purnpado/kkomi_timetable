@@ -14,6 +14,7 @@ import { buildDefaultHomeroomLocks, buildTeacherConfigRows, computeAssignedExtra
 import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertTeacherInviteBar from "./ExpertTeacherInviteBar";
 import ExpertLoadPrinciplesCard from "./ExpertLoadPrinciplesCard";
+import ExpertManualGradeMatrix from "./ExpertManualGradeMatrix";
 
 // ExpertLoadSimulator는 apricot-paddle 전문가 모드의 좌측 3단 설정과 우측 5종 배정안·반 배정 카드 드래그/고정을 제공합니다.
 export default function ExpertLoadSimulator({ serverUrl, user, config, teachers, isAdmin, handedDept = null, onLoadsApplied, onNotify }) {
@@ -36,6 +37,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
   const [simultaneousGroup, setSimultaneousGroup] = useState("");
   const [blockHours, setBlockHours] = useState(1);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [manualMatrixOpen, setManualMatrixOpen] = useState(false);
 
   const matchedCurrItem = useMemo(
     () => curriculumList.find((c) => c.subject === selectedSubject) || null,
@@ -265,14 +267,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
       </div>
 
       {inviteOpen && (
-        <ExpertTeacherInviteBar
-          allTeachers={teachers}
-          matchedIds={primaryMatchedIds}
-          invitedIds={invitedIds}
-          onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))}
-          simultaneousGroup={simultaneousGroup}
-          onChangeSimGroup={setSimultaneousGroup}
-        />
+        <ExpertTeacherInviteBar allTeachers={teachers} matchedIds={primaryMatchedIds} invitedIds={invitedIds} onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))} simultaneousGroup={simultaneousGroup} onChangeSimGroup={setSimultaneousGroup} />
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 410px) minmax(0, 1fr)", gap: 14, alignItems: "start" }}>
@@ -365,13 +360,7 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
             </div>
           </div>
 
-          <ExpertLoadPrinciplesCard
-            principles={principles}
-            setPrinciples={setPrinciples}
-            teachersConfig={teachersConfig}
-            gradeConfigs={gradeConfigs}
-            onApplyDualSplit={handleApplyDualSplit}
-          />
+          <ExpertLoadPrinciplesCard principles={principles} setPrinciples={setPrinciples} teachersConfig={teachersConfig} gradeConfigs={gradeConfigs} onApplyDualSplit={handleApplyDualSplit} />
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -415,7 +404,8 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
                 <button type="button" className={`btn btn-sm ${!cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(false)}>간단히</button>
                 <button type="button" className={`btn btn-sm ${cardDetailMode ? "btn-primary" : ""}`} onClick={() => setCardDetailMode(true)}>이름·고정</button>
               </div>
-              <div className="no-print" style={{ display: "flex", gap: 6 }}>
+              <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button type="button" className={`btn btn-sm ${manualMatrixOpen ? "btn-primary" : ""}`} onClick={() => setManualMatrixOpen((v) => !v)}>학년별 시수 수동 조정</button>
                 <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({ ...(currentPlan?.assignments || {}) })}>모두 고정</button>
                 <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({})}>고정 풀기 ({Object.keys(lockedClasses).length})</button>
               </div>
@@ -479,6 +469,10 @@ export default function ExpertLoadSimulator({ serverUrl, user, config, teachers,
               ))}
             </div>
           </div>
+
+          {manualMatrixOpen && (
+            <ExpertManualGradeMatrix gradeConfigs={gradeConfigs} teachersConfig={teachersConfig} currentPlan={currentPlan} teacherPaletteMap={teacherPaletteMap} onApplyManualMatrix={(next) => { setLockedClasses(next); setManualEdits(next); onNotify("학년별 수동 시수 반영 완료", "입력한 학년별 교사 시수대로 반 배정표가 갱신·고정되었습니다."); }} />
+          )}
 
           <ExpertLoadSummary
             serverUrl={serverUrl} user={user} plan={currentPlan} gradeConfigs={gradeConfigs} teacherPaletteMap={teacherPaletteMap}
