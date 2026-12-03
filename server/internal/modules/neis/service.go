@@ -61,27 +61,27 @@ func NewService() *Service {
 	}
 }
 
-func effectiveKey(apiKey string) string {
+func keyQueryPrefix(apiKey string) string {
 	k := strings.TrimSpace(apiKey)
 	if k == "" {
-		return "sample"
+		return ""
 	}
-	return k
+	return "KEY=" + url.QueryEscape(k) + "&"
 }
 
-// SearchSchools는 학교명 키워드로 나이스 학교기본정보(최대 5건)를 검색합니다.
+// SearchSchools는 학교명 키워드로 나이스 학교기본정보(최대 5건, 인증키 입력 시 최대 15건)를 검색합니다.
 func (s *Service) SearchSchools(query, apiKey string) ([]SchoolSummary, error) {
 	q := strings.TrimSpace(query)
 	if len([]rune(q)) < 2 {
 		return nil, fmt.Errorf("학교명을 2글자 이상 입력해 주세요")
 	}
-	key := effectiveKey(apiKey)
+	keyPart := keyQueryPrefix(apiKey)
 	pSize := "5"
-	if key != "sample" {
+	if keyPart != "" {
 		pSize = "15"
 	}
-	u := fmt.Sprintf("%s/schoolInfo?KEY=%s&Type=json&pIndex=1&pSize=%s&SCHUL_NM=%s",
-		s.baseURL, url.QueryEscape(key), pSize, url.QueryEscape(q))
+	u := fmt.Sprintf("%s/schoolInfo?%sType=json&pIndex=1&pSize=%s&SCHUL_NM=%s",
+		s.baseURL, keyPart, pSize, url.QueryEscape(q))
 
 	raw, err := s.getJSON(u)
 	if err != nil {
@@ -133,9 +133,9 @@ func (s *Service) GetDailyMeals(officeCode, schoolCode, dateStr, apiKey string) 
 	}
 	s.mu.Unlock()
 
-	key := effectiveKey(apiKey)
-	u := fmt.Sprintf("%s/mealServiceDietInfo?KEY=%s&Type=json&pIndex=1&pSize=5&ATPT_OFCDC_SC_CODE=%s&SD_SCHUL_CODE=%s&MLSV_YMD=%s",
-		s.baseURL, url.QueryEscape(key), url.QueryEscape(oc), url.QueryEscape(sc), url.QueryEscape(ymd))
+	keyPart := keyQueryPrefix(apiKey)
+	u := fmt.Sprintf("%s/mealServiceDietInfo?%sType=json&pIndex=1&pSize=5&ATPT_OFCDC_SC_CODE=%s&SD_SCHUL_CODE=%s&MLSV_YMD=%s",
+		s.baseURL, keyPart, url.QueryEscape(oc), url.QueryEscape(sc), url.QueryEscape(ymd))
 
 	raw, err := s.getJSON(u)
 	if err != nil {

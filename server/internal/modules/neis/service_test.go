@@ -13,6 +13,9 @@ func TestNeisSchoolSearchMealParsingAndCache(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/schoolInfo":
+			if r.URL.Query().Get("KEY") != "" {
+				t.Errorf("인증키 미입력 시 KEY 파라미터를 생략해야 합니다: got %q", r.URL.Query().Get("KEY"))
+			}
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"schoolInfo": []interface{}{
 					map[string]interface{}{"head": []interface{}{}},
