@@ -196,6 +196,10 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/neis/schools", a.handleNeisSchools)
 	mux.HandleFunc("/api/neis/meals", a.handleNeisMeals)
 
+	// 교실 학생용 공개 보드 (전자칠판·태블릿·스마트폰 무로그인 읽기전용) & 담임 한 줄 알림장
+	mux.HandleFunc("/api/public/classroom", a.handlePublicClassroomBoard)
+	mux.HandleFunc("/api/classroom/notice", a.handleClassroomNotice)
+
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)
 	mux.HandleFunc("/api/export/hwpx", a.handleExportHWPX)

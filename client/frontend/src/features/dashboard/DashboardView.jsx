@@ -5,6 +5,7 @@ import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 import { ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import PartnerAgreementBanner from "../../components/ui/PartnerAgreementBanner";
 import MealWidgetCard from "../../components/ui/MealWidgetCard";
+import ClassroomNoticeInline from "../classroom/ClassroomNoticeInline";
 
 const EVENT_LINK_META = {
   SIMPLE_NOTICE: { label: "단순 안내", tone: "gray" },
@@ -51,7 +52,7 @@ function StatGauge({ label, value, max, color }) {
 }
 
 // DashboardView는 눈에 확 들어오는 히어로 배너와 4대 KPI 요약 카드를 갖춘 오늘의 교무 통합 대시보드입니다.
-export default function DashboardView({ serverUrl, user, summary, teachers = [], requests = [], teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval, onRespondAgreement }) {
+export default function DashboardView({ serverUrl, user, summary, teachers = [], requests = [], teachersCount = 0, cellsCount = 0, onNavigate, onOpenApproval, onRespondAgreement, onNotify }) {
   const [nowHHMM, setNowHHMM] = useState(currentHHMM);
   useEffect(() => {
     const id = setInterval(() => setNowHHMM(currentHHMM()), 30000);
@@ -407,6 +408,7 @@ export default function DashboardView({ serverUrl, user, summary, teachers = [],
               ))}
             </div>
           )}
+          <ClassroomNoticeInline serverUrl={serverUrl} user={user} className={user?.homeroomClass} onNotify={onNotify} />
         </div>
       </div>
       )}

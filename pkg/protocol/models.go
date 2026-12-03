@@ -175,6 +175,7 @@ type SchoolConfig struct {
 	SubjectClassroomMode  *bool                  `json:"subjectClassroomMode,omitempty"`  // 교과교실제 활성화 여부 (nil이면 기본 true)
 	CrossSubjectSubCredit bool                   `json:"crossSubjectSubCredit,omitempty"` // 타교과 대강 시수 인정 여부 (기본 false=같은 교과만 인정, true=타교과도 인정)
 	EnableDutyModule      bool                   `json:"enableDutyModule,omitempty"`      // 생활·안전지도(급식·등하교 정문지도) 모듈 활성화 여부 (기본 false)
+	EnableClassroomBoard  *bool                  `json:"enableClassroomBoard,omitempty"`  // 교실 학생용 공개 보드(전자칠판·스마트폰) 활성화 여부 (nil이면 기본 true)
 	EnableMealWidget      bool                   `json:"enableMealWidget,omitempty"`      // 나이스 오늘/내일 급식 식단 대시보드·미니위젯 표시 여부 (기본 false)
 	NeisOfficeCode        string                 `json:"neisOfficeCode,omitempty"`        // 나이스 시도교육청코드 (예: B10)
 	NeisSchoolCode        string                 `json:"neisSchoolCode,omitempty"`        // 나이스 행정표준학교코드 (예: 7010536)

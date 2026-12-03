@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Search, Utensils } from "lucide-react";
+import { CheckCircle2, ExternalLink, Monitor, Search, Utensils } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
 // NeisSchoolMealConfigBox는 1단계 학교 설정에서 나이스 학교 검색 및 오늘/내일 급식 표시(ON/OFF)를 설정하는 패널입니다.
@@ -44,8 +44,36 @@ export default function NeisSchoolMealConfigBox({ serverUrl, user, config, onCha
   };
 
   const linked = Boolean(config?.neisOfficeCode && config?.neisSchoolCode);
+  const boardEnabled = config?.enableClassroomBoard !== false;
 
   return (
+    <>
+    <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+      <div>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b", display: "flex", alignItems: "center", gap: 5 }}>
+          <Monitor size={14} color="#3b5bdb" /> 교실 학생용 공개 보드 (전자칠판 · 태블릿 · 스마트폰)
+        </div>
+        <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+          로그인 없이 학급별 시간표·변경 내역·급식·행사·담임 알림장만 안전하게 보여줍니다. (주소: <code>/?board=1-1</code>)
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="segmented-control" role="group" aria-label="교실 학생용 보드 사용 여부">
+          <button type="button" className={`segmented-btn ${!boardEnabled ? "active" : ""}`} onClick={() => onChangeConfig({ ...config, enableClassroomBoard: false })}>
+            사용 안 함
+          </button>
+          <button type="button" className={`segmented-btn ${boardEnabled ? "active" : ""}`} onClick={() => onChangeConfig({ ...config, enableClassroomBoard: true })}>
+            사용 (공개 보드)
+          </button>
+        </div>
+        {boardEnabled && (
+          <a href="/?board=1-1" target="_blank" rel="noreferrer" className="btn btn-sm" style={{ textDecoration: "none" }}>
+            <ExternalLink size={12} /> 미리보기
+          </a>
+        )}
+      </div>
+    </div>
+
     <div className="surface-flat" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div>
@@ -127,5 +155,6 @@ export default function NeisSchoolMealConfigBox({ serverUrl, user, config, onCha
         </div>
       )}
     </div>
+    </>
   );
 }

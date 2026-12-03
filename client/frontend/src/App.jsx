@@ -29,6 +29,7 @@ const ExternalExamView = lazy(() => import("./features/external-exam/ExternalExa
 const CalendarView = lazy(() => import("./features/calendar/CalendarView"));
 const RoomBookingView = lazy(() => import("./features/room-booking/RoomBookingView"));
 const DutyScheduleView = lazy(() => import("./features/duty/DutyScheduleView"));
+const ClassroomBoardView = lazy(() => import("./features/classroom/ClassroomBoardView"));
 const ReportsSettlementView = lazy(() => import("./features/reports/ReportsSettlementView"));
 const AdminRemoteView = lazy(() => import("./features/admin-remote/AdminRemoteView"));
 
@@ -262,31 +263,15 @@ export default function App() {
   };
 
   const renderMainContent = () => {
-    if (!user) {
-      return (
-        <LoginView
-          initialServerUrl={serverUrl}
-          onLoginSuccess={(srv, usr) => {
-            setServerUrl(srv);
-            setUser(usr);
-            if (usr.mustChangePassword) setPwModalOpen(true);
-          }}
-        />
-      );
+    const boardParam = new URLSearchParams(window.location.search).get("board");
+    if (boardParam !== null) {
+      return <Suspense fallback={<div style={{ padding: 24, textAlign: "center" }}>교실보드를 불러오는 중입니다...</div>}><ClassroomBoardView serverUrl={serverUrl} initialClass={boardParam} /></Suspense>;
     }
-
+    if (!user) {
+      return <LoginView initialServerUrl={serverUrl} onLoginSuccess={(srv, usr) => { setServerUrl(srv); setUser(usr); if (usr.mustChangePassword) setPwModalOpen(true); }} />;
+    }
     if (dockMode) {
-      return (
-        <SideDockWidget
-          serverUrl={serverUrl}
-          user={user}
-          summary={summary}
-          onRestoreFull={() => {
-            setDockMode(false);
-            toggleSideDockBridge(false);
-          }}
-        />
-      );
+      return <SideDockWidget serverUrl={serverUrl} user={user} summary={summary} onRestoreFull={() => { setDockMode(false); toggleSideDockBridge(false); }} />;
     }
 
     const pendingQueue = requests.filter((r) => r.status === "STAGING");
@@ -390,6 +375,7 @@ export default function App() {
                 onNavigate={handleNavigate}
                 onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
                 onRespondAgreement={handleRespondAgreement}
+                onNotify={pushToast}
               />
             )}
             {activeTab === "timetable" && (
