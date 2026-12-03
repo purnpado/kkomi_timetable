@@ -166,6 +166,8 @@ export default function ExpertLoadSimulator({
   const [manualEdits, setManualEdits] = useState(null);
   const [submissionNote, setSubmissionNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [distributing, setDistributing] = useState(false);
+  const [showManualMatrix, setShowManualMatrix] = useState(true);
 
   const plans = useMemo(
     () => solveAllPlans({ gradeConfigs, teachersConfig, extraDuties, principles, lockedClasses, improvements }),
@@ -269,11 +271,30 @@ export default function ExpertLoadSimulator({
     onNotify("2인 분담 일괄 적용 완료", `${count}개 학급에 ${teacherNameMap[teacherA]?.name || teacherA}(${hoursA}h) + ${teacherNameMap[teacherB]?.name || teacherB}(${hoursB}h) 분담이 고정되었습니다.`);
   };
 
+  const handleDistributeToDepts = async () => {
+    setDistributing(true);
+    try {
+      await apiFetch(serverUrl, "/api/timetable/workflow/phase", user.id, {
+        method: "POST",
+        body: JSON.stringify({
+          phase: "COLLECTING",
+          note: `${user?.name || "일과계"} — 교과별 시수 배정·제출을 시작합니다. 각 교과에서는 본인 교과 시수를 배정해 제출해 주세요.`,
+        }),
+      });
+      onNotify("교과별 시수배정 배포 완료", "1단계(교과별 시수 취합)로 전환하고 전 교사에게 교과별 시수 배정·제출 안내를 배포했습니다.");
+    } catch (err) {
+      onNotify("교과별 배포 실패", err.message, true);
+    } finally {
+      setDistributing(false);
+    }
+  };
+
   const totalSubjectHrs = gradeConfigs.reduce((s, g) => s + Number(g.classCount || 0) * Number(g.hoursPerClass || 0), 0);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <ExpertSubjectProgressBar
+        serverUrl={serverUrl}
         isAdmin={isAdmin}
         user={user}
         subjectCatalog={subjectCatalog}
@@ -284,6 +305,9 @@ export default function ExpertLoadSimulator({
         myExtraLoads={myExtraLoads}
         blockHours={blockHours}
         onChangeBlockHours={setBlockHours}
+        onDistributeToDepts={handleDistributeToDepts}
+        distributing={distributing}
+        onNotify={onNotify}
       />
 
       <ExpertSettingsDrawer
@@ -314,9 +338,8 @@ export default function ExpertLoadSimulator({
         onChangeSimGroup={setSimultaneousGroup}
       />
 
-      <div className="grid-2" style={{ gridTemplateColumns: "minmax(0, 1.45fr) minmax(300px, 1fr)", alignItems: "start" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="card" style={{ padding: 14 }}>
+      <div className="grid-2" style={{ gridTemplateColumns: showManualMatrix ? "minmax(0, 1.15fr) minmax(320px, 1fr)" : "1fr", alignItems: "start" }}>
+        <div className="card" style={{ padding: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
               <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                 <b style={{ fontSize: 15 }}>{selectedSubject}과 반 배정표</b>
@@ -328,6 +351,9 @@ export default function ExpertLoadSimulator({
                 </span>
               </div>
               <div className="no-print" style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                <button type="button" className={`btn btn-sm ${showManualMatrix ? "btn-primary" : ""}`} onClick={() => setShowManualMatrix((v) => !v)}>
+                  학년별 시수 수동 조정 {showManualMatrix ? "ON" : "OFF"}
+                </button>
                 {PLAN_MODES.map((m) => (
                   <button key={m.key} type="button" className={`btn btn-sm ${activeMode === m.key ? "btn-primary" : ""}`} onClick={() => setActiveMode(m.key)} title={m.desc}>
                     {m.label}
@@ -405,6 +431,7 @@ export default function ExpertLoadSimulator({
             </div>
           </div>
 
+        {showManualMatrix && (
           <ExpertManualGradeMatrix
             gradeConfigs={gradeConfigs}
             teachersConfig={teachersConfig}
@@ -416,50 +443,50 @@ export default function ExpertLoadSimulator({
               onNotify("학년별 수동 시수 반영 완료", "입력한 학년별 교사 시수대로 반 배정표가 갱신·고정되었습니다.");
             }}
           />
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <ExpertLoadSummary
-            serverUrl={serverUrl}
-            user={user}
-            plan={currentPlan}
-            gradeConfigs={gradeConfigs}
-            teacherPaletteMap={teacherPaletteMap}
-            subjectLabel={selectedSubject}
-            submissionNote={submissionNote}
-            setSubmissionNote={setSubmissionNote}
-            isAdmin={isAdmin}
-            submitting={submitting}
-            onLoadsApplied={onLoadsApplied}
-            onNotify={onNotify}
-            onSubmitToAdmin={() => submitPlan(false)}
-            onApplyDirectly={() => submitPlan(true)}
-          />
-
-          {!isAdmin && myExtraLoads.length > 0 && (
-            <div className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
-              <b style={{ fontSize: 14.5 }}>나에게 배정된 비교과 시수</b>
-              {myExtraLoads.map((ld) => {
-                const hrs = Object.values(ld.classHours || {}).reduce((s, v) => s + Number(v || 0), 0);
-                return (
-                  <div key={ld.id} style={{ padding: "10px 12px", borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <b>{ld.subject} · {ld.grade}학년</b>
-                      <span className="badge badge-amber">주당 {hrs}시간</span>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
-                      담당 반: {Object.entries(ld.classHours || {}).map(([cls, h]) => `${cls}(${h}h)`).join(", ")}
-                    </div>
-                  </div>
-                );
-              })}
-              <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                ※ 일과계에서 배정한 비교과 시수는 위 교사별 총 시수 합계에 자동으로 합산됩니다.
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
+
+      {!isAdmin && myExtraLoads.length > 0 && (
+        <div className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+          <b style={{ fontSize: 14.5 }}>나에게 배정된 비교과 시수</b>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 8 }}>
+            {myExtraLoads.map((ld) => {
+              const hrs = Object.values(ld.classHours || {}).reduce((s, v) => s + Number(v || 0), 0);
+              return (
+                <div key={ld.id} style={{ padding: "10px 12px", borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <b>{ld.subject} · {ld.grade}학년</b>
+                    <span className="badge badge-amber">주당 {hrs}시간</span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
+                    담당 반: {Object.entries(ld.classHours || {}).map(([cls, h]) => `${cls}(${h}h)`).join(", ")}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+            ※ 일과계에서 배정한 비교과 시수는 아래 교사별 총 시수 합계에 자동으로 합산됩니다.
+          </div>
+        </div>
+      )}
+
+      <ExpertLoadSummary
+        serverUrl={serverUrl}
+        user={user}
+        plan={currentPlan}
+        gradeConfigs={gradeConfigs}
+        teacherPaletteMap={teacherPaletteMap}
+        subjectLabel={selectedSubject}
+        submissionNote={submissionNote}
+        setSubmissionNote={setSubmissionNote}
+        isAdmin={isAdmin}
+        submitting={submitting}
+        onLoadsApplied={onLoadsApplied}
+        onNotify={onNotify}
+        onSubmitToAdmin={() => submitPlan(false)}
+        onApplyDirectly={() => submitPlan(true)}
+      />
     </div>
   );
 }
