@@ -176,3 +176,61 @@ func TestCalendarRealSampleFilesEndToEnd(t *testing.T) {
 	}
 	t.Logf("실샘플 E2E 통과: 창체 %d건 + 연간학사 %d건 → 총 %d건 저장 확인", len(actRes.Events), len(hwpxRes.Events), len(all))
 }
+
+// TestCalendarClearEventsAPI는 행사 초기화 API의 권한 차단(일반 교사 403)과 부서·월·전체 초기화를 검증합니다.
+func TestCalendarClearEventsAPI(t *testing.T) {
+	_, h := newTestServerApp(t)
+	tokEvent := loginForToken(t, h, "event", "1234")
+	tokT06 := loginForToken(t, h, "t06", "1234")
+
+	// 일반 교사는 초기화 불가(403)
+	code, _ := doRecorderReq(t, h, http.MethodPost, "/api/calendar/events/clear", tokT06, map[string]interface{}{"scope": "all"})
+	if code != http.StatusForbidden {
+		t.Fatalf("일반 교사의 초기화 요청은 403이어야 하나 %d 반환", code)
+	}
+
+	// 테스트 행사 3건 등록 (창체 2건 + 교무부 1건)
+	code, _ = doRecorderReq(t, h, http.MethodPost, "/api/calendar/import-batch", tokEvent, map[string]interface{}{
+		"autoApprove": true,
+		"events": []protocol.SchoolEvent{
+			{Title: "창체1", Department: "창의적체험활동", EventDate: "2026-05-01", LinkType: protocol.EventLinkSimpleNotice},
+			{Title: "창체2", Department: "창의적체험활동", EventDate: "2026-06-01", LinkType: protocol.EventLinkSimpleNotice},
+			{Title: "교무행사", Department: "교무부", EventDate: "2026-05-02", LinkType: protocol.EventLinkSimpleNotice},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("테스트 행사 등록 실패: %d", code)
+	}
+
+	// 1. 창체 부서만 초기화 → 2건 삭제
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/calendar/events/clear", tokEvent, map[string]interface{}{
+		"scope":      "department",
+		"department": "창의적체험활동",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("창체 부서 초기화 실패: %d %s", code, string(raw))
+	}
+	var r1 struct {
+		DeletedCount int `json:"deletedCount"`
+	}
+	_ = json.Unmarshal(raw, &r1)
+	if r1.DeletedCount != 2 {
+		t.Fatalf("창체 2건이 삭제되어야 하나 %d건 삭제됨", r1.DeletedCount)
+	}
+
+	// 2. 전체 초기화 → 남은 행사 모두 삭제
+	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/calendar/events/clear", tokEvent, map[string]interface{}{
+		"scope":        "all",
+		"includeTrips": true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("전체 초기화 실패: %d %s", code, string(raw))
+	}
+	var r2 struct {
+		RemainingCount int `json:"remainingCount"`
+	}
+	_ = json.Unmarshal(raw, &r2)
+	if r2.RemainingCount != 0 {
+		t.Fatalf("전체 초기화 후 잔여 행사는 0건이어야 하나 %d건 남음", r2.RemainingCount)
+	}
+}

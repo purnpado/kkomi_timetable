@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarDays, CalendarRange, Download, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer, Upload } from "lucide-react";
+import { CalendarDays, CalendarRange, Download, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer, Trash2, Upload } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole, printDesktopWindow } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ActionMenu from "../../components/ui/ActionMenu";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import CalendarEventForm from "./CalendarEventForm";
 import CalendarHwpxImportModal from "./CalendarHwpxImportModal";
+import CalendarResetModal from "./CalendarResetModal";
 import { MonthlyCalendarGrid, StagingQueueTable, WeeklyBriefingTable } from "./CalendarViewsGrid";
 import { DEFAULT_BELL_PRESETS, formatLocalYMD } from "./calendarUtils";
 
@@ -25,6 +26,8 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
   const [hwpxParseResult, setHwpxParseResult] = useState(null);
   const [hwpxModalOpen, setHwpxModalOpen] = useState(false);
   const [hwpxImporting, setHwpxImporting] = useState(false);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const isEventAdmin = hasRole(user, "EVENT_ADMIN");
 
@@ -186,6 +189,23 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
     }
   };
 
+  const handleConfirmReset = async (payload) => {
+    setResetting(true);
+    try {
+      const res = await apiFetch(serverUrl, "/api/calendar/events/clear", user.id, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setResetModalOpen(false);
+      onNotify("주중·월중 행사 초기화 완료", `${res.deletedCount}건의 행사가 삭제되었습니다 (잔여 ${res.remainingCount}건).`);
+      onRefresh();
+    } catch (err) {
+      onNotify("행사 초기화 실패", err.message, true);
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const exportMenuItems = [
     {
       label: `주중 행사표·요일별 (${activeWeekDate} 주, .hwpx)`,
@@ -301,6 +321,17 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
                 />
               </label>
             )}
+            {isEventAdmin && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ color: "#be123c", borderColor: "#fecdd3" }}
+                onClick={() => setResetModalOpen(true)}
+                title="등록된 주중·월중 행사를 전체·창체 전용·월 단위로 초기화합니다"
+              >
+                <Trash2 size={13} /> 행사 초기화
+              </button>
+            )}
             <ActionMenu triggerLabel="출력·양식" triggerIcon={FileText} items={exportMenuItems} />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => (showForm ? setShowForm(false) : openCreateForm())}>
               <PlusCircle size={14} /> {showForm ? "입력 닫기" : "새 행사 등록"}
@@ -378,6 +409,15 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
         parseResult={hwpxParseResult}
         onApply={handleApplyCalendarHWPX}
         busy={hwpxImporting}
+      />
+
+      <CalendarResetModal
+        open={resetModalOpen}
+        onOpenChange={setResetModalOpen}
+        events={events}
+        activeMonth={activeMonth}
+        onConfirm={handleConfirmReset}
+        busy={resetting}
       />
     </div>
   );

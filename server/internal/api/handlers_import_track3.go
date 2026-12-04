@@ -12,6 +12,7 @@ import (
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/exporter"
+	"kkomi-timetable/server/internal/modules/event_calendar"
 )
 
 func readUploadedXLSXBytes(r *http.Request) ([]byte, error) {
@@ -161,6 +162,42 @@ func (a *ServerApp) handleImportCalendarBatch(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"importedCount": imported,
 		"autoApproved":  body.AutoApprove,
+	})
+}
+
+// handleClearCalendarEvents는 행사 담당교사/마스터가 주중·월중 행사를 전체 또는 범위별(부서·월)로 일괄 초기화합니다.
+func (a *ServerApp) handleClearCalendarEvents(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleEventAdmin, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	var body struct {
+		Scope        string `json:"scope"`
+		Month        string `json:"month"`
+		Department   string `json:"department"`
+		IncludeTrips bool   `json:"includeTrips"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	deleted, remaining, err := a.Calendar.ClearEvents(event_calendar.ClearEventsOptions{
+		Scope:        body.Scope,
+		Month:        body.Month,
+		Department:   body.Department,
+		IncludeTrips: body.IncludeTrips,
+	}, actor.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"deletedCount":   deleted,
+		"remainingCount": remaining,
 	})
 }
 
