@@ -2,7 +2,19 @@ import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, FileText, X } from "lucide-react";
 
-// CalendarHwpxImportModal은 한글(.hwpx) 학사일정표 파싱 결과를 검수·편집 후 일괄 등록하는 미리보기 모달입니다.
+// CalendarHwpxImportModal은 한글(.hwpx) 학사일정표·창체 운영계획 엑셀 파싱 결과를 검수·편집 후 일괄 등록하는 미리보기 모달입니다.
+// 교시·대상 학년은 이름표로 보여 준다(창체 운영계획은 "7교시 · 1·2학년"처럼 행사마다 다름).
+function periodLabel(r) {
+  if (!r.startPeriod) return "종일";
+  return r.endPeriod && r.endPeriod !== r.startPeriod ? `${r.startPeriod}~${r.endPeriod}교시` : `${r.startPeriod}교시`;
+}
+
+function gradeLabel(grades) {
+  const list = Array.isArray(grades) ? grades : [];
+  if (list.length === 0 || list.length >= 3) return "전 학년";
+  return `${list.join("·")}학년`;
+}
+
 export default function CalendarHwpxImportModal({ open, onOpenChange, parseResult, onApply, busy }) {
   const [rows, setRows] = useState([]);
   const [autoApprove, setAutoApprove] = useState(true);
@@ -30,10 +42,10 @@ export default function CalendarHwpxImportModal({ open, onOpenChange, parseResul
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content" style={{ maxWidth: 820, width: "94vw" }}>
+        <Dialog.Content className="dialog-content" style={{ maxWidth: 940, width: "94vw" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
             <Dialog.Title style={{ margin: 0, fontSize: 16, display: "flex", alignItems: "center", gap: 6 }}>
-              <FileText size={16} color="#3b5bdb" /> 한글(.hwpx) 학사일정 미리보기 및 일괄 등록
+              <FileText size={16} color="#3b5bdb" /> {parseResult?.sourceLabel || "한글(.hwpx) 학사일정"} 미리보기 및 일괄 등록
             </Dialog.Title>
             <Dialog.Close asChild>
               <button type="button" className="btn btn-sm" aria-label="닫기"><X size={14} /></button>
@@ -70,6 +82,7 @@ export default function CalendarHwpxImportModal({ open, onOpenChange, parseResul
                   <th style={{ width: 128 }}>시작일</th>
                   <th style={{ width: 128 }}>종료일(선택)</th>
                   <th>행사명</th>
+                  <th style={{ width: 118 }}>교시·학년</th>
                   <th style={{ width: 112 }}>속성</th>
                   <th style={{ width: 88 }}>부서</th>
                 </tr>
@@ -77,7 +90,7 @@ export default function CalendarHwpxImportModal({ open, onOpenChange, parseResul
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
+                    <td colSpan={7} style={{ textAlign: "center", color: "#64748b", padding: 20 }}>
                       추출된 학사일정이 없습니다.
                     </td>
                   </tr>
@@ -116,6 +129,12 @@ export default function CalendarHwpxImportModal({ open, onOpenChange, parseResul
                           value={r.title || ""}
                           onChange={(e) => updateRow(idx, { title: e.target.value })}
                         />
+                      </td>
+                      <td>
+                        <span style={{ display: "inline-flex", gap: 3, flexWrap: "wrap" }}>
+                          <span className={`badge ${r.startPeriod ? "badge-blue" : "badge-gray"}`}>{periodLabel(r)}</span>
+                          <span className="badge badge-gray">{gradeLabel(r.targetGrades)}</span>
+                        </span>
                       </td>
                       <td>
                         <select

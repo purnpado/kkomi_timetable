@@ -133,7 +133,7 @@ func (s *Service) SubmitDeptLoads(sub protocol.DeptLoadSubmission) (protocol.Dep
 	} else if sub.LoadCount == 0 && sub.TotalHours == 0 {
 		loads, _ := s.ListTeachingLoads()
 		for _, ld := range loads {
-			if strings.Contains(ld.Subject, sub.Department) || sub.Department == "전체교과" {
+			if subjectNameMatches(ld.Subject, sub.Department) || sub.Department == "전체교과" {
 				sub.LoadCount++
 				sub.TotalHours += ld.TotalHours
 			}
@@ -254,4 +254,18 @@ func (s *Service) ResolveDraftFeedback(id, resolverName, resolution string) (pro
 		return *loaded, err
 	}
 	return *loaded, nil
+}
+
+// subjectNameMatches 두 과목명이 같은 과목인지: 같거나 짧은 쪽이 긴 쪽의 앞·끝에 붙을 때만(수학Ⅰ↔수학, 공통국어↔국어).
+// 가운데에 끼면 다른 과목이다: "특수학급" 안의 "수학"을 수학 교과로 세던 문제(2026-12-04).
+func subjectNameMatches(a, b string) bool {
+	x := strings.Join(strings.Fields(a), "")
+	y := strings.Join(strings.Fields(b), "")
+	if x == "" || y == "" {
+		return false
+	}
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	return x == y || strings.HasPrefix(y, x) || strings.HasSuffix(y, x)
 }

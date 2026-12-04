@@ -204,13 +204,24 @@ export function getAllSubjects(level = "ALL") {
 
 const ALL_SUBJECTS_INDEX = getAllSubjects("ALL");
 
+// subjectNameMatches는 두 과목명이 같은 과목인지 봅니다. 같거나, 짧은 쪽이 긴 쪽의 앞이나 끝에 붙어 있을 때만 같다고 봅니다
+// (수학Ⅰ↔수학, 공통국어↔국어). 가운데에 끼어 있는 것은 다른 과목입니다: "특수학급" 안의 "수학"을 수학으로 잡던 문제(2026-12-04).
+export function subjectNameMatches(a, b) {
+  const x = String(a || "").replace(/\s+/g, "");
+  const y = String(b || "").replace(/\s+/g, "");
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return long.startsWith(short) || long.endsWith(short);
+}
+
 // 과목명(정식명 또는 2자 단축명)으로 2022 개정 교과목 메타정보를 조회합니다.
 export function findSubjectMeta(subjectName) {
   const q = String(subjectName || "").trim();
   if (!q) return null;
   const exact = ALL_SUBJECTS_INDEX.find((s) => s.name === q || s.shortName === q);
   if (exact) return exact;
-  return ALL_SUBJECTS_INDEX.find((s) => q.includes(s.name) || s.name.includes(q)) || null;
+  return ALL_SUBJECTS_INDEX.find((s) => subjectNameMatches(q, s.name)) || null;
 }
 
 // 과목명에서 2자 단축과목명을 계산합니다.

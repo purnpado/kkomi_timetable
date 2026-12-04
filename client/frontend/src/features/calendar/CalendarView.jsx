@@ -127,24 +127,46 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
     }
   };
 
+  const postUpload = async (path, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    const token = getAuthToken();
+    const resp = await fetch(`${serverUrl}${path}`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user.id },
+      body: form,
+    });
+    return { resp, res: await resp.json() };
+  };
+
   const handleParseCalendarHWPX = async (file) => {
     if (!file) return;
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const token = getAuthToken();
-      const resp = await fetch(`${serverUrl}/api/calendar/parse-hwpx`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : { "X-Teacher-ID": user.id },
-        body: form,
-      });
-      const res = await resp.json();
+      const { resp, res } = await postUpload("/api/calendar/parse-hwpx", file);
       if (!resp.ok) throw new Error(res.error || "한글(.hwpx) 학사일정 분석 실패");
       setHwpxParseResult(res);
       setHwpxModalOpen(true);
     } catch (err) {
       onNotify("한글(.hwpx) 분석 실패", err.message, true);
     }
+  };
+
+  // 엑셀은 먼저 창체 운영계획 모양인지 본다(2026-12-04): 맞으면 미리보기 창, 아니면 기존 학사일정 양식으로 바로 등록.
+  const handleUploadXLSX = async (file) => {
+    if (!file) return;
+    try {
+      const { resp, res } = await postUpload("/api/calendar/parse-activity-xlsx", file);
+      if (resp.ok && (res.events || []).length > 0) {
+        setHwpxParseResult(res);
+        setHwpxModalOpen(true);
+        return;
+      }
+      if (resp.ok || resp.status !== 422) throw new Error(res.error || "창체 운영계획에서 행사를 찾지 못했습니다");
+    } catch (err) {
+      onNotify("창체 운영계획 분석 실패", err.message, true);
+      return;
+    }
+    handleImportCalendarXLSX(file);
   };
 
   const handleApplyCalendarHWPX = async (selectedEvents, autoApprove) => {
@@ -155,7 +177,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
         body: JSON.stringify({ events: selectedEvents, autoApprove }),
       });
       setHwpxModalOpen(false);
-      onNotify("한글(.hwpx) 학사일정 등록 완료", `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 반영되었습니다.`);
+      onNotify(`${hwpxParseResult?.sourceLabel || "한글(.hwpx) 학사일정"} 등록 완료`, `${res.importedCount}건의 일정이 ${res.autoApproved ? "즉시 확정" : "취합 대기함으로"} 반영되었습니다.`);
       onRefresh();
     } catch (err) {
       onNotify("일괄 등록 실패", err.message, true);
@@ -259,7 +281,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
               {departments.map((d) => <option key={d} value={d}>{d === "ALL" ? "전체 부서" : d}</option>)}
             </select>
             {isEventAdmin && (
-              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="엑셀(.xlsx) 또는 한글(.hwpx) 학사일정 파일을 업로드합니다">
+              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="학사일정 엑셀(.xlsx)·한글(.hwpx), 창체 운영계획 엑셀을 올립니다. 창체 운영계획은 미리보기에서 골라 등록합니다">
                 <Upload size={13} /> 일정 업로드 (.xlsx·.hwpx)
                 <input
                   type="file"
@@ -271,7 +293,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
                       if (f.name.toLowerCase().endsWith(".hwpx")) {
                         handleParseCalendarHWPX(f);
                       } else {
-                        handleImportCalendarXLSX(f);
+                        handleUploadXLSX(f);
                       }
                     }
                     e.target.value = "";

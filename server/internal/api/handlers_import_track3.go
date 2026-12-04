@@ -80,15 +80,44 @@ func (a *ServerApp) handleParseCalendarHWPX(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	defaultYear, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("year")))
-	if defaultYear < 2000 || defaultYear > 2100 {
-		if cfg, cfgErr := a.Timetable.GetSchoolConfig(); cfgErr == nil && cfg.AcademicYear >= 2000 {
-			defaultYear = cfg.AcademicYear
-		}
-	}
-	res, err := exporter.ParseCalendarEventsHWPX(raw, defaultYear, actor.Name)
+	res, err := exporter.ParseCalendarEventsHWPX(raw, a.calendarImportYear(r), actor.Name)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// calendarImportYear는 ?year= 값, 없으면 학교 설정의 학년도를 돌려줍니다.
+func (a *ServerApp) calendarImportYear(r *http.Request) int {
+	year, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("year")))
+	if year < 2000 || year > 2100 {
+		if cfg, cfgErr := a.Timetable.GetSchoolConfig(); cfgErr == nil && cfg.AcademicYear >= 2000 {
+			year = cfg.AcademicYear
+		}
+	}
+	return year
+}
+
+// handleParseActivityPlanXLSX는 창의적 체험활동 운영계획 엑셀을 읽어 주중·월중 행사 미리보기 목록을 돌려줍니다.
+// 창체 운영계획 모양이 아니면 422를 돌려주어, 화면이 기존 학사일정 양식 업로드로 넘어가게 합니다.
+func (a *ServerApp) handleParseActivityPlanXLSX(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleEventAdmin, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	raw, err := readUploadedXLSXBytes(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	res, err := exporter.ParseActivityPlanXLSX(raw, a.calendarImportYear(r), actor.Name)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

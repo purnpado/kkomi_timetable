@@ -176,6 +176,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/calendar/bell-presets", a.handleCalendarBellPresets)
 	mux.HandleFunc("/api/calendar/import-xlsx", a.handleImportCalendarXLSX)
 	mux.HandleFunc("/api/calendar/parse-hwpx", a.handleParseCalendarHWPX)
+	mux.HandleFunc("/api/calendar/parse-activity-xlsx", a.handleParseActivityPlanXLSX)
 	mux.HandleFunc("/api/calendar/import-batch", a.handleImportCalendarBatch)
 
 	// 특별실 통합 예약 (시간표·행사·시험감독 4중 연동 충돌 차단)

@@ -20,11 +20,12 @@ type CalendarHWPXParseResult struct {
 	AcademicYear int                    `json:"academicYear"`
 	Events       []protocol.SchoolEvent `json:"events"`
 	Warnings     []string               `json:"warnings,omitempty"`
+	SourceLabel  string                 `json:"sourceLabel,omitempty"` // 미리보기 창 제목에 쓸 원본 종류
 }
 
 var (
 	reAcadYear   = regexp.MustCompile(`(20\d{2})\s*(?:학년도|년)`)
-	reFullDate   = regexp.MustCompile(`(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?(?:\s*[~\-–]\s*(?:(20\d{2})\s*[.\-/년]\s*)?(?:(\d{1,2})\s*[.\-/월]\s*)?(\d{1,2})\s*일?)?`)
+	reFullDate   = regexp.MustCompile(`(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*[일.]?(?:\s*[~\-–]\s*(?:(20\d{2})\s*[.\-/년]\s*)?(?:(\d{1,2})\s*[.\-/월]\s*)?(\d{1,2})\s*[일.]?)?`)
 	reMonthDay   = regexp.MustCompile(`(\d{1,2})\s*(?:월|[./])\s*(\d{1,2})\s*일?(?:\s*[~\-–]\s*(?:(\d{1,2})\s*(?:월|[./])\s*)?(\d{1,2})\s*일?)?`)
 	reMonthOnly  = regexp.MustCompile(`^(\d{1,2})\s*월$`)
 	reDayRange   = regexp.MustCompile(`^(\d{1,2})\s*(?:\([월화수목금토일]\))?(?:\s*[~\-–]\s*(\d{1,2})\s*(?:\([월화수목금토일]\))?)?\s*일?$`)
@@ -95,7 +96,7 @@ func ParseCalendarEventsHWPX(raw []byte, defaultYear int, proposerName string) (
 
 	seen := map[string]bool{}
 	var events []protocol.SchoolEvent
-	addEvent := func(startDate, endDate, title string) {
+	addEventGrades := func(startDate, endDate, title string, grades []int) {
 		t := cleanCalendarTitle(title)
 		if startDate == "" || t == "" || isCalendarHeaderNoise(t) {
 			return
@@ -114,15 +115,28 @@ func ParseCalendarEventsHWPX(raw []byte, defaultYear int, proposerName string) (
 			EndDate:      endDate,
 			Department:   "교무부",
 			LinkType:     classifyCalendarLinkType(t),
-			TargetGrades: []int{1, 2, 3},
+			TargetGrades: grades,
 			ProposedBy:   proposerName,
 			Status:       protocol.StatusStaging,
 		})
 	}
 
+	addEvent := func(startDate, endDate, title string) {
+		addEventGrades(startDate, endDate, title, []int{1, 2, 3})
+	}
+
+	// 0) 달력형 표("일 월 화 수 목 금 토" 머리줄, 칸마다 "14과학의날행사")는 따로 읽는다.
+	gridEvents, gridUsed := parseCalendarGridRows(tableRows, year)
+	for _, pair := range mergeGridEvents(gridEvents) {
+		addEventGrades(pair[0].Date.Format("2006-01-02"), pair[1].Date.Format("2006-01-02"), pair[0].Title, pair[0].Grades)
+	}
+
 	// 1) 표(Table) 행에서 월/일/행사명 추출 (병합된 월 셀 상태 유지)
 	curMonth := 0
-	for _, row := range tableRows {
+	for ri, row := range tableRows {
+		if gridUsed[ri] {
+			continue
+		}
 		cells := make([]string, 0, len(row))
 		for _, c := range row {
 			if s := cleanCellText(c); s != "" {
@@ -200,6 +214,7 @@ func ParseCalendarEventsHWPX(raw []byte, defaultYear int, proposerName string) (
 		AcademicYear: year,
 		Events:       events,
 		Warnings:     warnings,
+		SourceLabel:  "한글(.hwpx) 학사일정",
 	}, nil
 }
 
@@ -308,7 +323,7 @@ func formatValidDate(y, m, d int) string {
 }
 
 func extractDateFromText(raw string, acadYear, fallbackMonth int) (startDate, endDate, rest string) {
-	s := cleanCellText(raw)
+	s := cleanCellText(reWeekdayTag.ReplaceAllString(raw, ""))
 	if m := reFullDate.FindStringSubmatchIndex(s); m != nil {
 		sub := reFullDate.FindStringSubmatch(s)
 		y1, _ := strconv.Atoi(sub[1])
@@ -355,6 +370,7 @@ func extractDateFromText(raw string, acadYear, fallbackMonth int) (startDate, en
 
 func cleanCalendarTitle(raw string) string {
 	s := reWeekdayTag.ReplaceAllString(raw, " ")
+	s = strings.ReplaceAll(s, " : ", " ")
 	s = strings.TrimLeft(s, ":-·•()[]~ ")
 	s = cleanCellText(s)
 	if len([]rune(s)) > 80 {
@@ -373,6 +389,11 @@ func isCalendarHeaderNoise(title string) bool {
 }
 
 func classifyCalendarLinkType(title string) protocol.EventLinkType {
+	for _, kw := range []string{"방학식", "개학식", "종업식"} { // "방학"이 들어가도 수업하는 날
+		if strings.Contains(title, kw) {
+			return protocol.EventLinkClassBlock
+		}
+	}
 	for _, kw := range []string{"공휴일", "휴업일", "재량휴업", "개교기념일", "어린이날", "현충일", "광복절", "개천절", "한글날", "추석", "설날", "성탄절", "대체공휴일", "방학"} {
 		if strings.Contains(title, kw) {
 			return protocol.EventLinkHoliday

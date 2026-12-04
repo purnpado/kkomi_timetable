@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { BookOpen, Crown, Plus, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { deriveShortSubject, findSubjectMeta, generateUniqueUsername } from "../../constants/curriculum2022";
-import { isCreativeSubject } from "../../constants/curriculumPresets2022";
+import { buildSubjectRows, semesterSummary, teacherMatchesSubject } from "./curriculumTeacherRows";
 
 const NON_SUBJECT_PRESETS = [
   { label: "시간강사", teacherType: "PART_TIME", subject: "시간강사", position: "시간강사", hasClasses: true, substituteExempt: true },
@@ -16,12 +16,6 @@ const NON_SUBJECT_PRESETS = [
   { label: "행정실", teacherType: "OTHER", subject: "행정", position: "행정실무사", hasClasses: false, substituteExempt: true },
 ];
 
-function matchesSubject(teacher, subjectName) {
-  const s = String(subjectName || "").trim();
-  if (!s) return false;
-  const list = [teacher.subject, ...(teacher.subSubjects || [])].map((v) => String(v || "").trim()).filter(Boolean);
-  return list.some((nm) => nm === s || nm.includes(s) || s.includes(nm));
-}
 
 // Step4CurriculumTeacherBoard는 3단계 교육과정 편제표의 과목 행마다 교사 성명만 쉼표/Enter로 입력해
 // 즉시 교사를 생성(기존 교사 이름이면 자동 겸임 연결)하고 비교과·관리직도 원클릭 등록하는 스마트 보드입니다.
@@ -33,43 +27,9 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
 
-  const subjectRows = useMemo(() => {
-    const semMap = config?.semesterCurriculums || {};
-    const mergedByName = new Map();
-    const sources = [
-      ...(config?.curriculumSubjects || []),
-      ...(Array.isArray(semMap[1] || semMap["1"]) ? (semMap[1] || semMap["1"]) : []),
-      ...(Array.isArray(semMap[2] || semMap["2"]) ? (semMap[2] || semMap["2"]) : []),
-    ];
-    sources.forEach((s) => {
-      if (!s || isCreativeSubject(s)) return;
-      if (![1, 2, 3].some((g) => Number(s?.gradeHours?.[g] || 0) > 0)) return;
-      const key = String(s.subject || "").trim();
-      if (!key || mergedByName.has(key)) return;
-      mergedByName.set(key, s);
-    });
-    const subjects = Array.from(mergedByName.values());
-    return subjects.map((s) => {
-      const totalHours = [1, 2, 3].reduce(
-        (acc, g) => acc + Number(s.gradeHours?.[g] || 0) * Number(config?.gradeClassCounts?.[g] || 0),
-        0
-      );
-      const matched = facultyTeachers
-        .filter((t) => matchesSubject(t, s.subject))
-        .sort((a, b) => Number(Boolean(b.isSubjectHead)) - Number(Boolean(a.isSubjectHead)));
-      const avgHours = matched.length > 0 ? (totalHours / matched.length).toFixed(1) : "-";
-      return {
-        id: s.id || s.subject,
-        group: s.group || "교과",
-        subject: s.subject,
-        shortSubject: s.shortSubject || deriveShortSubject(s.subject),
-        dedicatedRoom: s.dedicatedRoom || "",
-        totalHours,
-        matched,
-        avgHours,
-      };
-    });
-  }, [config, facultyTeachers]);
+  const [sem, setSem] = useState(Number(config?.semester) === 2 ? 2 : 1);
+  const semInfo = useMemo(() => semesterSummary(config), [config]);
+  const subjectRows = useMemo(() => buildSubjectRows(config, sem, facultyTeachers), [config, sem, facultyTeachers]);
 
   const nonSubjectTeachers = useMemo(
     () => facultyTeachers.filter((t) => (t.teacherType && t.teacherType !== "SUBJECT") || t.hasClasses === false),
@@ -98,7 +58,7 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
       for (const nm of names) {
         const existing = workingTeachers.find((t) => isFacultyTeacher(t) && String(t.name || "").trim() === nm);
         if (existing) {
-          if (matchesSubject(existing, row.subject)) continue;
+          if (teacherMatchesSubject(existing, row.subject)) continue;
           const nextSubs = Array.from(new Set([...(existing.subSubjects || []), row.subject]));
           const updated = { ...existing, subSubjects: nextSubs };
           payload.push(updated);
@@ -279,7 +239,16 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
                 {missingCount > 0 ? `미배치 ${missingCount}과목` : "전 편제과목 확보 완료"}
               </span>
             </div>
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8 }} role="tablist" aria-label="편제 학기">
+              {[1, 2].map((n) => (
+                <button key={n} type="button" role="tab" aria-selected={sem === n} className={`btn btn-sm ${sem === n ? "btn-primary" : ""}`} onClick={() => setSem(n)}>
+                  {n}학기 <span style={{ fontVariantNumeric: "tabular-nums", opacity: 0.8 }}>{semInfo.counts[n]}과목</span>
+                </button>
+              ))}
+              <span className={`badge ${semInfo.same ? "badge-green" : "badge-amber"}`}>{semInfo.same ? "1·2학기 편제 같음" : "1·2학기 편제 다름"}</span>
+              <span style={{ fontSize: 11.5, color: "#64748b" }}>창체·자유학기·학교자율시간은 빠집니다</span>
+            </div>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>
               과목 옆 입력칸에 담당 교사 성명만 쉼표(,)로 적고 <b>Enter</b>를 누르면 자동 생성됩니다. (<b>왕관 클릭 시 교과부장 지정</b> · <b>교사명 클릭 시 즉시 삭제/겸임 해제</b>)
             </div>
           </div>
@@ -288,7 +257,7 @@ export default function Step4CurriculumTeacherBoard({ serverUrl, user, config, t
         {subjectRows.length === 0 ? (
           <div style={{ textAlign: "center", padding: "22px 12px", color: "#64748b", fontSize: 13 }}>
             <BookOpen size={18} style={{ verticalAlign: "middle", marginRight: 6 }} />
-            3단계(교육과정 편제표)에 등록된 과목이 없습니다. 먼저 3단계에서 편제표를 불러오거나 아래 상세 등록을 이용해 주세요.
+            {`${sem}학기 교육과정 편제표에 등록된 교과 과목이 없습니다.`} 먼저 3단계에서 편제표를 불러오거나 아래 상세 등록을 이용해 주세요.
           </div>
         ) : (
           <div className="table-wrap">

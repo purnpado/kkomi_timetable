@@ -1,5 +1,6 @@
 // 전교 과목별 평균 시수 산출 및 학교 평균보다 부족한 교과에 교과 외 시수(창체·자유학기·스동 등)를
 // 우선 배분하여 교과협의회 시수 배정으로 넘겨주는 전교 균형 계산 엔진입니다.
+import { subjectNameMatches } from "../../constants/curriculum2022";
 
 const EXTRA_KEYWORDS = [
   "창체", "자율", "동아리", "진로", "봉사",
@@ -17,7 +18,7 @@ function matchTeacherToSubject(teacher, subject) {
   if (!subj) return false;
   const primary = String(teacher?.subject || "").trim();
   if (!primary) return false;
-  return primary === subj || primary.includes(subj) || subj.includes(primary);
+  return subjectNameMatches(primary, subj);
 }
 
 export function computeSchoolWideBalance(config, teachers = []) {
