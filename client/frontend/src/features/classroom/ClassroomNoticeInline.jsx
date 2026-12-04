@@ -41,7 +41,7 @@ export default function ClassroomNoticeInline({ serverUrl, user, className, onNo
         style={{ flex: 1, minWidth: 180, fontSize: 12, padding: "4px 8px" }}
         value={msg}
         onChange={(e) => setMsg(e.target.value)}
-        placeholder={`${className}반 교실보드 한 줄 알림장 입력 (비우면 꼬미 자동 멘트)`}
+        placeholder={`${className}반 담임 전달 사항 입력 (여러 항목은 / 로 구분)`}
       />
       <button type="submit" className="btn btn-sm btn-primary" disabled={saving}><Save size={12} /> 게시</button>
       <a href={`/?board=${encodeURIComponent(className)}`} target="_blank" rel="noreferrer" className="btn btn-sm" style={{ textDecoration: "none" }}>

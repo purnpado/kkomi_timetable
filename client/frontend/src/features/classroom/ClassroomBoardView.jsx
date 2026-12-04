@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Maximize2, Moon, RefreshCw, Sun, Utensils } from "lucide-react";
+import { Maximize2, Moon, RefreshCw, Sun } from "lucide-react";
+import ClassroomRightColumn from "./ClassroomRightColumn";
 import "./classroomBoard.css";
 
 const SPRITES = {
@@ -241,13 +242,18 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                     <span style={{ position: "absolute", bottom: -6, right: -6, padding: "2px 7px", borderRadius: 999, background: "#fbbf24", color: "#0f172a", fontSize: 10, fontWeight: 900 }}>KKOMI</span>
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span style={{ padding: "3px 10px", borderRadius: 999, background: "#f97316", color: "#fff", fontWeight: 900, fontSize: 13 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span className="cb-chip" style={{ background: "#f97316", color: "#fff", fontSize: 13 }}>
                         {data.className}반
                       </span>
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: subColor }}>
-                        {data.schoolName}{data.homeroomTeacher ? ` · 담임 ${data.homeroomTeacher} 선생님` : ""}
+                      <span className="cb-chip" style={{ background: dark ? "#1d2a44" : "#ffffff", color: dark ? "#e2e8f0" : "#334155", borderColor: borderSub }}>
+                        🏫 {data.schoolName}
                       </span>
+                      {data.homeroomTeacher && (
+                        <span className="cb-chip" style={{ background: dark ? "rgba(59,130,246,0.22)" : "#e0f2fe", color: dark ? "#93c5fd" : "#0369a1" }}>
+                          👩‍🏫 담임 {data.homeroomTeacher}
+                        </span>
+                      )}
                     </div>
                     <div
                       style={{
@@ -267,10 +273,12 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, marginLeft: "auto" }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: subColor }}>{data.dateLabel}</div>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5, marginLeft: "auto" }}>
+                  <span className="cb-chip" style={{ background: dark ? "#1d2a44" : "#ffffff", color: dark ? "#cbd5e1" : "#475569", borderColor: borderSub }}>
+                    📅 {data.dateLabel}
+                  </span>
                   <div style={{ fontSize: 36, fontWeight: 900, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{clockText}</div>
-                  <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800, background: dark ? "rgba(16,185,129,0.2)" : "#d1fae5", color: dark ? "#6ee7b7" : "#065f46" }}>
+                  <span className="cb-chip" style={{ background: dark ? "rgba(16,185,129,0.2)" : "#d1fae5", color: dark ? "#6ee7b7" : "#065f46" }}>
                     {mood.badge}
                   </span>
                 </div>
@@ -302,10 +310,19 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
 
                 {ttTab === "today" ? (
                   data.todayLessons?.length === 0 ? (
-                    <div style={{ padding: "32px 18px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, borderRadius: 18, background: innerBg, border: `2px dashed ${borderSub}` }}>
+                    <div style={{ padding: "30px 18px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, borderRadius: 18, background: innerBg, border: `2px dashed ${borderSub}` }}>
                       <img src={SPRITES.wink} alt="쉬는 꼬미" className="cb-pixel-img" style={{ width: 68, height: 68, borderRadius: 18, border: "3px solid #ffd4be" }} />
-                      <div style={{ fontSize: 16, fontWeight: 900 }}>오늘 예정된 수업이 없어요 🐾</div>
-                      <div style={{ fontSize: 13, color: subColor }}>상단의 <b>이번 주 전체</b> 버튼을 눌러 주간 시간표를 확인해 보세요!</div>
+                      <span className="cb-chip" style={{ background: dark ? "rgba(16,185,129,0.2)" : "#e6fbf2", color: dark ? "#6ee7b7" : "#0c855a" }}>
+                        오늘 수업 0교시
+                      </span>
+                      <div style={{ fontSize: 15.5, fontWeight: 900 }}>오늘 예정된 수업이 없어요 🐾</div>
+                      <button
+                        type="button"
+                        onClick={() => setTtTab("week")}
+                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: "#f97316", color: "#fff", fontSize: 12.5, fontWeight: 900, cursor: "pointer" }}
+                      >
+                        이번 주 전체 시간표 보기 →
+                      </button>
                     </div>
                   ) : (
                     <div className="cb-lesson-grid">
@@ -321,27 +338,42 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                               background: isNow ? (dark ? "rgba(249,115,22,0.16)" : "#fff5e6") : l.changed ? (dark ? "rgba(244,63,94,0.12)" : "#fff1f2") : innerBg,
                               display: "flex",
                               flexDirection: "column",
-                              gap: 6,
+                              gap: 7,
                             }}
                           >
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                              <span style={{ fontSize: 12, fontWeight: 800, color: isNow ? "#f97316" : subColor, fontVariantNumeric: "tabular-nums" }}>
-                                {l.period}교시 {l.time ? `· ${l.time}` : ""}
-                              </span>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                                <span className="cb-chip" style={{ background: isNow ? "#f97316" : (dark ? "#22304f" : "#f1f5f9"), color: isNow ? "#fff" : (dark ? "#e2e8f0" : "#334155"), fontSize: 11.5 }}>
+                                  {l.period}교시
+                                </span>
+                                {l.time && (
+                                  <span className="cb-chip" style={{ background: "transparent", borderColor: borderSub, color: subColor, fontSize: 11 }}>
+                                    {l.time}
+                                  </span>
+                                )}
+                              </div>
                               <div style={{ display: "flex", gap: 4 }}>
-                                {isNow && <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: 10.5, fontWeight: 900, background: "#f97316", color: "#fff" }}>지금 수업!</span>}
-                                {l.changed && <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: 10.5, fontWeight: 900, background: "#f43f5e", color: "#fff" }}>변경</span>}
+                                {isNow && <span className="cb-chip" style={{ background: "#f97316", color: "#fff", fontSize: 10.5 }}>지금 수업</span>}
+                                {l.changed && <span className="cb-chip" style={{ background: "#f43f5e", color: "#fff", fontSize: 10.5 }}>변경</span>}
                               </div>
                             </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                               <span style={{ fontSize: 20, fontWeight: 900 }}>{l.subject}</span>
-                              <span style={{ fontSize: 12.5, fontWeight: 700, color: subColor }}>{l.teacher}</span>
+                              {l.teacher && (
+                                <span className="cb-chip" style={{ background: dark ? "#1d2a44" : "#ffffff", borderColor: borderSub, color: dark ? "#cbd5e1" : "#475569", fontSize: 11.5 }}>
+                                  {l.teacher}
+                                </span>
+                              )}
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <span style={{ padding: "2px 8px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, background: l.isSpecialRoom ? (dark ? "rgba(56,189,248,0.2)" : "#e0f2fe") : (dark ? "#22304f" : "#f1f5f9"), color: l.isSpecialRoom ? (dark ? "#7dd3fc" : "#0369a1") : subColor }}>
-                                {l.isSpecialRoom ? "📍 이동 · " : ""}{l.room}
+                              <span className="cb-chip" style={{ fontSize: 11.5, background: l.isSpecialRoom ? (dark ? "rgba(56,189,248,0.2)" : "#e0f2fe") : (dark ? "#22304f" : "#f1f5f9"), color: l.isSpecialRoom ? (dark ? "#7dd3fc" : "#0369a1") : subColor }}>
+                                {l.isSpecialRoom ? "📍 이동 · " : "🏫 "}{l.room}
                               </span>
-                              {l.changeNote && <span style={{ fontSize: 11, fontWeight: 800, color: "#f43f5e" }}>{l.changeNote}</span>}
+                              {l.changeNote && (
+                                <span className="cb-chip" style={{ fontSize: 11, background: dark ? "rgba(244,63,94,0.2)" : "#ffe4e6", color: dark ? "#fda4af" : "#be123c" }}>
+                                  {l.changeNote}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -375,109 +407,20 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                     </table>
                   </div>
                 )}
-
-                {data.homeroomNotice && (
-                  <div style={{ padding: "10px 14px", borderRadius: 14, border: "2px dashed #f59e0b", background: dark ? "rgba(245,158,11,0.12)" : "#fff9e6", display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, fontWeight: 700 }}>
-                    <span style={{ padding: "3px 9px", borderRadius: 999, background: "#fbbf24", color: "#0f172a", fontSize: 11.5, fontWeight: 900, flexShrink: 0 }}>📌 담임 알림장</span>
-                    <span>{data.homeroomNotice}</span>
-                  </div>
-                )}
               </div>
 
-              {/* 우측: 변경 시간표 + 급식 + 행사 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <div className="cb-card" style={{ borderColor: data.weeklyChanges?.length > 0 ? (dark ? "rgba(244,63,94,0.5)" : "#fecdd3") : borderSub }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: data.weeklyChanges?.length ? 8 : 0 }}>
-                    <span style={{ fontSize: 15, fontWeight: 900 }}>🔔 이번 주 변경 시간표</span>
-                    {data.weeklyChanges?.length > 0 ? (
-                      <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 900, background: "#f43f5e", color: "#fff" }}>{data.weeklyChanges.length}건 변경</span>
-                    ) : (
-                      <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800, background: dark ? "rgba(16,185,129,0.2)" : "#e6fbf2", color: dark ? "#6ee7b7" : "#0c855a" }}>변동 없음 ✨</span>
-                    )}
-                  </div>
-                  {data.weeklyChanges?.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {data.weeklyChanges.map((c, idx) => (
-                        <div key={idx} style={{ padding: "9px 12px", borderRadius: 14, border: `1.5px solid ${borderSub}`, background: innerBg, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <div>
-                            <div style={{ fontSize: 11.5, fontWeight: 700, color: subColor }}>{c.day}</div>
-                            <div style={{ fontSize: 14, fontWeight: 900 }}>
-                              <span style={{ textDecoration: "line-through", fontWeight: 400, color: subColor }}>{c.from}</span> → <span style={{ color: "#f43f5e" }}>{c.to}</span>{" "}
-                              <span style={{ fontSize: 12, fontWeight: 600, color: subColor }}>({c.teacher})</span>
-                            </div>
-                          </div>
-                          <span style={{ padding: "3px 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 800, background: dark ? "rgba(244,63,94,0.2)" : "#ffe4e6", color: dark ? "#fda4af" : "#be123c" }}>{c.tag}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="cb-card cb-meal-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <img src={SPRITES.lunch} alt="급식 꼬미" className="cb-pixel-img" style={{ width: 46, height: 46, borderRadius: 13, border: "2.5px solid #f97316" }} />
-                      <div>
-                        <div style={{ fontSize: 15.5, fontWeight: 900, display: "flex", alignItems: "center", gap: 6 }}>
-                          <Utensils size={15} color="#f97316" /> 오늘 · 내일 급식
-                          {activeMeal?.calories && <span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 999, background: "#ffedd5", color: "#c2410c", fontWeight: 800 }}>{activeMeal.calories}</span>}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: subColor, fontWeight: 700 }}>{mealTab === "today" ? data.todayDate : data.tomorrowDate} {activeMeal?.mealType || ""}</div>
-                      </div>
-                    </div>
-                    <div style={{ display: "inline-flex", borderRadius: 12, border: `1.5px solid ${borderSub}`, padding: 2, background: innerBg }}>
-                      <button type="button" onClick={() => setMealTab("today")} style={{ padding: "4px 11px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: mealTab === "today" ? "#f97316" : "transparent", color: mealTab === "today" ? "#fff" : subColor }}>오늘</button>
-                      <button type="button" onClick={() => setMealTab("tomorrow")} style={{ padding: "4px 11px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: mealTab === "tomorrow" ? "#f97316" : "transparent", color: mealTab === "tomorrow" ? "#fff" : subColor }}>내일</button>
-                    </div>
-                  </div>
-                  {!data.mealEnabled ? (
-                    <div style={{ fontSize: 12.5, color: subColor, lineHeight: 1.5 }}>
-                      나이스(NEIS) 학교 연동이 아직 설정되지 않았습니다.<br />
-                      <b>학교 초기 설정 → 나이스 급식 연동</b>에서 학교를 선택해 저장하면 급식이 자동으로 표시됩니다.
-                    </div>
-                  ) : !activeMeal ? (
-                    <div style={{ fontSize: 13, color: subColor }}>해당 날짜에 등록된 급식 식단이 없습니다.</div>
-                  ) : (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-                      {(activeMeal.dishes || []).map((dish, idx) => (
-                        <span key={idx} style={{ padding: "6px 11px", borderRadius: 12, border: `1.5px solid ${dark ? "rgba(249,115,22,0.4)" : "#f8cf98"}`, background: dark ? "#151d33" : "#ffffff", fontSize: 13.5, fontWeight: 800 }}>
-                          {dish}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="cb-card cb-event-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 900 }}>📅 이번 주 주간 행사 · D-Day</span>
-                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      {(data.ddays || []).map((x, idx) => (
-                        <span key={idx} style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 900, background: idx === 0 ? "#fef3c7" : "#d1fae5", color: idx === 0 ? "#92400e" : "#065f46" }}>
-                          {x.label} {x.dday}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  {!data.events?.length ? (
-                    <div style={{ fontSize: 12.5, color: subColor }}>이번 주 등록된 학생 공개 행사가 없습니다.</div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {data.events.map((ev, idx) => (
-                        <div key={idx} style={{ padding: "8px 10px", borderRadius: 12, border: `1px solid ${ev.tone === "blue" ? "#38bdf8" : borderSub}`, background: innerBg, opacity: ev.tone === "muted" ? 0.65 : 1, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <div>
-                            <div style={{ fontSize: 13, fontWeight: 800 }}>{ev.title}</div>
-                            <div style={{ fontSize: 11.5, color: subColor }}>
-                              {ev.date}{ev.period ? ` · ${ev.period}` : ""}{ev.location ? ` · ${ev.location}` : ""}
-                            </div>
-                          </div>
-                          <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800, background: ev.tone === "blue" ? "#e0f2fe" : "#f1f5f9", color: ev.tone === "blue" ? "#0369a1" : "#475569", flexShrink: 0 }}>{ev.badge}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              {/* 우측: 담임 전달 사항 + 변경 시간표 + 급식 + 주간 행사 */}
+              <ClassroomRightColumn
+                data={data}
+                dark={dark}
+                mealTab={mealTab}
+                setMealTab={setMealTab}
+                activeMeal={activeMeal}
+                lunchSprite={SPRITES.lunch}
+                subColor={subColor}
+                borderSub={borderSub}
+                innerBg={innerBg}
+              />
             </div>
           </>
         )}
