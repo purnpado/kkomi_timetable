@@ -1,10 +1,10 @@
 import React from "react";
-import { Bell, BellOff, Clock, Columns, Menu, Search } from "lucide-react";
+import { Bell, BellOff, BookOpen, Clock, Columns, Menu, Search } from "lucide-react";
 import AppTooltip from "./AppTooltip";
 import { StatusDot } from "./SmartVisualKit";
 
 // TopBar는 상단 빠른 검색(Ctrl+K), 수업 중 방해금지 상태, WebSocket 실시간 상태 및 사이드 위젯 전환 버튼을 제공합니다.
-export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock, onOpenMobileNav, extraActions }) {
+export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalette, onEnableDock, onOpenMobileNav, onOpenGuide, extraActions }) {
   return (
     <header className="topbar no-print">
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -34,6 +34,13 @@ export default function TopBar({ inClassStatus, wsStatus, clockText, onOpenPalet
         <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
           <Clock size={12} /> {clockText}
         </span>
+        {onOpenGuide && (
+          <AppTooltip content="교실 전자칠판 연결법·시수 배포·행사표 출력 등 전체 사용설명서를 엽니다">
+            <button type="button" className="btn btn-sm" onClick={onOpenGuide}>
+              <BookOpen size={14} /> 사용설명서
+            </button>
+          </AppTooltip>
+        )}
         <AppTooltip content="화면 측면에 260px 미니 위젯 모드로 고정합니다">
           <button type="button" className="btn btn-sm" onClick={onEnableDock}>
             <Columns size={14} /> 미니 위젯

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ExternalLink, Megaphone, Save } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 
 // ClassroomNoticeInline은 담임 교사가 대시보드에서 우리 반 교실보드 한 줄 알림장을 바로 남기고 교실보드를 여는 위젯입니다.
 export default function ClassroomNoticeInline({ serverUrl, user, className, onNotify }) {
@@ -46,6 +47,10 @@ export default function ClassroomNoticeInline({ serverUrl, user, className, onNo
       <a href={`/?board=${encodeURIComponent(className)}`} target="_blank" rel="noreferrer" className="btn btn-sm" style={{ textDecoration: "none" }}>
         <ExternalLink size={12} /> 교실보드
       </a>
+      <HelpTip
+        label="교실 전자칠판 사용 팁"
+        text={`교실 전자칠판 크롬/엣지에서 /?board=${className} 주소를 열고 주소창 우측 '앱 설치(⊕)' 또는 '바로가기 만들기(창으로 열기)'를 누르면 전자칠판 전용 앱처럼 띄워둘 수 있습니다.`}
+      />
     </form>
   );
 }

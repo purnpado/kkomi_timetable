@@ -12,6 +12,7 @@ import SidebarNav from "./components/ui/SidebarNav";
 import TopBar from "./components/ui/TopBar";
 import UpdateNotificationBanner from "./components/ui/UpdateNotificationBanner";
 import UpdateProgressModal from "./components/ui/UpdateProgressModal";
+import UserGuideModal from "./components/ui/UserGuideModal";
 import PartnerAgreementBanner from "./components/ui/PartnerAgreementBanner";
 import ToastHub from "./components/ui/ToastHub";
 import ApprovalModal from "./components/ui/ApprovalModal";
@@ -53,6 +54,7 @@ export default function App() {
   const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [updateProgress, setUpdateProgress] = useState({ open: false });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const [summary, setSummary] = useState(null);
   const [teachers, setTeachers] = useState([]);
@@ -331,6 +333,7 @@ export default function App() {
             clockText={clockText}
             onOpenPalette={() => setPaletteOpen(true)}
             onOpenMobileNav={() => setMobileNavOpen(true)}
+            onOpenGuide={() => setGuideOpen(true)}
             onEnableDock={() => {
               setDockMode(true);
               toggleSideDockBridge(true);
@@ -487,6 +490,7 @@ export default function App() {
     <AppTooltipProvider>
       {renderMainContent()}
       <UpdateProgressModal state={updateProgress} onClose={() => setUpdateProgress({ open: false })} />
+      <UserGuideModal open={guideOpen} onOpenChange={setGuideOpen} activeTab={activeTab} serverUrl={serverUrl} user={user} onNotify={pushToast} />
     </AppTooltipProvider>
   );
 }
