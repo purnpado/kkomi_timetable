@@ -158,7 +158,11 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontWeight: 900, fontSize: 15 }}>🐾 꼬미 교실보드</span>
-            {data?.classes?.length > 0 && (
+            {initialClass ? (
+              <span style={{ padding: "4px 12px", borderRadius: 999, border: `2px solid ${dark ? "#475569" : "#f0cf99"}`, background: dark ? "#1c263f" : "#ffffff", fontWeight: 900, fontSize: 13 }}>
+                {data?.className || initialClass}반 전용
+              </span>
+            ) : data?.classes?.length > 0 && (
               <select
                 value={className || data.className || ""}
                 onChange={(e) => handleSelectClass(e.target.value)}
@@ -392,42 +396,45 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                   )}
                 </div>
 
-                {data.mealEnabled && (
-                  <div className="cb-card" style={{ borderColor: dark ? "rgba(249,115,22,0.5)" : "#fed7aa" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <img src={SPRITES.lunch} alt="급식 꼬미" className="cb-pixel-img" style={{ width: 38, height: 38, borderRadius: 10, border: "2px solid #f97316" }} />
-                        <div>
-                          <div style={{ fontSize: 14.5, fontWeight: 900, display: "flex", alignItems: "center", gap: 6 }}>
-                            <Utensils size={14} color="#f97316" /> 급식 식단
-                            {activeMeal?.calories && <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 999, background: "#ffedd5", color: "#c2410c", fontWeight: 800 }}>{activeMeal.calories}</span>}
-                          </div>
-                          <div style={{ fontSize: 11, color: subColor, fontWeight: 700 }}>{mealTab === "today" ? data.todayDate : data.tomorrowDate} {activeMeal?.mealType || ""}</div>
+                <div className="cb-card" style={{ borderColor: dark ? "rgba(249,115,22,0.5)" : "#fed7aa" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <img src={SPRITES.lunch} alt="급식 꼬미" className="cb-pixel-img" style={{ width: 38, height: 38, borderRadius: 10, border: "2px solid #f97316" }} />
+                      <div>
+                        <div style={{ fontSize: 14.5, fontWeight: 900, display: "flex", alignItems: "center", gap: 6 }}>
+                          <Utensils size={14} color="#f97316" /> 오늘 · 내일 급식
+                          {activeMeal?.calories && <span style={{ fontSize: 11, padding: "1px 7px", borderRadius: 999, background: "#ffedd5", color: "#c2410c", fontWeight: 800 }}>{activeMeal.calories}</span>}
                         </div>
-                      </div>
-                      <div style={{ display: "inline-flex", borderRadius: 10, border: `1px solid ${borderSub}`, padding: 2, background: innerBg }}>
-                        <button type="button" onClick={() => setMealTab("today")} style={{ padding: "3px 9px", borderRadius: 7, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11.5, background: mealTab === "today" ? "#f97316" : "transparent", color: mealTab === "today" ? "#fff" : subColor }}>오늘</button>
-                        <button type="button" onClick={() => setMealTab("tomorrow")} style={{ padding: "3px 9px", borderRadius: 7, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11.5, background: mealTab === "tomorrow" ? "#f97316" : "transparent", color: mealTab === "tomorrow" ? "#fff" : subColor }}>내일</button>
+                        <div style={{ fontSize: 11, color: subColor, fontWeight: 700 }}>{mealTab === "today" ? data.todayDate : data.tomorrowDate} {activeMeal?.mealType || ""}</div>
                       </div>
                     </div>
-                    {!activeMeal ? (
-                      <div style={{ fontSize: 12.5, color: subColor }}>등록된 급식 식단이 없습니다.</div>
-                    ) : (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                        {(activeMeal.dishes || []).map((dish, idx) => (
-                          <span key={idx} style={{ padding: "4px 9px", borderRadius: 10, border: `1px solid ${dark ? "rgba(249,115,22,0.4)" : "#fed7aa"}`, background: innerBg, fontSize: 12.5, fontWeight: 800 }}>
-                            {dish}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    <div style={{ display: "inline-flex", borderRadius: 10, border: `1px solid ${borderSub}`, padding: 2, background: innerBg }}>
+                      <button type="button" onClick={() => setMealTab("today")} style={{ padding: "3px 9px", borderRadius: 7, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11.5, background: mealTab === "today" ? "#f97316" : "transparent", color: mealTab === "today" ? "#fff" : subColor }}>오늘</button>
+                      <button type="button" onClick={() => setMealTab("tomorrow")} style={{ padding: "3px 9px", borderRadius: 7, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 11.5, background: mealTab === "tomorrow" ? "#f97316" : "transparent", color: mealTab === "tomorrow" ? "#fff" : subColor }}>내일</button>
+                    </div>
                   </div>
-                )}
+                  {!data.mealEnabled ? (
+                    <div style={{ fontSize: 12.5, color: subColor, lineHeight: 1.5 }}>
+                      나이스(NEIS) 학교 연동이 아직 설정되지 않았습니다.<br />
+                      <b>학교 초기 설정 → 나이스 급식 연동</b>에서 학교를 선택해 저장하면 급식이 자동으로 표시됩니다.
+                    </div>
+                  ) : !activeMeal ? (
+                    <div style={{ fontSize: 12.5, color: subColor }}>해당 날짜에 등록된 급식 식단이 없습니다.</div>
+                  ) : (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {(activeMeal.dishes || []).map((dish, idx) => (
+                        <span key={idx} style={{ padding: "4px 9px", borderRadius: 10, border: `1px solid ${dark ? "rgba(249,115,22,0.4)" : "#fed7aa"}`, background: innerBg, fontSize: 12.5, fontWeight: 800 }}>
+                          {dish}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="cb-card">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 900 }}>📅 오늘의 행사 · D-Day</span>
-                    <div style={{ display: "flex", gap: 4 }}>
+                    <span style={{ fontSize: 14.5, fontWeight: 900 }}>📅 이번 주 주간 행사 · D-Day</span>
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       {(data.ddays || []).map((x, idx) => (
                         <span key={idx} style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 900, background: idx === 0 ? "#fef3c7" : "#d1fae5", color: idx === 0 ? "#92400e" : "#065f46" }}>
                           {x.label} {x.dday}
@@ -436,16 +443,18 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                     </div>
                   </div>
                   {!data.events?.length ? (
-                    <div style={{ fontSize: 12.5, color: subColor }}>이번 주 등록된 공개 행사가 없습니다.</div>
+                    <div style={{ fontSize: 12.5, color: subColor }}>이번 주 등록된 학생 공개 행사가 없습니다.</div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       {data.events.map((ev, idx) => (
-                        <div key={idx} style={{ padding: "8px 10px", borderRadius: 12, border: `1px solid ${borderSub}`, background: innerBg, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <div key={idx} style={{ padding: "8px 10px", borderRadius: 12, border: `1px solid ${ev.tone === "blue" ? "#38bdf8" : borderSub}`, background: innerBg, opacity: ev.tone === "muted" ? 0.65 : 1, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                           <div>
                             <div style={{ fontSize: 13, fontWeight: 800 }}>{ev.title}</div>
-                            <div style={{ fontSize: 11, color: subColor }}>{ev.date}</div>
+                            <div style={{ fontSize: 11.5, color: subColor }}>
+                              {ev.date}{ev.period ? ` · ${ev.period}` : ""}{ev.location ? ` · ${ev.location}` : ""}
+                            </div>
                           </div>
-                          <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800, background: ev.tone === "blue" ? "#e0f2fe" : "#f1f5f9", color: ev.tone === "blue" ? "#0369a1" : "#475569" }}>{ev.badge}</span>
+                          <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800, background: ev.tone === "blue" ? "#e0f2fe" : "#f1f5f9", color: ev.tone === "blue" ? "#0369a1" : "#475569", flexShrink: 0 }}>{ev.badge}</span>
                         </div>
                       ))}
                     </div>

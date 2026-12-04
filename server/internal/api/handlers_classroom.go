@@ -252,27 +252,61 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		weeklyRows = append(weeklyRows, row)
 	}
 
-	// 공개 학사일정 (확정된 행사 중 교사 개인 출장 제외) + 다가오는 D-Day
+	// 공개 학사일정 (이번 주 월~토 확정·학생공개 행사 전체, 다일 행사 포함) + 다가오는 D-Day
 	allEvents, _ := database.LoadCollection[protocol.SchoolEvent](a.Store, "school_events")
 	publicEvents := make([]map[string]string, 0)
 	ddays := make([]map[string]string, 0)
-	sort.Slice(allEvents, func(i, j int) bool { return allEvents[i].EventDate < allEvents[j].EventDate })
+	weekSat := weekMon.AddDate(0, 0, 5).Format("2006-01-02")
+	sort.Slice(allEvents, func(i, j int) bool {
+		if allEvents[i].EventDate != allEvents[j].EventDate {
+			return allEvents[i].EventDate < allEvents[j].EventDate
+		}
+		return allEvents[i].StartPeriod < allEvents[j].StartPeriod
+	})
 	for _, ev := range allEvents {
 		if ev.Status != protocol.StatusApproved || !ev.IsStudentVisible() {
 			continue
 		}
-		if ev.EventDate >= todayStr && ev.EventDate <= weekEnd && len(publicEvents) < 4 {
+		evEnd := strings.TrimSpace(ev.EndDate)
+		if evEnd == "" || evEnd < ev.EventDate {
+			evEnd = ev.EventDate
+		}
+		if evEnd >= weekStart && ev.EventDate <= weekSat && len(publicEvents) < 12 {
+			isToday := ev.EventDate <= todayStr && todayStr <= evEnd
+			isPast := evEnd < todayStr
 			badge := "예정"
 			tone := "gray"
-			if ev.EventDate == todayStr {
+			if isToday {
 				badge = "오늘 행사"
 				tone = "blue"
+			} else if isPast {
+				badge = "완료"
+				tone = "muted"
+			}
+			dateDisp := ev.EventDate
+			if dt, err := time.Parse("2006-01-02", ev.EventDate); err == nil {
+				dateDisp = fmt.Sprintf("%d/%d(%s)", int(dt.Month()), dt.Day(), dayNames[int(dt.Weekday())])
+				if evEnd > ev.EventDate {
+					if dt2, err2 := time.Parse("2006-01-02", evEnd); err2 == nil {
+						dateDisp += fmt.Sprintf("~%d/%d(%s)", int(dt2.Month()), dt2.Day(), dayNames[int(dt2.Weekday())])
+					}
+				}
+			}
+			periodTxt := "종일"
+			if ev.StartPeriod > 0 {
+				if ev.EndPeriod > ev.StartPeriod {
+					periodTxt = fmt.Sprintf("%d~%d교시", ev.StartPeriod, ev.EndPeriod)
+				} else {
+					periodTxt = fmt.Sprintf("%d교시", ev.StartPeriod)
+				}
 			}
 			publicEvents = append(publicEvents, map[string]string{
-				"title": ev.Title,
-				"date":  ev.EventDate,
-				"badge": badge,
-				"tone":  tone,
+				"title":    ev.Title,
+				"date":     dateDisp,
+				"period":   periodTxt,
+				"location": strings.TrimSpace(ev.Location),
+				"badge":    badge,
+				"tone":     tone,
 			})
 		}
 		if ev.EventDate > todayStr && len(ddays) < 2 {
@@ -290,11 +324,11 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	// 급식 식단 (나이스 연동 활성화 시)
+	// 급식 식단: 나이스 학교 코드가 등록되어 있으면 교사용 대시보드 위젯 토글과 무관하게 교실보드에 자동 표시
 	todayMeals := []neis.MealItem{}
 	tomorrowMeals := []neis.MealItem{}
-	mealEnabled := sc != nil && sc.EnableMealWidget && strings.TrimSpace(sc.NeisOfficeCode) != "" && strings.TrimSpace(sc.NeisSchoolCode) != ""
-	if mealEnabled {
+	mealConfigured := sc != nil && strings.TrimSpace(sc.NeisOfficeCode) != "" && strings.TrimSpace(sc.NeisSchoolCode) != ""
+	if mealConfigured {
 		if m1, err := a.Neis.GetDailyMeals(sc.NeisOfficeCode, sc.NeisSchoolCode, todayStr, sc.NeisApiKey); err == nil {
 			todayMeals = m1
 		}
@@ -331,7 +365,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 			"rows":        weeklyRows,
 		},
 		"weeklyChanges":  weeklyChanges,
-		"mealEnabled":    mealEnabled,
+		"mealEnabled":    mealConfigured,
 		"todayMeals":     todayMeals,
 		"tomorrowMeals":  tomorrowMeals,
 		"events":         publicEvents,
