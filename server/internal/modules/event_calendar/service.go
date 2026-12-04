@@ -4,12 +4,16 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
 	"kkomi-timetable/server/internal/eventbus"
 )
+
+// eventIDSeq는 대량 일괄 등록(예: 창체 112건) 시 동일 나노초에 ID가 겹치지 않도록 보장하는 단조 증가 시퀀스입니다.
+var eventIDSeq atomic.Uint64
 
 // Service는 부서별 주중·월중 행사 취합, 행사 담당교사 최종 선택(Commit) 및
 // 시종시간 변경·수업블록·출장 자동 연동을 담당합니다.
@@ -246,14 +250,14 @@ func (s *Service) ProposeEvent(ev protocol.SchoolEvent) (protocol.SchoolEvent, e
 	}
 	baseID := strings.TrimSpace(norm.ID)
 	if baseID == "" {
-		baseID = fmt.Sprintf("evt-%d", time.Now().UnixNano())
+		baseID = fmt.Sprintf("evt-%d-%d", time.Now().UnixNano(), eventIDSeq.Add(1))
 	}
 	norm.Status = protocol.StatusStaging
 
 	if pairs := expandRecurrencePairs(norm); len(pairs) > 1 {
 		groupID := strings.TrimSpace(norm.RecurrenceGroup)
 		if groupID == "" {
-			groupID = fmt.Sprintf("rec-%d", time.Now().UnixNano())
+			groupID = fmt.Sprintf("rec-%d-%d", time.Now().UnixNano(), eventIDSeq.Add(1))
 		}
 		var first protocol.SchoolEvent
 		err := s.store.WithTx(func(tx *database.TxStore) error {
