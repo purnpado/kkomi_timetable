@@ -161,10 +161,15 @@ export default function AutoGenerateProgressModal({ state, onClose }) {
           </div>
         )}
 
-        {(isDone || isError) && (
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        {(isDone || isError || elapsedSec >= 15) && (
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            {!isDone && !isError && elapsedSec >= 15 && (
+              <span style={{ fontSize: 11.5, color: "#64748b", alignSelf: "center" }}>
+                응답이 지연되면 닫고 새로고침해 보세요.
+              </span>
+            )}
             <button type="button" className={`btn btn-sm ${isDone ? "btn-primary" : ""}`} onClick={onClose}>
-              확인
+              {isDone ? "확인" : "닫기"}
             </button>
           </div>
         )}

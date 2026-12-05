@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -270,11 +271,16 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		}
 	}
 
-	// 3. FET 방식 다단계 재귀적 교환(Ejection Chain) 복구 + 불가능 시수 역추적 진단
+	// 3. FET 방식 다단계 재귀적 교환(Ejection Chain) 복구 + 불가능 시수 역추적 진단 (전체 3초 시간 상한 보장)
+	fetDeadline := time.Now().Add(3 * time.Second)
 	var remainingUnplaced []allocUnit
 	ejectionRepairedCount := 0
 	for _, u := range unplaced {
-		nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 5, 900)
+		if time.Now().After(fetDeadline) {
+			remainingUnplaced = append(remainingUnplaced, u)
+			continue
+		}
+		nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 4, 350)
 		if ok {
 			created = nextCreated
 			ejectionRepairedCount++
@@ -290,19 +296,21 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 	st.optimizeElectiveGroupSlots(created)
 	st.reduceTeacherThreeStreaks(created)
 
-	// 3-C. 1차 후처리로 빈 공간·연강 여유가 생긴 뒤 미배정 잔여분을 2차 FET 복구 (필요 시 4연강 임시 완화 후 재최적화)
+	// 3-C. 1차 후처리로 빈 공간·연강 여유가 생긴 뒤 미배정 잔여분을 2차 FET 복구 (남은 시간 예산 내에서만 수행)
 	var finalUnplaced []allocUnit
 	var diagnostics []protocol.UnplacedDiagnosis
 	if len(remainingUnplaced) > 0 {
 		st.relaxStreakLimit = true
 		for _, u := range remainingUnplaced {
-			nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 5, 1200)
-			if ok {
-				created = nextCreated
-				ejectionRepairedCount++
-				warnings = append(warnings, fmt.Sprintf("[FET 2차 복구] %s반 %s(%s) 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
-				warnings = append(warnings, chainWarns...)
-				continue
+			if !time.Now().After(fetDeadline) {
+				nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 4, 350)
+				if ok {
+					created = nextCreated
+					ejectionRepairedCount++
+					warnings = append(warnings, fmt.Sprintf("[FET 2차 복구] %s반 %s(%s) 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
+					warnings = append(warnings, chainWarns...)
+					continue
+				}
 			}
 			finalUnplaced = append(finalUnplaced, u)
 			diag := diagnoseUnplacedUnit(u, st, tMap)
@@ -322,10 +330,8 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		if hErr := recordHistoryTx(tx, "시수표 기반 자동 편성", "시간표 담당", existing, afterCells); hErr != nil {
 			return hErr
 		}
-		for _, id := range deleteIDs {
-			if dErr := tx.DeleteRecord("timetable_cells", id); dErr != nil {
-				return dErr
-			}
+		if dErr := tx.DeleteRecords("timetable_cells", deleteIDs); dErr != nil {
+			return dErr
 		}
 		for _, c := range created {
 			if sErr := tx.SaveRecord("timetable_cells", c.ID, c); sErr != nil {

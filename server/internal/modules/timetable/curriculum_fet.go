@@ -26,11 +26,12 @@ func repairUnplacedWithEjectionChain(
 		copy(work, created)
 		budget := maxNodes
 		if limit == 2 {
-			budget = 300
+			budget = 160
 		} else if limit < maxDepth {
-			budget = maxNodes
-		} else {
-			budget = maxNodes * 2
+			budget = maxNodes / 2
+			if budget < 150 {
+				budget = 150
+			}
 		}
 		visited := make(map[string]bool)
 		if ok, newCells, warns := ejectAndPlaceRecursive(u, st, work, cfg, tMap, visited, 1, limit, &budget); ok {
