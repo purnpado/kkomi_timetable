@@ -451,7 +451,10 @@ func exceedsThreeConsecutiveMap(teacherID string, day, targetPeriod int, ignoreI
 	occupied[targetPeriod] = true
 
 	streak := 0
-	for p := 1; p <= 7; p++ {
+	for p := 1; p <= 8; p++ {
+		if p == 5 {
+			streak = 0 // 4교시↔5교시 점심시간 경계는 연속 수업(연강)으로 합산하지 않음
+		}
 		if occupied[p] {
 			streak++
 			if streak > 3 {
