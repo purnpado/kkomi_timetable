@@ -4,7 +4,7 @@ import { CheckCircle2, Loader2, Sparkles, XCircle } from "lucide-react";
 const GEN_STEPS = [
   { key: "analyze", label: "시수표 · 공강 제약 · 특별실 조건 분석" },
   { key: "place", label: "동시수업 선택 블록 및 교사 시수 우선 배치" },
-  { key: "repair", label: "FET 다단계 연쇄 복구 및 충돌 검증" },
+  { key: "repair", label: "빈칸 연쇄 재배치 및 충돌 검증" },
   { key: "balance", label: "교사 3·4연강 및 요일 균등 분산 최적화" },
 ];
 
@@ -156,7 +156,7 @@ export default function AutoGenerateProgressModal({ state, onClose }) {
               미배정 {res.unplacedCount || 0}건
             </span>
             {Number(res.ejectionRepairedCount || 0) > 0 && (
-              <span className="badge badge-gray">FET 연쇄 복구 {res.ejectionRepairedCount}건</span>
+              <span className="badge badge-gray">자동 연쇄 재배치 {res.ejectionRepairedCount}건</span>
             )}
           </div>
         )}

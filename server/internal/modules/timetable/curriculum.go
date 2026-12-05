@@ -324,7 +324,7 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		if ok {
 			created = nextCreated
 			ejectionRepairedCount++
-			warnings = append(warnings, fmt.Sprintf("[FET 연쇄 복구] %s반 %s(%s) 다단계 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
+			warnings = append(warnings, fmt.Sprintf("[자동 연쇄 재배치] %s반 %s(%s) 다단계 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
 			warnings = append(warnings, chainWarns...)
 			continue
 		}
@@ -347,7 +347,7 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 				if ok {
 					created = nextCreated
 					ejectionRepairedCount++
-					warnings = append(warnings, fmt.Sprintf("[FET 2차 복구] %s반 %s(%s) 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
+					warnings = append(warnings, fmt.Sprintf("[자동 연쇄 재배치] %s반 %s(%s) 2차 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
 					warnings = append(warnings, chainWarns...)
 					continue
 				}
