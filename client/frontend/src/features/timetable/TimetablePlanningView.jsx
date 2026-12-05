@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { BookOpenCheck, History, Lock, Redo2, ShieldCheck, Sliders, Undo2, Unlock, Workflow, Wrench } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, CheckCircle2, History, Lock, Redo2, ShieldCheck, Sliders, Undo2, Unlock, Workflow, Wrench } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -24,6 +24,14 @@ const WORKFLOW_PHASES = [
   { key: "LOCKED", label: "3단계 · 최종 확정 잠금", desc: "정규 수정 잠금 · 일회성만 허용" },
 ];
 
+const PLANNING_STEPS = [
+  { key: "curriculum", step: 1, title: "1. 시수 배정", hint: "교사별·학급별 주당 시수를 배정한 뒤 다음 단계로 넘어가세요." },
+  { key: "workflow", step: 2, title: "2. 창체·협업", hint: "동아리·자치 등 전학년 창체 요일·교시를 정하고 [일괄 반영]을 누르세요." },
+  { key: "constraints", step: 3, title: "3. 공강 제약", hint: "회의·순회·기피 교시 등 고정 공강을 설정합니다. 특별한 제약이 없으면 바로 다음으로 넘어가도 됩니다." },
+  { key: "builder", step: 4, title: "4. 자동 편성", hint: "자동 편성 실행 또는 수동 드래그 편성으로 기초 시간표를 완성하세요." },
+  { key: "scenarios", step: 5, title: "5. A/B/C안·확정", hint: "완성된 시간표를 비교·채택하고 [최종 확정 잠금]하면 편성이 완료됩니다." },
+];
+
 // TimetablePlanningView는 그룹 1 [시간표 편성] 전용 화면입니다.
 // 일과계·최고관리자에게는 시수 배정·공강 제약·창체/협업·기초 시간표·A/B/C 시나리오 5개 탭을 제공하고,
 // 일반 교사에게는 교과협의회 제출·가편성 피드백과 시수표 열람·엑셀 제출 위주로 간결하게 노출합니다.
@@ -45,6 +53,7 @@ export default function TimetablePlanningView({
   const [workflowState, setWorkflowState] = useState({ phase: "COLLECTING" });
   const [unlockConfirmOpen, setUnlockConfirmOpen] = useState(false);
   const [builderTarget, setBuilderTarget] = useState(null);
+  const [planCounts, setPlanCounts] = useState({ loads: 0, creative: 0 });
 
   useEffect(() => {
     if (!requestedSubTab) return;
@@ -57,10 +66,19 @@ export default function TimetablePlanningView({
 
   const loadWorkflow = useCallback(async () => {
     try {
-      const wf = await apiFetch(serverUrl, "/api/timetable/workflow", user.id);
+      const [wf, loadData] = await Promise.all([
+        apiFetch(serverUrl, "/api/timetable/workflow", user.id),
+        isAdmin ? apiFetch(serverUrl, "/api/timetable/loads", user.id).catch(() => null) : Promise.resolve(null),
+      ]);
       if (wf) setWorkflowState(wf);
+      if (loadData) {
+        setPlanCounts({
+          loads: Array.isArray(loadData.loads) ? loadData.loads.length : 0,
+          creative: Array.isArray(loadData.config?.creativeActivities) ? loadData.config.creativeActivities.length : 0,
+        });
+      }
     } catch { /* ignore */ }
-  }, [serverUrl, user?.id]);
+  }, [serverUrl, user?.id, isAdmin]);
 
   useEffect(() => {
     loadWorkflow();
@@ -106,6 +124,11 @@ export default function TimetablePlanningView({
 
   const phaseMeta = PHASE_META[workflowState.phase] || PHASE_META.COLLECTING;
   const isLocked = workflowState.phase === "LOCKED";
+  const placedCellCount = useMemo(() => (cells || []).filter((c) => !c.effectiveDate).length, [cells]);
+  const activeStepIdx = Math.max(0, PLANNING_STEPS.findIndex((s) => s.key === subTab));
+  const activeStep = PLANNING_STEPS[activeStepIdx] || PLANNING_STEPS[0];
+  const prevStep = activeStepIdx > 0 ? PLANNING_STEPS[activeStepIdx - 1] : null;
+  const nextStep = activeStepIdx < PLANNING_STEPS.length - 1 ? PLANNING_STEPS[activeStepIdx + 1] : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -167,6 +190,54 @@ export default function TimetablePlanningView({
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <div
+          className="card"
+          style={{
+            padding: "9px 14px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 10,
+            background: "linear-gradient(90deg, #fffaf4 0%, #f8fafc 100%)",
+            borderColor: "#fed7aa",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
+            <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+              {activeStep.step}/5 단계
+            </span>
+            <span style={{ color: "#334155", fontWeight: 600 }}>{activeStep.hint}</span>
+            <span className={`badge ${planCounts.loads > 0 ? "badge-green" : "badge-gray"}`}>
+              {planCounts.loads > 0 && <CheckCircle2 size={11} />} 시수 {planCounts.loads}건
+            </span>
+            <span className={`badge ${planCounts.creative > 0 ? "badge-green" : "badge-gray"}`}>
+              {planCounts.creative > 0 && <CheckCircle2 size={11} />} 창체 {planCounts.creative}슬롯
+            </span>
+            <span className={`badge ${placedCellCount > 0 ? "badge-green" : "badge-gray"}`}>
+              {placedCellCount > 0 && <CheckCircle2 size={11} />} 편성 {placedCellCount}교시
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+            {prevStep && (
+              <button type="button" className="btn btn-sm" onClick={() => setSubTab(prevStep.key)}>
+                <ArrowLeft size={13} /> 이전
+              </button>
+            )}
+            {nextStep ? (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setSubTab(nextStep.key)}>
+                다음: {nextStep.title} <ArrowRight size={13} />
+              </button>
+            ) : (
+              <button type="button" className="btn btn-sm btn-green" onClick={() => onNavigate?.("timetable")}>
+                결보강 · 시간표 운영으로 <ArrowRight size={13} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {isLocked && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

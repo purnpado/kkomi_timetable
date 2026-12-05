@@ -30,6 +30,7 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
   const [caSlots, setCaSlots] = useState([]);
   const [expandedSubId, setExpandedSubId] = useState("");
   const [reviewNotes, setReviewNotes] = useState({});
+  const [collabOpen, setCollabOpen] = useState(!isAdmin);
 
   const defaultDept = user?.subject && user.subject !== "시스템" ? user.subject : "";
   const [deptName, setDeptName] = useState(defaultDept);
@@ -154,6 +155,9 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
     }
   };
 
+  const pendingSubCount = useMemo(() => (submissions || []).filter((s) => s.status !== "APPROVED").length, [submissions]);
+  const openFbCount = useMemo(() => (feedbacks || []).filter((f) => f.status !== "RESOLVED").length, [feedbacks]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {isAdmin && (
@@ -169,6 +173,38 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
         />
       )}
 
+      {isAdmin && (
+        <div
+          className="card"
+          style={{
+            padding: "10px 14px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 8,
+            background: "var(--surface-alt)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <b style={{ fontSize: 13.5 }}>교과부장 시수 취합 · 가편성 피드백</b>
+            <span className="badge badge-gray">시수 제출 {submissions.length}건</span>
+            {pendingSubCount > 0 && <span className="badge badge-amber">미확인 {pendingSubCount}건</span>}
+            <span className={`badge ${openFbCount > 0 ? "badge-amber" : "badge-gray"}`}>
+              피드백 {openFbCount > 0 ? `미반영 ${openFbCount}건` : `${feedbacks.length}건`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setCollabOpen((v) => !v)}
+          >
+            {collabOpen ? <><ChevronUp size={13} /> 접기</> : <><ChevronDown size={13} /> 펼쳐서 확인</>}
+          </button>
+        </div>
+      )}
+
+      {(!isAdmin || collabOpen) && (
       <div className="grid-2">
         <div className="card">
           <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>교과부장 시수표 제출 · 취합 현황 ({submissions.length}건)</h3>
@@ -325,6 +361,7 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
