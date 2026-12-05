@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.3_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.3.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.4_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.4.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -173,7 +173,8 @@ go test -v ./...
   * [x] **학사일정 달력형 한글·창체 운영계획 엑셀 불러오기 & 과목 이름 맞춤 정밀화 (`v0.2.1-rc.59`):** 달력형(`일~토` 머리줄, 칸마다 `14과학의날행사`) 연간 학사일정 `.hwpx` 인식·같은 행사 연속일 기간 묶기·`3학년기말`/`1,2학년` 대상 학년 인식(`calendar_hwpx_grid.go`), 창의적 체험활동 운영계획 `.xlsx`(학교마다 칸 순서가 달라도 `날짜`·`내용` 머리줄로 찾음)를 교시·대상 학년·영역과 함께 주중·월중 행사 미리보기로 등록(`calendar_activity_xlsx.go`, `/api/calendar/parse-activity-xlsx`), 4단계 과목별 교사 빠른 생성 1·2학기 탭 분리·창체·자유학기·학교자율시간 제외(`curriculumTeacherRows.js`), `특수학급`이 `수학`으로 잡히던 과목 이름 포함 비교를 앞·뒤 일치로 바꿈(`subjectNameMatches`), 대량 일괄 등록 ID 충돌 방지 시퀀스 보강
   * [x] **정식 릴리즈 안정화 · 수동 드래그 편성 · 다음 학년도 준비실 · 업데이트 재기동 보강 (`v0.2.2`):** 반 배정표 교사 드래그앤드롭·학년 일괄 드롭·1클릭 브러시·지우개(`ExpertClassBoardCard.jsx`), 소규모학교용 수동 드래그 시간표 편성기(`ManualTimetablePalette.jsx`, `BaseTimetableGrid.jsx`), 암호화 백업 PC 저장·외부 파일 복원 및 새 학년도(1학기) 전환 마법사(`NewYearRolloverModal.jsx`), 운영 DB와 격리된 다음 학년도 준비실(`kv_records_draft` · `draft_workspace.go` · `DraftWorkspaceControls.jsx`), 교실보드 전면 뱃지화·급식 상시 노출·담임 전달 사항 전용 카드(`ClassroomBoardView.jsx`), 원클릭 업데이트 재기동 확인 92% 멈춤 수정(3.5초 `AbortController` 타임아웃·`targetVersion` 완료 판정·데스크톱 폴백·API `Cache-Control: no-store`·수동 새로고침 보조 버튼) 완료
   * [x] **업데이트 재기동 즉시 감지 및 행사 일괄 초기화 안정화 (`v0.2.3`):** 서버 프로세스 고유 실행 ID(`bootId`) 기반 재기동 즉시 감지(빠른 재시작·동일 버전 재업데이트 시 92% 멈춤 완전 해결), 주중·월중 행사 일괄 초기화 배치 SQL 최적화(`TxStore.DeleteRecords` · `ClearCollections`), Safari/WebView 유휴 연결 끊김(`Load failed`) 자동 재시도 및 한국어 오류 안내 적용 완료
-* **🔄 운영 및 현장 검증 (`v0.2.3` 정식 릴리즈):**
+  * [x] **시간표 편성 편의성 및 창체 슬롯 인라인 수정 개선 (`v0.2.4`):** 창체·자유학기 슬롯 행에서 대상 학년(`전학년/1·2·3학년`)·배정 방식(`담임 우선·무조건 담임·시수 적은 교사·학급별 직접 지정`) 즉시 인라인 수정 및 미저장 알림(`CreativeActivityBatchCard.jsx`), 관리자 화면 협업·피드백 카드 기본 접힘 정리(`TimetableWorkflowPanel.jsx`), 시간표 편성 상단 5단계 실시간 진행 상태 뱃지 및 `[← 이전 / 다음 단계 →]` 가이드 바 추가(`TimetablePlanningView.jsx`) 완료
+* **🔄 운영 및 현장 검증 (`v0.2.4` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
   * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 개인별 이동수업 시간표 생성·배포, 교무실 TV 전광판(키오스크) 전용 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 학년도 마감 아카이브 및 신학년도 이관 마법사
