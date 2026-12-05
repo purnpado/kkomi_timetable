@@ -179,7 +179,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
               style={showSchoolWide ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
               onClick={() => setShowSchoolWide((v) => !v)}
             >
-              {showSchoolWide ? "전교 평균 시수 비교 닫기" : "전교 평균 시수 비교"}
+              {showSchoolWide ? "전교 평균 시수 · 비교과 배분 닫기" : "전교 평균 시수 · 부족 교과 비교과 배분"}
             </button>
           )}
         </div>

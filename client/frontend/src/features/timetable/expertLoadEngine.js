@@ -352,16 +352,19 @@ function solveSingleMode({ mode, gradeConfigs, teachersConfig, extraDuties, prin
     if (!didSplit) break;
   }
 
-  // 4. 함께 배정할 수업(창체·동아리·스포츠클럽 등)을 시수 여유가 있는 교사에게 균등 배분
+  // 4. 함께 배정할 수업(창체·동아리·스포츠클럽 등) — 교사 수동 지정 시 우선 적용, 미지정 시 여유 교사 균등 배분
   const extraAssignments = [];
   (extraDuties || []).forEach((duty) => {
     const hrs = Math.max(0, Number(duty.hours || 0));
     if (hrs <= 0 || !(teachersConfig || []).length) return;
-    const sorted = [...teachersConfig].sort((a, b) => (teacherHours[a.id] + (credits[a.id] || 0)) - (teacherHours[b.id] + (credits[b.id] || 0)));
-    const picked = sorted[0];
+    let picked = duty.teacherId ? teachersConfig.find((t) => t.id === duty.teacherId) : null;
+    if (!picked) {
+      const sorted = [...teachersConfig].sort((a, b) => (teacherHours[a.id] + (credits[a.id] || 0)) - (teacherHours[b.id] + (credits[b.id] || 0)));
+      picked = sorted[0];
+    }
     if (picked) {
       teacherHours[picked.id] += hrs;
-      extraAssignments.push({ title: duty.title, grade: Number(duty.grade || 1), hours: hrs, teacherId: picked.id, teacherName: picked.name });
+      extraAssignments.push({ id: duty.id, title: duty.title, grade: Number(duty.grade || 1), hours: hrs, teacherId: picked.id, teacherName: picked.name });
     }
   });
 

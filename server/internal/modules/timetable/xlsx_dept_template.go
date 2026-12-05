@@ -219,6 +219,28 @@ func buildDeptRows(data deptTemplateData, subj string) ([]deptRowSeed, []protoco
 			BlockHours: defBlk,
 		})
 	}
+	// 일과계가 부족 교과에 먼저 배정한 비교과(창체·자유학기 등) 시수 입력 행 자동 추가
+	for _, ex := range data.Config.DeptDistributedExtras[subj] {
+		title := strings.TrimSpace(ex.Title)
+		if title == "" || ex.Hours <= 0 {
+			continue
+		}
+		exGrade := ex.Grade
+		if exGrade < 1 || exGrade > 3 {
+			exGrade = spareGrade
+		}
+		exShort := title
+		if runes := []rune(title); len(runes) > 3 {
+			exShort = string(runes[:3])
+		}
+		rows = append(rows, deptRowSeed{
+			Grade:      exGrade,
+			Subject:    title,
+			Short:      exShort,
+			BlockHours: 1,
+			SimGroup:   fmt.Sprintf("비교과 배정(%dh)", ex.Hours),
+		})
+	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if (rows[i].TeacherName == "") != (rows[j].TeacherName == "") {
 			return rows[i].TeacherName != ""
@@ -320,6 +342,13 @@ func writeDeptSubjectSheet(f *excelize.File, sheet string, data deptTemplateData
 	infoText := fmt.Sprintf("※ 학년별 학급수: 1학년 %d반 · 2학년 %d반 · 3학년 %d반", data.Config.GradeClassCounts[1], data.Config.GradeClassCounts[2], data.Config.GradeClassCounts[3])
 	if hasCurr {
 		infoText += fmt.Sprintf("  |  편제 반당 기준시수: 1학 %d시간 · 2학 %d시간 · 3학 %d시간", curr.GradeHours[1], curr.GradeHours[2], curr.GradeHours[3])
+	}
+	if extras := data.Config.DeptDistributedExtras[subj]; len(extras) > 0 {
+		var exLabels []string
+		for _, ex := range extras {
+			exLabels = append(exLabels, fmt.Sprintf("%s(%d학 %dh)", ex.Title, ex.Grade, ex.Hours))
+		}
+		infoText += "  |  일과계 배정 비교과: " + strings.Join(exLabels, ", ")
 	}
 	_ = f.SetCellValue(sheet, "A2", infoText)
 

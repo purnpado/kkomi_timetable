@@ -198,14 +198,14 @@ export default function ExpertLoadSimulator({
   const currentPlan = useMemo(() => {
     const autoBase = plans[activeMode] || plans.EVEN_HOURS;
     if (manualEdits) {
-      return buildCustomPlanFromAssignments(manualEdits, autoBase, teachersConfig, "직접 배정");
+      return buildCustomPlanFromAssignments(manualEdits, autoBase, teachersConfig, "직접 배정", extraDuties);
     }
     if (useAutoPlan && autoBase) return autoBase;
     if (Object.keys(savedAssignments).length > 0) {
-      return buildCustomPlanFromAssignments(savedAssignments, autoBase, teachersConfig, "등록된 배정");
+      return buildCustomPlanFromAssignments(savedAssignments, autoBase, teachersConfig, "등록된 배정", extraDuties);
     }
-    return buildCustomPlanFromAssignments({}, autoBase, teachersConfig, "미배정 (빈칸 배포)");
-  }, [plans, activeMode, manualEdits, useAutoPlan, savedAssignments, teachersConfig]);
+    return buildCustomPlanFromAssignments({}, autoBase, teachersConfig, "미배정 (빈칸 배포)", extraDuties);
+  }, [plans, activeMode, manualEdits, useAutoPlan, savedAssignments, teachersConfig, extraDuties]);
 
   const teacherPaletteMap = useMemo(() => {
     const map = {};
@@ -341,6 +341,7 @@ export default function ExpertLoadSimulator({
           activeMode={activeMode}
           setActiveMode={setActiveMode}
           extraDuties={extraDuties}
+          onChangeExtraTeacher={(dutyId, teacherId) => setExtraDuties((prev) => prev.map((d) => (d.id === dutyId ? { ...d, teacherId } : d)))}
           gradeConfigs={gradeConfigs}
           teachersConfig={teachersConfig}
           teacherPaletteMap={teacherPaletteMap}

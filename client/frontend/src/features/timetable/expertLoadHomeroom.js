@@ -191,11 +191,11 @@ export function extractSubjectAssignments(existingLoads, subject) {
 }
 
 // buildCustomPlanFromAssignments는 빈칸(미배정) 또는 수동 입력된 반 배정 맵으로 교사별 시수 통계를 재계산합니다.
-export function buildCustomPlanFromAssignments(assignments, basePlan, teachersConfig, label) {
+export function buildCustomPlanFromAssignments(assignments, basePlan, teachersConfig, label, extraDuties = []) {
   const byTeacher = {};
   (teachersConfig || []).forEach((t) => {
     const care = Number(t.homeroomCare || 0) + Number(t.positionCare || 0) + Number(t.headCare || 0) + Number(t.otherCare || 0);
-    byTeacher[t.id] = { teacher: t, byGrade: { 1: 0, 2: 0, 3: 0 }, totalSum: 0, care, target: 16, gradeCount: 0, classCount: 0, splitCount: 0, prepLoad: 0 };
+    byTeacher[t.id] = { teacher: t, byGrade: { 1: 0, 2: 0, 3: 0 }, extraHrs: 0, totalSum: 0, care, target: 16, gradeCount: 0, classCount: 0, splitCount: 0, prepLoad: 0 };
   });
   Object.entries(assignments || {}).forEach(([cls, parts]) => {
     const g = Number(String(cls).split("-")[0] || 0);
@@ -210,6 +210,20 @@ export function buildCustomPlanFromAssignments(assignments, basePlan, teachersCo
       if (isSplit) st.splitCount += 1;
     });
   });
+  // 일과계 배정 비교과(창체 등) 담당 교사 반영 (수동 지정 우선, 미지정 시 basePlan 자동 배정 유지)
+  const extraAssignments = [];
+  (extraDuties || []).forEach((duty, idx) => {
+    const hrs = Math.max(0, Number(duty.hours || 0));
+    if (hrs <= 0) return;
+    const baseMatch = (basePlan?.extraAssignments || []).find((e) => (duty.id && e.id === duty.id) || (e.title === duty.title && Number(e.grade) === Number(duty.grade || 1))) || (basePlan?.extraAssignments || [])[idx];
+    const tid = duty.teacherId || baseMatch?.teacherId || "";
+    const st = byTeacher[tid];
+    if (st) {
+      st.extraHrs += hrs;
+      st.totalSum += hrs;
+      extraAssignments.push({ id: duty.id, title: duty.title, grade: Number(duty.grade || 1), hours: hrs, teacherId: tid, teacherName: st.teacher.name });
+    }
+  });
   const stats = Object.values(byTeacher).map((st) => {
     const gCnt = [1, 2, 3].filter((g) => st.byGrade[g] > 0).length;
     return { ...st, gradeCount: gCnt, prepLoad: gCnt * 4 + st.classCount };
@@ -220,6 +234,7 @@ export function buildCustomPlanFromAssignments(assignments, basePlan, teachersCo
     ...(basePlan || {}),
     meta: { key: label, label },
     assignments: assignments || {},
+    extraAssignments,
     perTeacherStats: stats,
     metrics: {
       ...(basePlan?.metrics || {}),

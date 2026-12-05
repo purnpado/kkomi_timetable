@@ -13,6 +13,7 @@ export default function ExpertClassBoardCard({
   activeMode,
   setActiveMode,
   extraDuties,
+  onChangeExtraTeacher,
   gradeConfigs,
   teachersConfig,
   teacherPaletteMap,
@@ -136,11 +137,29 @@ export default function ExpertClassBoardCard({
       </div>
 
       {extraDuties.length > 0 && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "7px 10px", marginBottom: 8, borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c", fontSize: 12 }}>
-          <b style={{ color: "#b4690e" }}>일과계 배정 비교과:</b>
-          {extraDuties.map((d) => (
-            <span key={d.id} className="badge badge-amber">{d.title} ({d.grade}학년 {d.hours}h)</span>
-          ))}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "8px 10px", marginBottom: 8, borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c", fontSize: 12 }}>
+          <b style={{ color: "#b4690e" }}>일과계 배정 비교과 (담당 교사 선택):</b>
+          {extraDuties.map((d) => {
+            const autoAssigned = (currentPlan?.extraAssignments || []).find((e) => (d.id && e.id === d.id) || (e.title === d.title && Number(e.grade) === Number(d.grade || 1)));
+            return (
+              <span key={d.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#fff", border: "1px solid #f59f00", borderRadius: 8, padding: "2px 6px" }}>
+                <span style={{ fontWeight: 700, color: "#9c4221" }}>{d.title} ({d.grade}학 {d.hours}h)</span>
+                {onChangeExtraTeacher && (
+                  <select
+                    aria-label={`${d.title} 담당 교사`}
+                    value={d.teacherId || ""}
+                    onChange={(e) => onChangeExtraTeacher(d.id, e.target.value)}
+                    style={{ fontSize: 11.5, padding: "1px 4px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff" }}
+                  >
+                    <option value="">자동({autoAssigned?.teacherName || "여유 교사"})</option>
+                    {(teachersConfig || []).map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
 
