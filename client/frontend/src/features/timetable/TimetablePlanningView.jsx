@@ -204,7 +204,7 @@ export default function TimetablePlanningView({
             borderColor: "#fed7aa",
           }}
         >
-          <StepProgressTrack steps={STEP_FLOW} activeKey={subTab} onSelect={setSubTab} />
+          <StepProgressTrack steps={PLANNING_STEPS} activeKey={subTab} onSelect={setSubTab} />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
             <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
