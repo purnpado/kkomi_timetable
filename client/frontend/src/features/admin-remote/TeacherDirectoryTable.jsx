@@ -8,6 +8,7 @@ import {
   isSubstituteExcluded,
 } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import AppTooltip from "../../components/ui/AppTooltip";
 import { renderItinerantBadge } from "./TeacherItinerantField";
 
@@ -120,7 +121,7 @@ export default function TeacherDirectoryTable({
                       />
                     </td>
                   )}
-                  <td><b>{t.name}</b> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span></td>
+                  <td><TeacherNameTrigger teacher={t} /> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span></td>
                   <td>
                     <span className={`badge ${effType === "SUBJECT" ? "badge-blue" : effType === "SPECIAL" ? "badge-amber" : "badge-gray"}`} style={{ marginRight: 5 }}>
                       {meta.shortLabel}

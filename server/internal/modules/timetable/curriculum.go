@@ -130,14 +130,27 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		}
 	}
 
+	minItinerantDays := func(ld protocol.TeachingLoad) int {
+		minDays := 0
+		for _, tid := range protocol.AllLoadTeachers(ld) {
+			if n := len(tMap[tid].ItinerantDays); n > 0 && n < 5 {
+				if minDays == 0 || n < minDays {
+					minDays = n
+				}
+			}
+		}
+		return minDays
+	}
+
 	sort.SliceStable(units, func(i, j int) bool {
 		score := func(u allocUnit) int {
 			p := 0
 			if u.Load.SimultaneousGroup != "" {
 				p += 120
 			}
-			if len(tMap[u.Load.TeacherID].ItinerantDays) > 0 {
-				p += 80
+			// 순회교사(주교사·코티칭 포함) 최우선 배치: 출강 요일이 적을수록 더 높은 우선순위 부여
+			if itDays := minItinerantDays(u.Load); itDays > 0 {
+				p += 160 + (5-itDays)*30
 			}
 			if u.Hours >= 2 {
 				p += 50
@@ -288,6 +301,17 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 	}
 
 	// 3. FET 방식 다단계 재귀적 교환(Ejection Chain) 복구 + 불가능 시수 역추적 진단 (전체 3초 시간 상한 보장)
+	// 순회교사(출강 요일 제한) 미배정 수업을 최우선 복구 대상으로 정렬
+	sort.SliceStable(unplaced, func(i, j int) bool {
+		di, dj := minItinerantDays(unplaced[i].Load), minItinerantDays(unplaced[j].Load)
+		if (di > 0) != (dj > 0) {
+			return di > 0
+		}
+		if di != dj {
+			return di < dj
+		}
+		return st.teacherTotalTarget[unplaced[i].Load.TeacherID] > st.teacherTotalTarget[unplaced[j].Load.TeacherID]
+	})
 	fetDeadline := time.Now().Add(3 * time.Second)
 	var remainingUnplaced []allocUnit
 	ejectionRepairedCount := 0

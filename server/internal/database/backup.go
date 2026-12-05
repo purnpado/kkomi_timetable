@@ -131,6 +131,9 @@ func (s *Store) RestoreEncryptedBackup(fileName string) (preBackupPath string, r
 		return "", 0, errors.New("백업 파일에 교사 계정 정보가 없어 복원할 수 없습니다")
 	}
 
+	// 복원 직전 현재 시스템 절대관리자(purnpadosori/admin) 계정 보존용 스냅샷 확보
+	savedAdmin := captureSystemAdmin(s)
+
 	// 복원 직전 현재 상태를 반드시 먼저 백업 (실패 시 복원 중단)
 	preBackupPath, err = s.ExportEncryptedBackup("pre_restore")
 	if err != nil {
@@ -163,6 +166,9 @@ func (s *Store) RestoreEncryptedBackup(fileName string) (preBackupPath string, r
 		}
 		return nil
 	})
+	if err == nil {
+		ensureSystemAdminPreserved(s, savedAdmin)
+	}
 	if err != nil {
 		return preBackupPath, 0, err
 	}

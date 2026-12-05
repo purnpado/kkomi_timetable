@@ -16,6 +16,7 @@ import UserGuideModal from "./components/ui/UserGuideModal";
 import { DraftWorkspaceBanner, DraftWorkspaceModal, DraftWorkspaceTopButton, useDraftWorkspaceState } from "./components/ui/DraftWorkspaceControls";
 import PartnerAgreementBanner from "./components/ui/PartnerAgreementBanner";
 import ToastHub from "./components/ui/ToastHub";
+import TeacherProfileModal from "./components/ui/TeacherProfileModal";
 import ApprovalModal from "./components/ui/ApprovalModal";
 import CommandPalette from "./components/ui/CommandPalette";
 import SideDockWidget from "./components/ui/SideDockWidget";
@@ -473,16 +474,7 @@ export default function App() {
           onNavigate={setActiveTab}
         />
         <DemoFeedbackWidget serverUrl={serverUrl} user={user} activeTab={activeTab} serverVersion={summary?.serverVersion || ""} onNotify={pushToast} />
-        <ToastHub
-          toasts={toasts}
-          queuedAlerts={queuedAlerts}
-          inClassStatus={inClassStatus}
-          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
-          onFlushQueue={() => {
-            setToasts((prev) => [...prev, ...queuedAlerts]);
-            setQueuedAlerts([]);
-          }}
-        />
+        <ToastHub toasts={toasts} queuedAlerts={queuedAlerts} inClassStatus={inClassStatus} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} onFlushQueue={() => { setToasts((prev) => [...prev, ...queuedAlerts]); setQueuedAlerts([]); }} onClearQueue={() => setQueuedAlerts([])} onNavigate={handleNavigate} />
       </div>
     );
   };
@@ -490,6 +482,7 @@ export default function App() {
   return (
     <AppTooltipProvider>
       {renderMainContent()}
+      <TeacherProfileModal teachers={teachers} cells={cells} onNavigate={handleNavigate} />
       <UpdateProgressModal state={updateProgress} onClose={() => setUpdateProgress({ open: false })} />
       <UserGuideModal open={guideOpen} onOpenChange={setGuideOpen} activeTab={activeTab} serverUrl={serverUrl} user={user} onNotify={pushToast} />
       <DraftWorkspaceModal ws={draftWs} serverUrl={serverUrl} user={user} onRefresh={() => loadAllData(serverUrl, user)} onNotify={pushToast} />

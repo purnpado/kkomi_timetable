@@ -152,43 +152,15 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		return backupPath, nil
 
 	case ResetModeDemoSeed:
-		// 체험 데이터 초기화 시 현재 시스템 절대관리자(purnpadosori/admin)의 비밀번호 해시를 보존합니다.
-		var savedAdminHash string
-		var savedAdminMustChange bool
-		if curTeachers, tErr := LoadCollection[protocol.Teacher](s, "teachers"); tErr == nil {
-			for _, tc := range curTeachers {
-				u := strings.ToLower(strings.TrimSpace(tc.Username))
-				if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
-					savedAdminHash = tc.PasswordHash
-					savedAdminMustChange = tc.MustChangePassword
-					break
-				}
-			}
-		}
-		restoreAdminPassword := func() {
-			_ = upgradeLegacyAdminIfNeeded(s)
-			if savedAdminHash == "" {
-				return
-			}
-			if list, lErr := LoadCollection[protocol.Teacher](s, "teachers"); lErr == nil {
-				for _, tc := range list {
-					u := strings.ToLower(strings.TrimSpace(tc.Username))
-					if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
-						tc.PasswordHash = savedAdminHash
-						tc.MustChangePassword = savedAdminMustChange
-						_ = s.SaveRecord("teachers", tc.ID, tc)
-						break
-					}
-				}
-			}
-		}
+		// 체험 데이터 초기화 시 현재 시스템 절대관리자(purnpadosori/admin) 계정 자체와 비밀번호 해시를 보존합니다.
+		savedAdmin := captureSystemAdmin(s)
 
 		// 체험 서버 기준 스냅샷(backups/demo_golden.kbackup)이 있으면 24학급 풀 데이터셋 상태로 100% 복원
 		if backupDir, bErr := pathutil.BackupDir(); bErr == nil {
 			goldenPath := pathutil.SafeJoin(backupDir, "demo_golden.kbackup")
 			if info, statErr := os.Stat(goldenPath); statErr == nil && !info.IsDir() {
 				if _, _, rErr := s.RestoreEncryptedBackup("demo_golden.kbackup"); rErr == nil {
-					restoreAdminPassword()
+					ensureSystemAdminPreserved(s, savedAdmin)
 					return backupPath, nil
 				}
 			}
@@ -203,7 +175,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		if err := SeedIfEmpty(s); err != nil {
 			return backupPath, err
 		}
-		restoreAdminPassword()
+		ensureSystemAdminPreserved(s, savedAdmin)
 		return backupPath, nil
 
 	default:
@@ -253,5 +225,58 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 			return backupPath, err
 		}
 		return backupPath, nil
+	}
+}
+
+// captureSystemAdmin은 복원·초기화 직전 현재 DB의 시스템 절대관리자(purnpadosori/admin) 계정을 스냅샷합니다.
+func captureSystemAdmin(s *Store) *protocol.Teacher {
+	list, err := LoadCollection[protocol.Teacher](s, "teachers")
+	if err != nil {
+		return nil
+	}
+	for _, tc := range list {
+		u := strings.ToLower(strings.TrimSpace(tc.Username))
+		if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
+			copied := tc
+			return &copied
+		}
+	}
+	return nil
+}
+
+// ensureSystemAdminPreserved는 백업·체험 복원 후 시스템 절대관리자(purnpadosori/admin)가
+// 백업 파일에 빠져 있더라도 절대 사라지지 않도록 복구·보장하고 기존 비밀번호 해시를 유지합니다.
+func ensureSystemAdminPreserved(s *Store, saved *protocol.Teacher) {
+	_ = upgradeLegacyAdminIfNeeded(s)
+	list, err := LoadCollection[protocol.Teacher](s, "teachers")
+	if err != nil {
+		return
+	}
+	for _, tc := range list {
+		u := strings.ToLower(strings.TrimSpace(tc.Username))
+		if protocol.IsSystemAdminAccount(tc) || u == "purnpadosori" || u == "admin" {
+			if saved != nil && saved.PasswordHash != "" {
+				tc.PasswordHash = saved.PasswordHash
+				tc.MustChangePassword = saved.MustChangePassword
+				_ = s.SaveRecord("teachers", tc.ID, tc)
+			}
+			return
+		}
+	}
+	// 복원된 스냅샷에 시스템 절대관리자가 아예 없으면 기존 계정 또는 기본 계정을 즉시 복구
+	if saved != nil {
+		rec := *saved
+		if rec.ID == "" {
+			rec.ID = "t01"
+		}
+		if strings.TrimSpace(os.Getenv("KKOMI_DEMO_PUBLIC")) == "1" {
+			rec.Username = "purnpadosori"
+		}
+		_ = s.SaveRecord("teachers", rec.ID, rec)
+		return
+	}
+	if hashBytes, hErr := bcrypt.GenerateFromPassword([]byte("1234"), BcryptCost()); hErr == nil {
+		admin := buildDefaultAdmin(string(hashBytes))
+		_ = s.SaveRecord("teachers", admin.ID, admin)
 	}
 }

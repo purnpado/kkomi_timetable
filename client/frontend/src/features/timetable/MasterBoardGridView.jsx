@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FileSpreadsheet, Grid3x3, Keyboard, Printer, Search, Users } from "lucide-react";
 import { hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const PRINT_PACKS = [
@@ -279,7 +280,7 @@ export default function MasterBoardGridView({
                       {row.label}
                     </button>
                   ) : (
-                    <b>{row.label}</b>
+                    <TeacherNameTrigger teacherId={row.id} name={row.label} />
                   )}
                   {row.sub && <span style={{ fontSize: 10, color: "#64748b", marginLeft: 4 }}>{row.sub}</span>}
                 </th>

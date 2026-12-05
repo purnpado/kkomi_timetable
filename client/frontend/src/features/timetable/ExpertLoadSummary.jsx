@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { CheckCircle2, Printer, Send } from "lucide-react";
 import { printDesktopWindow } from "../../events/eventStore";
 import { renderItinerantBadge } from "../admin-remote/TeacherItinerantField";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
 
 // ExpertLoadSummary는 전문가 모드 배정안의 교사별 요약표, 시수 스택 막대그래프,
@@ -68,7 +69,7 @@ export default function ExpertLoadSummary({
                   <tr key={st.teacher.id} style={{ fontVariantNumeric: "tabular-nums" }}>
                     <td>
                       <span className="badge" style={{ background: pal.bg, color: pal.text, border: `1px solid ${pal.border}` }}>
-                        {st.teacher.name}
+                        <TeacherNameTrigger teacher={st.teacher} />
                       </span>
                     </td>
                     <td>{renderItinerantBadge(st.teacher)}</td>
@@ -100,7 +101,7 @@ export default function ExpertLoadSummary({
             const carePct = Math.round((st.care / maxBarHours) * 100);
             return (
               <div key={st.teacher.id} style={{ display: "grid", gridTemplateColumns: "92px 1fr 90px", alignItems: "center", gap: 8, fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
-                <b>{st.teacher.name}</b>
+                <TeacherNameTrigger teacher={st.teacher} />
                 <div style={{ height: 14, background: "#f1f5f9", borderRadius: 999, overflow: "hidden", display: "flex" }}>
                   <div style={{ width: `${subjPct}%`, background: pal.strip, height: "100%" }} title={`본교 수업 ${st.totalSum}시간`} />
                   {carePct > 0 && (

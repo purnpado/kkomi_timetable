@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, Download, Plus, Save, Sparkles, Trash2, Upload
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { FoldCard, HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
@@ -16,7 +17,7 @@ const DAY_LABELS = [{ key: 1, label: "월" }, { key: 2, label: "화" }, { key: 3
 // [학급수·요일별 기준시수·교과교실 설정], [교사별 시수표 매트릭스], [엑셀 일괄 입출력], [시수 기반 자동 편성]을 통합 제공합니다.
 export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpenSetup, onOpenWorkflow, onRefresh, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
-  const [subMode, setSubMode] = useState(isAdmin ? "EXPERT" : "EXPERT"); // EXPERT | SIMPLE
+  const [subMode, setSubMode] = useState(isAdmin ? "EXTRA_BALANCE" : "EXPERT"); // EXTRA_BALANCE | EXPERT | SIMPLE
   const [config, setConfig] = useState(null);
   const [loads, setLoads] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -26,7 +27,6 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
   const [clearBeforeGen, setClearBeforeGen] = useState(true);
   const [autoGenReport, setAutoGenReport] = useState(null);
   const [handedDept, setHandedDept] = useState(null); // { subject, extras, nonce }
-  const [showSchoolWide, setShowSchoolWide] = useState(false);
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const regularTeachers = useMemo(() => {
@@ -164,22 +164,17 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="toolbar-strip no-print">
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {isAdmin && (
+            <button type="button" className={`btn btn-sm ${subMode === "EXTRA_BALANCE" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXTRA_BALANCE")}>
+              ① 비교과 선배정 (부족 교과)
+            </button>
+          )}
           <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
-            <Sparkles size={13} /> 교과별 시수 배분
+            <Sparkles size={13} /> {isAdmin ? "② 교과별 시수 배정·제출" : "교과별 시수 배정·제출"}
           </button>
           {isAdmin && (
             <button type="button" className={`btn btn-sm ${subMode === "SIMPLE" ? "btn-primary" : ""}`} onClick={() => setSubMode("SIMPLE")}>
-              전체 시수표 ({loads.length}건)
-            </button>
-          )}
-          {isAdmin && subMode === "EXPERT" && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={showSchoolWide ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
-              onClick={() => setShowSchoolWide((v) => !v)}
-            >
-              {showSchoolWide ? "전교 평균 시수 · 비교과 배분 닫기" : "전교 평균 시수 · 부족 교과 비교과 배분"}
+              ③ 전체 시수표 ({loads.length}건)
             </button>
           )}
         </div>
@@ -188,31 +183,28 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
             <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>편제표·학급 설정</button>
           )}
           {isAdmin && onOpenWorkflow && (
-            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>창체·자율 일괄배정</button>
+            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>2. 창체·협업 고정</button>
           )}
         </div>
       </div>
 
-      {subMode === "EXPERT" || !isAdmin ? (
-        <>
-          {isAdmin && showSchoolWide && (
-            <SchoolWideExtraBalancePanel
-              serverUrl={serverUrl}
-              user={user}
-              config={config}
-              teachers={regularTeachers}
-              defaultOpen
-              onSaved={fetchCurriculum}
-              onNotify={onNotify}
-              onHandOffDept={(subject, extras) => {
-                setHandedDept({ subject, extras, nonce: Date.now() });
-                setShowSchoolWide(false);
-                onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 비교과 시수 ${extras.reduce((s, x) => s + Number(x.hours || 0), 0)}시간이 반영되었습니다.`);
-              }}
-            />
-          )}
-          <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} externalLoads={loads} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
-        </>
+      {isAdmin && subMode === "EXTRA_BALANCE" ? (
+        <SchoolWideExtraBalancePanel
+          serverUrl={serverUrl}
+          user={user}
+          config={config}
+          teachers={regularTeachers}
+          defaultOpen
+          onSaved={() => { fetchCurriculum(); setSubMode("EXPERT"); }}
+          onNotify={onNotify}
+          onHandOffDept={(subject, extras) => {
+            setHandedDept({ subject, extras, nonce: Date.now() });
+            setSubMode("EXPERT");
+            onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 비교과 시수 ${extras.reduce((s, x) => s + Number(x.hours || 0), 0)}시간이 반영되었습니다.`);
+          }}
+        />
+      ) : subMode === "EXPERT" || !isAdmin ? (
+        <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} externalLoads={loads} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
       ) : (
         <>
           <FoldCard title="학교 기준 설정 (학급수 · 요일별 기준시수 · 교과교실)" summary={`1~3학년 ${[1, 2, 3].map((g) => `${g}학 ${config.gradeClassCounts?.[g] || 0}반`).join("·")} · 특별실 ${(config.specialRooms || []).length}실`} defaultOpen={false}>
@@ -468,7 +460,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                   {loads.map((ld) => (
                     <tr key={ld.id}>
                       <td>{ld.grade}학년</td>
-                      <td><b>{ld.teacherName}</b></td>
+                      <td><TeacherNameTrigger teacherId={ld.teacherId} name={ld.teacherName} /></td>
                       <td>{ld.subject} ({ld.shortSubject})</td>
                       <td>{ld.dedicatedRoom || "학급교실"}</td>
                       <td>{ld.blockHours >= 2 ? `${ld.blockHours}연강` : "단시수"}{ld.simultaneousGroup ? ` · ${ld.simultaneousGroup}` : ""}</td>
