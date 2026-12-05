@@ -77,7 +77,7 @@ export default function SidebarNav({
     <aside className={`sidebar no-print ${mobileOpen ? "mobile-open" : ""}`}>
       <div className="brand-box">
         <img
-          src="/kkomi-pixel-wink.jpg"
+          src="./kkomi-pixel-wink.jpg"
           alt="꼬미시간 로고"
           style={{ width: 42, height: 42, borderRadius: 13, objectFit: "cover", flexShrink: 0, border: "2px solid #fff", imageRendering: "pixelated", boxShadow: "0 4px 10px rgba(255,123,71,0.18)" }}
         />

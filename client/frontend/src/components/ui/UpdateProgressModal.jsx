@@ -54,7 +54,7 @@ export default function UpdateProgressModal({ state, onClose }) {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <img
-            src="/kkomi-pixel-study.jpg"
+            src="./kkomi-pixel-study.jpg"
             alt="꼬미 업데이트"
             style={{ width: 54, height: 54, borderRadius: 15, objectFit: "cover", flexShrink: 0, border: "2px solid #e0e7ff" }}
           />

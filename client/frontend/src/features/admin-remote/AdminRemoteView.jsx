@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, Database, MessageSquareText, RotateCcw, Trash2, UploadCloud, UserCog, Users } from "lucide-react";
-import { apiFetch, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
+import { AlertTriangle, Database, Download, MessageSquareText, RotateCcw, Sparkles, Trash2, Upload, UploadCloud, UserCog, Users } from "lucide-react";
+import { apiFetch, getAuthToken, isFacultyTeacher, isSystemAdminAccount } from "../../events/eventStore";
+import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import TeacherManagerCard from "./TeacherManagerCard";
 import RoleMatrixPanel from "./RoleMatrixPanel";
 import BackupScheduleCard from "./BackupScheduleCard";
 import UpdateChannelPanel from "./UpdateChannelPanel";
 import DemoFeedbackAdminPanel from "./DemoFeedbackAdminPanel";
+import NewYearRolloverModal from "./NewYearRolloverModal";
 
 // AdminRemoteView는 최고관리자(MASTER)의 교사 관리, RBAC 권한 매트릭스·인계,
 // 전체 시스템 초기화, 원격 DB 암호화 백업·복원 및 Gitea/GitHub 자동 업데이트 채널 관리를 담당합니다.
@@ -24,6 +26,8 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
   const [confirmDeleteFiles, setConfirmDeleteFiles] = useState([]);
   const [selectedBackups, setSelectedBackups] = useState([]);
   const [confirmResetMode, setConfirmResetMode] = useState("");
+  const [rolloverOpen, setRolloverOpen] = useState(false);
+  const [uploadingBackup, setUploadingBackup] = useState(false);
 
   const deletableBackups = useMemo(() => backups.filter((b) => b !== "demo_golden.kbackup"), [backups]);
   const allDeletableSelected = deletableBackups.length > 0 && deletableBackups.every((b) => selectedBackups.includes(b));
@@ -54,6 +58,36 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
       loadBackups();
     } catch (err) {
       onNotify("백업 실패", err.message, true);
+    }
+  };
+
+  const handleDownloadBackup = (fileName) => {
+    downloadAuthenticatedFile(
+      serverUrl,
+      `/api/system/backups/download?file=${encodeURIComponent(fileName)}`,
+      fileName
+    ).catch((err) => onNotify("백업 파일 PC 저장 실패", err.message, true));
+  };
+
+  const handleUploadBackupFile = async (file) => {
+    if (!file || uploadingBackup) return;
+    setUploadingBackup(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const token = getAuthToken();
+      const headers = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      else if (user?.id) headers["X-User-ID"] = user.id;
+      const resp = await fetch(`${serverUrl}/api/system/backups/upload`, { method: "POST", headers, body: fd });
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(res.error || "백업 파일 업로드 실패");
+      onNotify("백업 파일 업로드 완료", `${res.fileName} 검증 완료! 목록에서 [복원]을 눌러 적용할 수 있습니다.`);
+      loadBackups();
+    } catch (err) {
+      onNotify("백업 파일 업로드 실패", err.message, true);
+    } finally {
+      setUploadingBackup(false);
     }
   };
 
@@ -236,6 +270,27 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
               )}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {!demoRestricted && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setRolloverOpen(true)}>
+                  <Sparkles size={12} /> 새 학년도(1학기) 전환 마법사
+                </button>
+              )}
+              {!demoRestricted && (
+                <label className="btn btn-sm" style={{ cursor: uploadingBackup ? "wait" : "pointer" }}>
+                  <Upload size={12} /> {uploadingBackup ? "업로드 중..." : "PC 백업 올리기 (.kbackup)"}
+                  <input
+                    type="file"
+                    accept=".kbackup"
+                    style={{ display: "none" }}
+                    disabled={uploadingBackup}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadBackupFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
               {!demoRestricted && selectedBackups.length > 0 && (
                 <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDeleteFiles(selectedBackups)}>
                   <Trash2 size={12} /> 선택 삭제 ({selectedBackups.length}개)
@@ -267,6 +322,9 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
                       {isGolden && <span className="badge badge-blue">기준 스냅샷 (삭제 보호)</span>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                      <button type="button" className="btn btn-sm" onClick={() => handleDownloadBackup(b)} title="이 암호화 백업 파일을 내 PC에 저장합니다">
+                        <Download size={12} /> PC 저장
+                      </button>
                       <button type="button" className="btn btn-sm" disabled={demoRestricted} onClick={() => setConfirmRestoreFile(b)}>
                         <RotateCcw size={12} /> 복원
                       </button>
@@ -339,6 +397,19 @@ export default function AdminRemoteView({ serverUrl, serverVersion = "", user, t
         }
         confirmLabel={confirmDeleteFiles.length > 1 ? `${confirmDeleteFiles.length}개 영구 삭제` : "영구 삭제"}
         onConfirm={() => handleDeleteBackups(confirmDeleteFiles)}
+      />
+
+      <NewYearRolloverModal
+        open={rolloverOpen}
+        onOpenChange={setRolloverOpen}
+        serverUrl={serverUrl}
+        user={user}
+        schoolConfig={schoolConfig}
+        onCompleted={() => {
+          loadBackups();
+          onRefresh?.();
+        }}
+        onNotify={onNotify}
       />
     </Tabs.Root>
   );

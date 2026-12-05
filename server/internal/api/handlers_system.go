@@ -3,8 +3,10 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"kkomi-timetable/pkg/protocol"
@@ -157,6 +159,67 @@ func (a *ServerApp) handleRestoreBackup(w http.ResponseWriter, r *http.Request) 
 		"fileName":      body.FileName,
 		"restoredCount": cnt,
 		"preBackupFile": preBackup,
+	})
+}
+
+// handleDownloadBackup은 서버의 .kbackup 암호화 백업 파일을 관리자 PC로 직접 내려받습니다.
+func (a *ServerApp) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET 요청만 허용됩니다")
+		return
+	}
+	if _, ok := a.requireRole(w, r, protocol.RoleMaster); !ok {
+		return
+	}
+	fileName := strings.TrimSpace(r.URL.Query().Get("file"))
+	raw, cleanName, err := a.Store.ReadBackupBytes(fileName)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"; filename*=UTF-8''%s", cleanName, url.PathEscape(cleanName)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+// handleUploadBackup은 관리자 PC에 보관해 둔 .kbackup 파일을 업로드·검증해 백업 목록에 추가합니다.
+func (a *ServerApp) handleUploadBackup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleMaster)
+	if !ok {
+		return
+	}
+	if isPublicDemoMode() && !protocol.IsSystemAdminAccount(*actor) {
+		writeError(w, http.StatusForbidden, "공개 체험 서버에서는 시스템 절대관리자(admin) 계정만 백업 업로드를 실행할 수 있습니다")
+		return
+	}
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, "업로드 파일 파싱 실패: "+err.Error())
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "백업 파일(file)이 첨부되지 않았습니다")
+		return
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(file, 64<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	savedName, err := a.Store.SaveUploadedBackup(header.Filename, raw)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":   "백업 파일 업로드 및 무결성 검증이 완료되었습니다",
+		"fileName": savedName,
 	})
 }
 

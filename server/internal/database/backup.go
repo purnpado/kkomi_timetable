@@ -192,3 +192,55 @@ func (s *Store) DeleteBackup(fileName string) error {
 	}
 	return nil
 }
+
+// ReadBackupBytes는 지정된 암호화 백업(.kbackup) 파일을 내 PC 다운로드용 바이트로 안전하게 읽어옵니다.
+func (s *Store) ReadBackupBytes(fileName string) ([]byte, string, error) {
+	cleanName := filepath.Base(strings.TrimSpace(fileName))
+	if cleanName == "" || cleanName == "." || cleanName != strings.TrimSpace(fileName) || !strings.HasSuffix(cleanName, ".kbackup") {
+		return nil, "", fmt.Errorf("올바른 백업 파일명(.kbackup)이 아닙니다")
+	}
+	dir, err := pathutil.BackupDir()
+	if err != nil {
+		return nil, "", err
+	}
+	targetPath := pathutil.SafeJoin(dir, cleanName)
+	raw, err := os.ReadFile(targetPath)
+	if err != nil {
+		return nil, "", fmt.Errorf("백업 파일을 읽을 수 없습니다: %w", err)
+	}
+	return raw, cleanName, nil
+}
+
+// SaveUploadedBackup은 외부(PC·USB)에서 업로드한 .kbackup 파일을 복호화 검증한 뒤 backups/ 폴더에 안전하게 저장합니다.
+func (s *Store) SaveUploadedBackup(origName string, data []byte) (string, error) {
+	if len(data) < 32 {
+		return "", fmt.Errorf("유효한 암호화 백업 파일(.kbackup)이 아닙니다")
+	}
+	// 현재 서버의 AES-256 키로 정상 복호화 및 JSON 파싱이 되는지 사전 검증
+	plain, err := DecryptAESGCM(s.masterKey, data)
+	if err != nil {
+		return "", fmt.Errorf("백업 파일 복호화 검증 실패(다른 서버 키이거나 손상된 파일): %w", err)
+	}
+	var snap []BackupRecordRow
+	if err := json.Unmarshal(plain, &snap); err != nil || len(snap) == 0 {
+		return "", fmt.Errorf("백업 파일 내부 스냅샷 형식이 올바르지 않습니다")
+	}
+	dir, err := pathutil.BackupDir()
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Base(strings.TrimSpace(origName))
+	base = strings.TrimSuffix(base, ".kbackup")
+	if base == "" || base == "." {
+		base = "uploaded"
+	}
+	if len(base) > 40 {
+		base = base[:40]
+	}
+	savedName := fmt.Sprintf("upload_%s_%s.kbackup", time.Now().Format("20060102_150405"), base)
+	targetPath := pathutil.SafeJoin(dir, savedName)
+	if err := os.WriteFile(targetPath, data, 0o600); err != nil {
+		return "", fmt.Errorf("업로드 백업 저장 실패: %w", err)
+	}
+	return savedName, nil
+}

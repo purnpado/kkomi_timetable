@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const gitHubLatestAPI = "https://api.github.com/repos/purnpado/kkomi_timetable/releases/latest"
+const gitHubReleasesAPI = "https://api.github.com/repos/purnpado/kkomi_timetable/releases?per_page=10"
 
 type patchMeta struct {
 	Version  string `json:"version"`
@@ -156,7 +156,7 @@ func (c *Client) fetchServerPatchMeta(httpCli *http.Client) *patchMeta {
 }
 
 func openGitHubClientAsset(httpCli *http.Client) (io.ReadCloser, int64, error) {
-	req, err := http.NewRequest(http.MethodGet, gitHubLatestAPI, nil)
+	req, err := http.NewRequest(http.MethodGet, gitHubReleasesAPI, nil)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -172,16 +172,28 @@ func openGitHubClientAsset(httpCli *http.Client) (io.ReadCloser, int64, error) {
 		return nil, 0, fmt.Errorf("GitHub 최신 릴리즈 조회 실패 (상태코드 %d)", resp.StatusCode)
 	}
 
-	var rel struct {
+	type ghRelease struct {
 		TagName string `json:"tag_name"`
+		Draft   bool   `json:"draft"`
 		Assets  []struct {
 			Name               string `json:"name"`
 			Label              string `json:"label"`
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	var list []ghRelease
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
 		return nil, 0, fmt.Errorf("GitHub 릴리즈 응답 파싱 실패: %w", err)
+	}
+	var rel ghRelease
+	for _, item := range list {
+		if !item.Draft && strings.TrimSpace(item.TagName) != "" {
+			rel = item
+			break
+		}
+	}
+	if rel.TagName == "" {
+		return nil, 0, errors.New("GitHub에서 내려받을 릴리즈를 찾지 못했습니다")
 	}
 
 	remoteVer := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v"), "V")

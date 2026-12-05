@@ -45,7 +45,7 @@ export default function UserGuideModal({ open, onOpenChange, activeTab = "dashbo
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <img
-                src="/kkomi-pixel-wink.jpg"
+                src="./kkomi-pixel-wink.jpg"
                 alt="꼬미 가이드"
                 style={{ width: 44, height: 44, borderRadius: 14, objectFit: "cover", imageRendering: "pixelated", border: "2px solid #ffd4be" }}
               />

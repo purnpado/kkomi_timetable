@@ -209,6 +209,8 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/export/xlsx", a.handleExportXLSX)
 	mux.HandleFunc("/api/export/print", a.handleExportPrint)
 	mux.HandleFunc("/api/system/backups", a.handleSystemBackups)
+	mux.HandleFunc("/api/system/backups/download", a.handleDownloadBackup)
+	mux.HandleFunc("/api/system/backups/upload", a.handleUploadBackup)
 	mux.HandleFunc("/api/system/backups/restore", a.handleRestoreBackup)
 	mux.HandleFunc("/api/system/backup-schedule", a.handleBackupSchedule)
 	mux.HandleFunc("/api/system/reset", a.handleSystemReset)

@@ -119,17 +119,17 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 10 }}>
               <img
-                src="/kkomi-pixel-study.jpg"
+                src="./kkomi-pixel-study.jpg"
                 alt="수업 꼬미"
                 style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", transform: "rotate(-8deg)", boxShadow: "0 6px 14px rgba(42,36,33,0.12)" }}
               />
               <img
-                src="/kkomi-pixel-wink.jpg"
+                src="./kkomi-pixel-wink.jpg"
                 alt="꼬미시간 도트 꼬미"
                 style={{ width: 108, height: 108, borderRadius: 28, objectFit: "cover", border: "4px solid #fff", imageRendering: "pixelated", transform: "rotate(-2deg)", boxShadow: "0 10px 24px rgba(255,123,71,0.24)" }}
               />
               <img
-                src="/kkomi-pixel-lunch.jpg"
+                src="./kkomi-pixel-lunch.jpg"
                 alt="급식 꼬미"
                 style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", transform: "rotate(8deg)", boxShadow: "0 6px 14px rgba(42,36,33,0.12)" }}
               />

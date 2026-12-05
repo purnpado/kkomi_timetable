@@ -164,7 +164,7 @@ export default function DashboardView({ serverUrl, user, summary, teachers = [],
       />
       <div className="hero-banner" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <img src="/kkomi-pixel-study.jpg" alt="꼬미 인사" style={{ width: 66, height: 66, borderRadius: 20, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", flexShrink: 0, boxShadow: "0 8px 20px rgba(255,123,71,0.20)", transform: "rotate(-2deg)" }} />
+          <img src="./kkomi-pixel-study.jpg" alt="꼬미 인사" style={{ width: 66, height: 66, borderRadius: 20, objectFit: "cover", border: "3px solid #fff", imageRendering: "pixelated", flexShrink: 0, boxShadow: "0 8px 20px rgba(255,123,71,0.20)", transform: "rotate(-2deg)" }} />
           <div>
             <div style={{ fontSize: 12, color: "#cc4a1b", fontWeight: 800, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <CalendarDays size={14} /> 꼬미시간 {summary?.serverVersion ? `v${summary.serverVersion}` : ""} · {summary?.todayDate}

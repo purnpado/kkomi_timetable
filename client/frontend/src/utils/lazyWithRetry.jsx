@@ -61,7 +61,7 @@ export class ChunkErrorBoundary extends React.Component {
     return (
       <div className="card" style={{ maxWidth: 520, margin: "40px auto", textAlign: "center", padding: 28 }}>
         <img
-          src="/kkomi-pixel-wink.jpg"
+          src="./kkomi-pixel-wink.jpg"
           alt="꼬미 안내"
           style={{ width: 68, height: 68, borderRadius: 18, objectFit: "cover", marginBottom: 12, boxShadow: "0 6px 18px rgba(59, 91, 219, 0.16)" }}
         />

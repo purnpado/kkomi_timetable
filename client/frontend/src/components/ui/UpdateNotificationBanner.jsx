@@ -22,7 +22,18 @@ function isVerNewer(remoteVer, localVer) {
   if (r.pre === c.pre) return false;
   if (!r.pre) return true;
   if (!c.pre) return false;
-  return r.pre > c.pre;
+  const rParts = r.pre.split(".");
+  const cParts = c.pre.split(".");
+  for (let i = 0; i < Math.max(rParts.length, cParts.length); i++) {
+    const rp = rParts[i] || "";
+    const cp = cParts[i] || "";
+    if (rp === cp) continue;
+    const rn = Number(rp);
+    const cn = Number(cp);
+    if (!Number.isNaN(rn) && !Number.isNaN(cn)) return rn > cn;
+    return rp > cp;
+  }
+  return false;
 }
 
 // UpdateNotificationBanner는 로그인 시 및 실시간 WebSocket 이벤트로 Gitea/GitHub 또는 서버 패치를 자동 감지해 알립니다.
@@ -63,19 +74,22 @@ export default function UpdateNotificationBanner({
   const localVer = clientVersion || checkData?.serverVersion || "";
 
   const hasRemoteUpdate = Boolean(remote?.hasUpdate);
+  const serverAheadOfClient = Boolean(
+    inDesktop && clientVersion && checkData?.serverVersion && isVerNewer(checkData.serverVersion, clientVersion)
+  );
   const hasPatchUpdate = Boolean(
-    inDesktop && serverPatch?.version && localVer && isVerNewer(serverPatch.version, localVer)
+    inDesktop && ((serverPatch?.version && localVer && isVerNewer(serverPatch.version, localVer)) || serverAheadOfClient)
   );
   const hasWsUpdate = Boolean(wsUpdateEvent);
 
-  const targetTag = wsUpdateEvent?.tagName || wsUpdateEvent?.version || remote?.tagName || serverPatch?.version || "";
+  const targetTag = wsUpdateEvent?.tagName || wsUpdateEvent?.version || remote?.tagName || serverPatch?.version || (serverAheadOfClient ? checkData?.serverVersion : "") || "";
   if ((!hasRemoteUpdate && !hasPatchUpdate && !hasWsUpdate) || (targetTag && dismissedTag === targetTag)) {
     return null;
   }
 
   const provider = wsUpdateEvent?.provider || remote?.provider || checkData?.config?.provider || "gitea";
   const channelBadge = provider === "github" ? "GitHub 릴리즈" : "Gitea 프리뷰";
-  const displayVer = remote?.tagName || serverPatch?.version || wsUpdateEvent?.version || "최신";
+  const displayVer = remote?.tagName || serverPatch?.version || (serverAheadOfClient ? checkData?.serverVersion : "") || wsUpdateEvent?.version || "최신";
 
   const handleOneClickUpdate = async () => {
     setBusy(true);
