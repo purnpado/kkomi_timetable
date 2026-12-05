@@ -1,4 +1,4 @@
-import { getAuthToken, triggerUnauthorized } from "./eventStore";
+import { getAuthToken, getWorkspaceMode, triggerUnauthorized } from "./eventStore";
 
 function parseFileNameFromDisposition(headerValue, fallbackName) {
   if (!headerValue) return fallbackName;
@@ -25,6 +25,9 @@ export async function downloadAuthenticatedFile(serverUrl, path, fallbackName, {
   const token = getAuthToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  }
+  if (getWorkspaceMode() === "draft") {
+    headers["X-Workspace"] = "draft";
   }
 
   const res = await fetch(`${base}${path}`, { method: "GET", headers });

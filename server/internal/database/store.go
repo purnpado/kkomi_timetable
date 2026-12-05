@@ -30,6 +30,14 @@ type Store struct {
 	modeLabel   string
 	mariaMgr    *PortableMariaDBManager
 	masterKey   []byte
+	tableName   string
+}
+
+func (s *Store) table() string {
+	if s != nil && s.tableName == "kv_records_draft" {
+		return "kv_records_draft"
+	}
+	return "kv_records"
 }
 
 // Open은 외부 공용 MariaDB(KKOMI_DB_DSN) 또는 로컬 포터블 MariaDB(127.0.0.1)에 연결합니다.
@@ -169,6 +177,13 @@ func (s *Store) initSchema() error {
 			updated_at VARCHAR(32) NOT NULL,
 			PRIMARY KEY (collection, id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+		`CREATE TABLE IF NOT EXISTS kv_records_draft (
+			collection VARCHAR(64) NOT NULL,
+			id VARCHAR(128) NOT NULL,
+			payload LONGTEXT NOT NULL,
+			updated_at VARCHAR(32) NOT NULL,
+			PRIMARY KEY (collection, id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 		`CREATE TABLE IF NOT EXISTS audit_logs (
 			id VARCHAR(128) PRIMARY KEY,
 			event_type VARCHAR(64) NOT NULL,
@@ -192,7 +207,15 @@ func (s *Store) initSchema() error {
 
 // TxStore는 단일 InnoDB 트랜잭션 내부에서 원자적 읽기·쓰기를 수행하는 트랜잭션 핸들입니다.
 type TxStore struct {
-	tx *sql.Tx
+	tx        *sql.Tx
+	tableName string
+}
+
+func (t *TxStore) table() string {
+	if t != nil && t.tableName == "kv_records_draft" {
+		return "kv_records_draft"
+	}
+	return "kv_records"
 }
 
 // WithTx는 Store 락과 InnoDB 트랜잭션(Begin/Commit/Rollback) 안에서 작업을 원자적으로 실행합니다.
@@ -204,7 +227,7 @@ func (s *Store) WithTx(fn func(tx *TxStore) error) (err error) {
 	if err != nil {
 		return fmt.Errorf("DB 트랜잭션 시작 실패: %w", err)
 	}
-	txStore := &TxStore{tx: sqlTx}
+	txStore := &TxStore{tx: sqlTx, tableName: s.table()}
 	defer func() {
 		if r := recover(); r != nil {
 			_ = sqlTx.Rollback()
@@ -238,8 +261,7 @@ func (t *TxStore) SaveRecord(collection, id string, value interface{}) error {
 	}
 	now := time.Now().Format("2006-01-02 15:04:05")
 	_, err = t.tx.Exec(
-		`INSERT INTO kv_records (collection, id, payload, updated_at) VALUES (?, ?, ?, ?)
-		 ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
+		"INSERT INTO "+t.table()+" (collection, id, payload, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)",
 		collection, id, string(raw), now,
 	)
 	return err
@@ -247,14 +269,14 @@ func (t *TxStore) SaveRecord(collection, id string, value interface{}) error {
 
 // DeleteRecord는 트랜잭션 내에서 특정 컬렉션의 레코드를 삭제합니다.
 func (t *TxStore) DeleteRecord(collection, id string) error {
-	_, err := t.tx.Exec(`DELETE FROM kv_records WHERE collection = ? AND id = ?`, collection, id)
+	_, err := t.tx.Exec("DELETE FROM "+t.table()+" WHERE collection = ? AND id = ?", collection, id)
 	return err
 }
 
 // ClearCollections는 트랜잭션 내에서 지정된 컬렉션들의 모든 레코드를 삭제합니다.
 func (t *TxStore) ClearCollections(collections ...string) error {
 	for _, col := range collections {
-		if _, err := t.tx.Exec(`DELETE FROM kv_records WHERE collection = ?`, col); err != nil {
+		if _, err := t.tx.Exec("DELETE FROM "+t.table()+" WHERE collection = ?", col); err != nil {
 			return err
 		}
 	}
@@ -265,7 +287,7 @@ func (t *TxStore) ClearCollections(collections ...string) error {
 // 주의: Store.WithTx 내부에서는 데드락 방지를 위해 반드시 이 함수를 사용해야 합니다.
 func LoadRecordTx[T any](tx *TxStore, collection, id string) (*T, error) {
 	var payload string
-	err := tx.tx.QueryRow(`SELECT payload FROM kv_records WHERE collection = ? AND id = ?`, collection, id).Scan(&payload)
+	err := tx.tx.QueryRow("SELECT payload FROM "+tx.table()+" WHERE collection = ? AND id = ?", collection, id).Scan(&payload)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +301,7 @@ func LoadRecordTx[T any](tx *TxStore, collection, id string) (*T, error) {
 // LoadCollectionTx는 이미 획득한 트랜잭션(TxStore) 내부에서 컬렉션 전체 레코드를 조회합니다.
 // 주의: Store.WithTx 내부에서는 데드락 방지를 위해 반드시 이 함수를 사용해야 합니다.
 func LoadCollectionTx[T any](tx *TxStore, collection string) ([]T, error) {
-	rows, err := tx.tx.Query(`SELECT payload FROM kv_records WHERE collection = ? ORDER BY id ASC`, collection)
+	rows, err := tx.tx.Query("SELECT payload FROM "+tx.table()+" WHERE collection = ? ORDER BY id ASC", collection)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +328,7 @@ func LoadRecord[T any](s *Store, collection, id string) (*T, error) {
 	defer s.mu.RUnlock()
 
 	var payload string
-	err := s.db.QueryRow(`SELECT payload FROM kv_records WHERE collection = ? AND id = ?`, collection, id).Scan(&payload)
+	err := s.db.QueryRow("SELECT payload FROM "+s.table()+" WHERE collection = ? AND id = ?", collection, id).Scan(&payload)
 	if err != nil {
 		return nil, err
 	}
@@ -329,8 +351,7 @@ func (s *Store) SaveRecord(collection, id string, value interface{}) error {
 	defer s.mu.Unlock()
 
 	_, err = s.db.Exec(
-		`INSERT INTO kv_records (collection, id, payload, updated_at) VALUES (?, ?, ?, ?)
-		 ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
+		"INSERT INTO "+s.table()+" (collection, id, payload, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)",
 		collection, id, string(raw), now,
 	)
 	return err
@@ -340,7 +361,7 @@ func (s *Store) SaveRecord(collection, id string, value interface{}) error {
 func (s *Store) DeleteRecord(collection, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`DELETE FROM kv_records WHERE collection = ? AND id = ?`, collection, id)
+	_, err := s.db.Exec("DELETE FROM "+s.table()+" WHERE collection = ? AND id = ?", collection, id)
 	return err
 }
 
@@ -349,7 +370,7 @@ func LoadCollection[T any](s *Store, collection string) ([]T, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query(`SELECT payload FROM kv_records WHERE collection = ? ORDER BY id ASC`, collection)
+	rows, err := s.db.Query("SELECT payload FROM "+s.table()+" WHERE collection = ? ORDER BY id ASC", collection)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +396,7 @@ func (s *Store) CountCollection(collection string) (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var cnt int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM kv_records WHERE collection = ?`, collection).Scan(&cnt)
+	err := s.db.QueryRow("SELECT COUNT(*) FROM "+s.table()+" WHERE collection = ?", collection).Scan(&cnt)
 	return cnt, err
 }
 

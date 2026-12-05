@@ -28,6 +28,8 @@ type ServerApp struct {
 	Bus          *eventbus.Bus
 	Hub          *ws.Hub
 	Auth         *auth.Service
+	sessionAuth  *auth.Service
+	draftApp     *ServerApp
 	Timetable    *timetable.Service
 	InternalExam *internal_exam.Service
 	ExternalExam *external_exam.Service
@@ -86,6 +88,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		loginLimiter: newLoginRateLimiter(),
 	}
 	app.InternalExam.StartScheduler()
+	app.draftApp = newDraftServerApp(app)
 	return app
 }
 
@@ -203,6 +206,12 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/public/classroom", a.handlePublicClassroomBoard)
 	mux.HandleFunc("/api/classroom/notice", a.handleClassroomNotice)
 
+	// 다음 학년도 준비실 (병행 작업 공간)
+	mux.HandleFunc("/api/workspace/draft", a.handleDraftWorkspace)
+	mux.HandleFunc("/api/workspace/draft/create", a.handleCreateDraftWorkspace)
+	mux.HandleFunc("/api/workspace/draft/promote", a.handlePromoteDraftWorkspace)
+	mux.HandleFunc("/api/workspace/draft/discard", a.handleDiscardDraftWorkspace)
+
 	// 문서 출력(.hwpx / .xlsx / 고대비 인쇄 HTML), 월별/학기별 통합 정산 및 원격 서버 관리
 	mux.HandleFunc("/api/stats/summary", a.handleStatsSummary)
 	mux.HandleFunc("/api/export/hwpx", a.handleExportHWPX)
@@ -245,13 +254,38 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 		})
 	}
 
-	return withCORS(mux)
+	var root http.Handler = mux
+	if a.draftApp != nil {
+		draftMux := a.draftApp.Handler(nil)
+		root = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isDraftWorkspaceRequest(r) && isDraftRoutablePath(r.URL.Path) {
+				if !a.Store.GetDraftMeta().Active {
+					writeError(w, http.StatusConflict, "활성화된 다음 학년도 준비실이 없습니다. 운영 모드로 돌아가 주세요")
+					return
+				}
+				actor := a.currentActor(r)
+				if actor == nil {
+					writeError(w, http.StatusUnauthorized, "로그인이 필요합니다")
+					return
+				}
+				if !hasDraftWorkspaceRole(actor) {
+					writeError(w, http.StatusForbidden, "다음 학년도 준비실은 담당 관리자만 접근할 수 있습니다")
+					return
+				}
+				draftMux.ServeHTTP(w, r)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		})
+	}
+
+	return withCORS(root)
 }
 
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Teacher-ID")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Teacher-ID, X-Workspace")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -275,7 +309,11 @@ func (a *ServerApp) currentActor(r *http.Request) *protocol.Teacher {
 	if tok == "" {
 		return nil
 	}
-	t, err := a.Auth.VerifySessionToken(tok)
+	verifier := a.Auth
+	if a.sessionAuth != nil {
+		verifier = a.sessionAuth
+	}
+	t, err := verifier.VerifySessionToken(tok)
 	if err != nil {
 		return nil
 	}

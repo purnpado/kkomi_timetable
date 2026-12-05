@@ -118,6 +118,25 @@ export function subscribeDesktopEvents(onDomainEvent, onDockChange) {
   return () => cleanups.forEach((fn) => typeof fn === "function" && fn());
 }
 
+// getWorkspaceMode / setWorkspaceMode는 현재 탭의 작업공간("live" 운영 | "draft" 다음 학년도 준비실)을 관리합니다.
+export function getWorkspaceMode() {
+  try {
+    return sessionStorage.getItem("kkomi_workspace_mode") === "draft" ? "draft" : "live";
+  } catch {
+    return "live";
+  }
+}
+
+export function setWorkspaceMode(mode) {
+  const next = mode === "draft" ? "draft" : "live";
+  try {
+    sessionStorage.setItem("kkomi_workspace_mode", next);
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
 // apiFetch는 Authorization Bearer 세션 토큰을 자동 포함해 서버 API를 호출합니다.
 export async function apiFetch(serverUrl, path, teacherId, options = {}) {
   const fallbackBase =
@@ -135,6 +154,9 @@ export async function apiFetch(serverUrl, path, teacherId, options = {}) {
     headers.Authorization = `Bearer ${authToken}`;
   }
   if (teacherId) headers["X-Teacher-ID"] = teacherId;
+  if (getWorkspaceMode() === "draft" && !headers["X-Workspace"]) {
+    headers["X-Workspace"] = "draft";
+  }
 
   const res = await fetch(`${base}${path}`, { ...options, headers });
   const text = await res.text();
