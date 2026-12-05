@@ -29,34 +29,36 @@ func (u allocUnit) Subject() string {
 }
 
 type schedState struct {
-	cfg             protocol.SchoolConfig
-	tMap            map[string]protocol.Teacher
-	constraints     []protocol.TeacherConstraint
-	slotBusy        map[string]bool
-	classSlotSubj   map[string]string
-	teacherBusy     map[string]bool
-	teacherDayCount map[string]int
-	roomBusyCount   map[string]int
-	dayHasSubj      map[string]int
-	dayCoreCount    map[string]int
-	dayNonCoreCount map[string]int
-	streakMap       map[string]map[int]bool
+	cfg                protocol.SchoolConfig
+	tMap               map[string]protocol.Teacher
+	constraints        []protocol.TeacherConstraint
+	slotBusy           map[string]bool
+	classSlotSubj      map[string]string
+	teacherBusy        map[string]bool
+	teacherDayCount    map[string]int
+	teacherTotalTarget map[string]int
+	roomBusyCount      map[string]int
+	dayHasSubj         map[string]int
+	dayCoreCount       map[string]int
+	dayNonCoreCount    map[string]int
+	streakMap          map[string]map[int]bool
 }
 
 func newSchedState(cfg protocol.SchoolConfig, tMap map[string]protocol.Teacher, constraints []protocol.TeacherConstraint) *schedState {
 	return &schedState{
-		cfg:             cfg,
-		tMap:            tMap,
-		constraints:     constraints,
-		slotBusy:        make(map[string]bool),
-		classSlotSubj:   make(map[string]string),
-		teacherBusy:     make(map[string]bool),
-		teacherDayCount: make(map[string]int),
-		roomBusyCount:   make(map[string]int),
-		dayHasSubj:      make(map[string]int),
-		dayCoreCount:    make(map[string]int),
-		dayNonCoreCount: make(map[string]int),
-		streakMap:       make(map[string]map[int]bool),
+		cfg:                cfg,
+		tMap:               tMap,
+		constraints:        constraints,
+		slotBusy:           make(map[string]bool),
+		classSlotSubj:      make(map[string]string),
+		teacherBusy:        make(map[string]bool),
+		teacherDayCount:    make(map[string]int),
+		teacherTotalTarget: make(map[string]int),
+		roomBusyCount:      make(map[string]int),
+		dayHasSubj:         make(map[string]int),
+		dayCoreCount:       make(map[string]int),
+		dayNonCoreCount:    make(map[string]int),
+		streakMap:          make(map[string]map[int]bool),
 	}
 }
 

@@ -102,21 +102,34 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		}
 	}
 
+	for _, c := range keptCells {
+		for _, tid := range protocol.AllCellTeachers(c) {
+			st.teacherTotalTarget[tid]++
+		}
+	}
+	for _, u := range units {
+		for _, tid := range protocol.AllLoadTeachers(u.Load) {
+			st.teacherTotalTarget[tid] += u.Hours
+		}
+	}
+
 	sort.SliceStable(units, func(i, j int) bool {
 		score := func(u allocUnit) int {
 			p := 0
 			if u.Load.SimultaneousGroup != "" {
-				p += 100
+				p += 120
 			}
 			if len(tMap[u.Load.TeacherID].ItinerantDays) > 0 {
-				p += 60
+				p += 80
 			}
 			if u.Hours >= 2 {
-				p += 40
+				p += 50
 			}
 			if u.Load.DedicatedRoom != "" {
-				p += 20
+				p += 30
 			}
+			// 시수가 많은 교사(제약이 큰 교사)를 우선 배치하여 후반 연강·쏠림 폭증을 방지
+			p += st.teacherTotalTarget[u.Load.TeacherID]
 			return p
 		}
 		if score(units[i]) != score(units[j]) {

@@ -99,6 +99,7 @@ export function inspectTimetableDetails(cells = [], teachers = [], constraints =
           if (run.length >= 3) {
             streaks.push({
               len: run.length,
+              teacherId: t.id,
               teacherName: t.name,
               subject: t.subject,
               day: d,
@@ -114,6 +115,7 @@ export function inspectTimetableDetails(cells = [], teachers = [], constraints =
       if (run.length >= 3) {
         streaks.push({
           len: run.length,
+          teacherId: t.id,
           teacherName: t.name,
           subject: t.subject,
           day: d,
@@ -125,7 +127,7 @@ export function inspectTimetableDetails(cells = [], teachers = [], constraints =
       }
     }
     if (total > 0 && freeDays.length > 0) {
-      freeDayList.push({ teacherName: t.name, subject: t.subject, freeDays, total });
+      freeDayList.push({ teacherId: t.id, teacherName: t.name, subject: t.subject, freeDays, total });
     }
   });
 

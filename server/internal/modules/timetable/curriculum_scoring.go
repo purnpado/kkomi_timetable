@@ -126,29 +126,40 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 		}
 	}
 
-	// 4. 교사 연속 수업(연강) 정밀 계산 및 월~금 전 요일 균등 분산
+	// 4. 교사 연속 수업(연강) 정밀 계산 및 주간 시수 대비 월~금 균등 분산
 	for _, tid := range protocol.AllLoadTeachers(u.Load) {
 		streak := projectedTeacherStreak(st.streakMap[tid], day, startP, u.Hours)
 		switch {
 		case streak >= 4:
-			score -= 6000
+			score -= 9000
 		case streak == 3:
-			score -= 2800
+			score -= 3800
 		case streak == 2:
-			score -= 40
+			score -= 60
 		}
 		tdCount := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
+		totalTarget := st.teacherTotalTarget[tid]
+		activeDays := 5
+		if t, ok := st.tMap[tid]; ok && len(t.ItinerantDays) > 0 {
+			activeDays = len(t.ItinerantDays)
+		}
+		avgDay := float64(totalTarget) / float64(activeDays)
+		if avgDay < 1.5 {
+			avgDay = 2.0
+		}
 		switch {
 		case tdCount == 0:
-			score += 140
-		case tdCount == 1:
-			score += 55
-		case tdCount == 2:
+			score += 280
+		case float64(tdCount) < avgDay-0.4:
+			score += 95
+		case float64(tdCount) <= avgDay+0.5:
 			score += 0
-		case tdCount == 3:
-			score -= 120
 		default:
-			score -= 380 * (tdCount - 2)
+			over := float64(tdCount) - avgDay
+			score -= int(over * 340)
+		}
+		if tdCount >= 4 {
+			score -= 520 * (tdCount - 3)
 		}
 	}
 
@@ -256,7 +267,95 @@ func countDayTeacher3Plus(slots map[int]bool, day int) int {
 	return cnt
 }
 
-// reduceTeacherThreeStreaks는 초기 자동 편성 직후 잔여 교사 3연강을 같은 학급 내 일반 셀 맞교환으로 해소합니다.
+// teacherWeekPenalty는 교사 1명의 주간 시간표에서 4연강+·3연강·하루 몰림·불필요한 전일 공강·요일 편차를 합산 평가합니다.
+func (st *schedState) teacherWeekPenalty(tid string) int {
+	if tid == "" {
+		return 0
+	}
+	slots := st.streakMap[tid]
+	total := 0
+	var dayCnt [6]int
+	pen := 0
+	for day := 1; day <= 5; day++ {
+		c := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
+		dayCnt[day] = c
+		total += c
+		if c >= 5 {
+			pen += 600 * (c - 4)
+		}
+		streak := 0
+		for p := 1; p <= 8; p++ {
+			if slots != nil && slots[day*10+p] {
+				streak++
+			} else {
+				if streak >= 4 {
+					pen += 12000 * (streak - 3)
+				} else if streak == 3 {
+					pen += 2400
+				} else if streak == 2 {
+					pen += 20
+				}
+				streak = 0
+			}
+		}
+		if streak >= 4 {
+			pen += 12000 * (streak - 3)
+		} else if streak == 3 {
+			pen += 2400
+		} else if streak == 2 {
+			pen += 20
+		}
+	}
+	t := st.tMap[tid]
+	isFixedDays := len(t.ItinerantDays) > 0 || strings.EqualFold(string(t.TeacherType), "PART_TIME")
+	activeDays := 5
+	if len(t.ItinerantDays) > 0 {
+		activeDays = len(t.ItinerantDays)
+	}
+	avg := float64(total) / float64(activeDays)
+	for day := 1; day <= 5; day++ {
+		if len(t.ItinerantDays) > 0 && !containsInt(t.ItinerantDays, day) {
+			continue
+		}
+		if !isFixedDays && total >= 10 && dayCnt[day] == 0 {
+			pen += 500
+		}
+		diff := float64(dayCnt[day]) - avg
+		pen += int(diff * diff * 65)
+	}
+	return pen
+}
+
+func (st *schedState) needsBalancePass(tid string) bool {
+	if tid == "" {
+		return false
+	}
+	total, minC, maxC := 0, 99, 0
+	t := st.tMap[tid]
+	for day := 1; day <= 5; day++ {
+		if countDayTeacher3Plus(st.streakMap[tid], day) > 0 {
+			return true
+		}
+		if len(t.ItinerantDays) > 0 && !containsInt(t.ItinerantDays, day) {
+			continue
+		}
+		c := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
+		total += c
+		if c < minC {
+			minC = c
+		}
+		if c > maxC {
+			maxC = c
+		}
+	}
+	if maxC-minC >= 3 || maxC >= 5 {
+		return true
+	}
+	return len(t.ItinerantDays) == 0 && total >= 10 && minC == 0
+}
+
+// reduceTeacherThreeStreaks는 초기 자동 편성 직후 잔여 교사 3·4연강 및 요일별 시수 편중·전일 공강을
+// 같은 학급 내 일반 셀 맞교환 및 빈 교시 이동으로 반복 최적화합니다.
 func (st *schedState) reduceTeacherThreeStreaks(created []protocol.TimetableCell) {
 	if len(created) < 2 {
 		return
@@ -295,25 +394,31 @@ func (st *schedState) reduceTeacherThreeStreaks(created []protocol.TimetableCell
 				return false
 			}
 		}
-		// 비지정 동일 과목 연강 생성 방지
+		// 비지정 동일 과목 연강 생성 방지 및 동일 요일 중복 악화 방지
 		prevSubj := st.classSlotSubj[fmt.Sprintf("%s-%d-%d", c.ClassName, newDay, newP-1)]
 		nextSubj := st.classSlotSubj[fmt.Sprintf("%s-%d-%d", c.ClassName, newDay, newP+1)]
 		if prevSubj == c.Subject || nextSubj == c.Subject {
 			return false
 		}
+		if newDay != c.DayOfWeek && st.dayHasSubj[fmt.Sprintf("%s-%d-%s", c.ClassName, newDay, c.Subject)] > 0 {
+			return false
+		}
 		return true
 	}
 
-	for pass := 0; pass < 3; pass++ {
+	for pass := 0; pass < 14; pass++ {
 		improved := false
 		for i := range created {
 			a := created[i]
 			if a.IsLocked || a.BlockGroupID != "" || a.ElectiveGroup != "" {
 				continue
 			}
-			if countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) == 0 {
+			if !st.needsBalancePass(a.TeacherID) {
 				continue
 			}
+			bestJ := -1
+			bestGain := 0
+			basePenA := st.teacherWeekPenalty(a.TeacherID)
 			for _, j := range byClass[a.ClassName] {
 				if i == j {
 					continue
@@ -322,11 +427,7 @@ func (st *schedState) reduceTeacherThreeStreaks(created []protocol.TimetableCell
 				if b.TeacherID == a.TeacherID || (a.DayOfWeek == b.DayOfWeek && a.Period == b.Period) {
 					continue
 				}
-				before := countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) +
-					countDayTeacher3Plus(st.streakMap[a.TeacherID], b.DayOfWeek) +
-					countDayTeacher3Plus(st.streakMap[b.TeacherID], a.DayOfWeek) +
-					countDayTeacher3Plus(st.streakMap[b.TeacherID], b.DayOfWeek)
-
+				before := basePenA + st.teacherWeekPenalty(b.TeacherID)
 				st.mark(a, false)
 				st.mark(b, false)
 				okA := canMoveTo(a, b.DayOfWeek, b.Period)
@@ -334,25 +435,33 @@ func (st *schedState) reduceTeacherThreeStreaks(created []protocol.TimetableCell
 				if okB {
 					newA, newB := a, b
 					newA.DayOfWeek, newA.Period = b.DayOfWeek, b.Period
-					newA.ID = fmt.Sprintf("c-%d-%d-%s", newA.DayOfWeek, newA.Period, newA.ClassName)
 					newB.DayOfWeek, newB.Period = a.DayOfWeek, a.Period
-					newB.ID = fmt.Sprintf("c-%d-%d-%s", newB.DayOfWeek, newB.Period, newB.ClassName)
 					st.mark(newA, true)
 					st.mark(newB, true)
-					after := countDayTeacher3Plus(st.streakMap[a.TeacherID], a.DayOfWeek) +
-						countDayTeacher3Plus(st.streakMap[a.TeacherID], b.DayOfWeek) +
-						countDayTeacher3Plus(st.streakMap[b.TeacherID], a.DayOfWeek) +
-						countDayTeacher3Plus(st.streakMap[b.TeacherID], b.DayOfWeek)
-					if after < before {
-						created[i], created[j] = newA, newB
-						improved = true
-						break
+					after := st.teacherWeekPenalty(a.TeacherID) + st.teacherWeekPenalty(b.TeacherID)
+					if gain := before - after; gain > bestGain {
+						bestGain = gain
+						bestJ = j
 					}
 					st.mark(newA, false)
 					st.mark(newB, false)
 				}
 				st.mark(a, true)
 				st.mark(b, true)
+			}
+			if bestJ >= 0 {
+				b := created[bestJ]
+				st.mark(a, false)
+				st.mark(b, false)
+				newA, newB := a, b
+				newA.DayOfWeek, newA.Period = b.DayOfWeek, b.Period
+				newA.ID = fmt.Sprintf("c-%d-%d-%s", newA.DayOfWeek, newA.Period, newA.ClassName)
+				newB.DayOfWeek, newB.Period = a.DayOfWeek, a.Period
+				newB.ID = fmt.Sprintf("c-%d-%d-%s", newB.DayOfWeek, newB.Period, newB.ClassName)
+				st.mark(newA, true)
+				st.mark(newB, true)
+				created[i], created[bestJ] = newA, newB
+				improved = true
 			}
 		}
 		if !improved {

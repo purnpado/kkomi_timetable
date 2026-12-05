@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, GitCompare, Save, Sliders, Trash2, Wrench } f
 import { apiFetch } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { inspectTimetableDetails } from "./scenarioInspector";
+import TeacherStreakFixModal from "./TeacherStreakFixModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -66,6 +67,7 @@ export default function ScenarioComparePanel({
   const [name, setName] = useState("A안 - 고정 공강 우선");
   const [description, setDescription] = useState("부장회의·기피교시 제약을 우선 반영한 초안");
   const [confirmAction, setConfirmAction] = useState(null);
+  const [teacherModal, setTeacherModal] = useState(null);
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
@@ -231,11 +233,16 @@ export default function ScenarioComparePanel({
                       <b>{st.teacherName}</b> ({st.subject}) · {DAYS[st.day]}요일 {st.startP}~{st.endP}교시
                       <span style={{ color: "#64748b", marginLeft: 6 }}>[{st.classes}]</span>
                     </span>
-                    {onJumpToBuilder && (
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => onJumpToBuilder(st.cell)}>
-                        <Wrench size={12} /> 해당 교시 수정 <ArrowRight size={11} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        const tObj = (teachers || []).find((x) => x.id === st.teacherId) || { id: st.teacherId, name: st.teacherName, subject: st.subject };
+                        setTeacherModal({ teacher: tObj, initialCellId: st.cell?.id || "" });
+                      }}
+                    >
+                      <Wrench size={12} /> 교사 시간표 수정 <ArrowRight size={11} />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -246,9 +253,19 @@ export default function ScenarioComparePanel({
             details.freeDayList.length === 0 ? <div style={{ fontSize: 12.5, color: "#64748b" }}>전일 공강이 확보된 교사가 없습니다.</div> : (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {details.freeDayList.map((f, i) => (
-                  <span key={i} className="badge badge-green" style={{ padding: "5px 9px" }}>
+                  <button
+                    key={i}
+                    type="button"
+                    className="badge badge-green"
+                    style={{ padding: "5px 9px", cursor: "pointer", border: "1px solid #86efac", fontFamily: "inherit" }}
+                    title="클릭하여 교사 시간표 확인 및 수정"
+                    onClick={() => {
+                      const tObj = (teachers || []).find((x) => x.id === f.teacherId) || { id: f.teacherId, name: f.teacherName, subject: f.subject };
+                      setTeacherModal({ teacher: tObj, initialCellId: "" });
+                    }}
+                  >
                     <b>{f.teacherName}</b> ({f.subject} · 주 {f.total}시간) — {f.freeDays.join("·")}요일 공강
-                  </span>
+                  </button>
                 ))}
               </div>
             )
@@ -301,6 +318,21 @@ export default function ScenarioComparePanel({
           </div>
         )}
       </div>
+
+      <TeacherStreakFixModal
+        open={Boolean(teacherModal)}
+        onOpenChange={(open) => { if (!open) setTeacherModal(null); }}
+        serverUrl={serverUrl}
+        user={user}
+        teacher={teacherModal?.teacher}
+        initialCellId={teacherModal?.initialCellId || ""}
+        cells={cells}
+        teachers={teachers}
+        onJumpToBuilder={onJumpToBuilder}
+        onRefresh={onRefresh}
+        onHistoryRefresh={onHistoryRefresh}
+        onNotify={onNotify}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmAction)}
