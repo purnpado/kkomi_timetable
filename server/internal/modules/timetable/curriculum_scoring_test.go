@@ -1,7 +1,10 @@
 package timetable
 
 import (
+	"fmt"
+	"sort"
 	"testing"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
 )
@@ -110,5 +113,218 @@ func TestCurriculumScoringStronglyAvoidsTeacherThreeConsecutive(t *testing.T) {
 	// 월요일(이미 2시간)보다 수업이 0시간인 다른 요일(화~금)에 우선 분산 배정되어야 함
 	if day == 1 {
 		t.Fatalf("빈 요일(화~금)이 있는데 이미 2시간이 찬 월요일에 몰아 배정되었습니다 (day=%d, p=%d)", day, p)
+	}
+}
+
+// TestLargeSchool24ClassesSimulation은 실제 중학교 24학급(792교시, 교사 45명, 창체 3슬롯 고정) 규모로
+// 자동 편성 품질(4연강+, 3연강, 전일공강, 요일 편중, 미배정, 소요시간)을 로컬 시뮬레이션으로 검증합니다.
+func TestLargeSchool24ClassesSimulation(t *testing.T) {
+	cfg := protocol.SchoolConfig{
+		ID:               "default",
+		SchoolLevel:      "MIDDLE",
+		GradeClassCounts: map[int]int{1: 8, 2: 8, 3: 8},
+		DailyPeriodLimits: map[int]map[int]int{
+			1: {1: 6, 2: 6, 3: 7, 4: 7, 5: 7},
+			2: {1: 6, 2: 6, 3: 7, 4: 7, 5: 7},
+			3: {1: 6, 2: 6, 3: 7, 4: 7, 5: 7},
+		},
+	}
+
+	// 학급당 30시간 일반 교과 + 3시간 창체 고정 = 33시간 × 24학급 = 792교시
+	type subjSpec struct {
+		name     string
+		hours    int // 학급당 주당 시수
+		teachers int // 해당 교과 교사 수
+	}
+	specs := []subjSpec{
+		{"국어", 4, 6},
+		{"수학", 4, 6},
+		{"영어", 4, 6},
+		{"과학", 4, 6},
+		{"사회", 3, 4},
+		{"역사", 2, 3},
+		{"도덕", 2, 3},
+		{"체육", 3, 4},
+		{"음악", 2, 3},
+		{"미술", 1, 2},
+		{"기술·가정", 1, 2},
+	}
+	tMap := make(map[string]protocol.Teacher)
+	var loads []protocol.TeachingLoad
+	tIdx := 0
+	for _, sp := range specs {
+		var tids []string
+		for k := 0; k < sp.teachers; k++ {
+			tIdx++
+			tid := fmt.Sprintf("t%02d", tIdx)
+			tMap[tid] = protocol.Teacher{ID: tid, Name: fmt.Sprintf("%s교사%d", sp.name, k+1), Subject: sp.name}
+			tids = append(tids, tid)
+		}
+		// 24학급을 교과 교사들에게 균등 배분
+		byTeacher := make(map[string]map[string]int)
+		classIdx := 0
+		for g := 1; g <= 3; g++ {
+			for c := 1; c <= 8; c++ {
+				tid := tids[classIdx%len(tids)]
+				if byTeacher[tid] == nil {
+					byTeacher[tid] = make(map[string]int)
+				}
+				byTeacher[tid][fmt.Sprintf("%d-%d", g, c)] = sp.hours
+				classIdx++
+			}
+		}
+		for _, tid := range tids {
+			loads = append(loads, protocol.TeachingLoad{
+				ID:         fmt.Sprintf("ld-%s-%s", tid, sp.name),
+				TeacherID:  tid,
+				Subject:    sp.name,
+				BlockHours: 1,
+				ClassHours: byTeacher[tid],
+			})
+		}
+	}
+
+	st := newSchedState(cfg, tMap, nil)
+	// 창체 3슬롯 고정 (수7, 목7, 금7) - 24학급에 교사 1~24 배정
+	locked := make([]protocol.TimetableCell, 0, 72)
+	caDays := []int{3, 4, 5}
+	for _, d := range caDays {
+		ci := 0
+		for g := 1; g <= 3; g++ {
+			for c := 1; c <= 8; c++ {
+				ci++
+				tid := fmt.Sprintf("t%02d", ci)
+				cell := protocol.TimetableCell{
+					ID: fmt.Sprintf("c-%d-7-%d-%d", d, g, c), DayOfWeek: d, Period: 7,
+					ClassName: fmt.Sprintf("%d-%d", g, c), Grade: g, Subject: "창체",
+					TeacherID: tid, IsLocked: true,
+				}
+				st.mark(cell, true)
+				locked = append(locked, cell)
+			}
+		}
+	}
+
+	var units []allocUnit
+	for _, ld := range loads {
+		keys := make([]string, 0, len(ld.ClassHours))
+		for cls := range ld.ClassHours {
+			keys = append(keys, cls)
+		}
+		sort.Strings(keys)
+		for _, cls := range keys {
+			for h := 0; h < ld.ClassHours[cls]; h++ {
+				units = append(units, allocUnit{Load: ld, ClassName: cls, Hours: 1})
+			}
+		}
+	}
+	for _, c := range locked {
+		st.teacherTotalTarget[c.TeacherID]++
+	}
+	for _, u := range units {
+		st.teacherTotalTarget[u.Load.TeacherID] += u.Hours
+	}
+	sort.SliceStable(units, func(i, j int) bool {
+		pi := st.teacherTotalTarget[units[i].Load.TeacherID]
+		pj := st.teacherTotalTarget[units[j].Load.TeacherID]
+		if pi != pj {
+			return pi > pj
+		}
+		if units[i].ClassName != units[j].ClassName {
+			return units[i].ClassName < units[j].ClassName
+		}
+		return units[i].Load.ID < units[j].Load.ID
+	})
+
+	start := time.Now()
+	var created []protocol.TimetableCell
+	var unplacedUnits []allocUnit
+	for _, u := range units {
+		placed := false
+		for _, allowDup := range []bool{false, true} {
+			if day, p, ok := st.bestPlacement(u, allowDup, false); ok {
+				c := protocol.TimetableCell{
+					ID: fmt.Sprintf("c-%d-%d-%s", day, p, u.ClassName), DayOfWeek: day, Period: p,
+					ClassName: u.ClassName, Grade: parseGrade(u.ClassName, 1),
+					Subject: u.Load.Subject, TeacherID: u.Load.TeacherID,
+				}
+				st.mark(c, true)
+				created = append(created, c)
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			unplacedUnits = append(unplacedUnits, u)
+		}
+	}
+
+	repaired := 0
+	unplaced := 0
+	for _, u := range unplacedUnits {
+		nextCreated, _, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 4, 400)
+		if ok {
+			created = nextCreated
+			repaired++
+		} else {
+			unplaced++
+		}
+	}
+
+	measure := func() (s4, s3, freeDays, skewed int) {
+		for tid := range tMap {
+			tot, mn, mx := 0, 99, 0
+			for d := 1; d <= 5; d++ {
+				cnt := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, d)]
+				tot += cnt
+				if cnt < mn {
+					mn = cnt
+				}
+				if cnt > mx {
+					mx = cnt
+				}
+				streak := 0
+				for p := 1; p <= 8; p++ {
+					if st.streakMap[tid] != nil && st.streakMap[tid][d*10+p] {
+						streak++
+					} else {
+						if streak >= 4 {
+							s4++
+						} else if streak == 3 {
+							s3++
+						}
+						streak = 0
+					}
+				}
+				if streak >= 4 {
+					s4++
+				} else if streak == 3 {
+					s3++
+				}
+			}
+			if tot >= 10 && mn == 0 {
+				freeDays++
+			}
+			if mx-mn >= 3 {
+				skewed++
+			}
+		}
+		return
+	}
+
+	b4, b3, bFree, bSkew := measure()
+	st.reduceTeacherThreeStreaks(created)
+	a4, a3, aFree, aSkew := measure()
+	elapsed := time.Since(start)
+
+	t.Logf("[24학급 792교시 시뮬레이션] 총배치=%d/792 (고정72+생성%d, FET복구=%d), 미배정=%d, 소요=%v", len(locked)+len(created), len(created), repaired, unplaced, elapsed)
+	t.Logf("  후처리 전: 4연강+=%d, 3연강=%d, 전일공강(10h+)=%d명, 요일편차3+=%d명", b4, b3, bFree, bSkew)
+	t.Logf("  후처리 후: 4연강+=%d, 3연강=%d, 전일공강(10h+)=%d명, 요일편차3+=%d명", a4, a3, aFree, aSkew)
+
+	if a4 > 0 {
+		t.Fatalf("4연강 이상이 %d건 남았습니다 (목표: 0건)", a4)
+	}
+	if a3 > 10 {
+		t.Fatalf("3연강이 %d건으로 너무 많습니다 (목표: 10건 이하)", a3)
 	}
 }
