@@ -271,11 +271,10 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 	}
 
 	// 3. FET 방식 다단계 재귀적 교환(Ejection Chain) 복구 + 불가능 시수 역추적 진단
-	var finalUnplaced []allocUnit
-	var diagnostics []protocol.UnplacedDiagnosis
+	var remainingUnplaced []allocUnit
 	ejectionRepairedCount := 0
 	for _, u := range unplaced {
-		nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 4, 400)
+		nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 5, 900)
 		if ok {
 			created = nextCreated
 			ejectionRepairedCount++
@@ -283,14 +282,34 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 			warnings = append(warnings, chainWarns...)
 			continue
 		}
-		finalUnplaced = append(finalUnplaced, u)
-		diag := diagnoseUnplacedUnit(u, st, tMap)
-		diagnostics = append(diagnostics, diag)
-		warnings = append(warnings, fmt.Sprintf("[미배정] %s반 %s(%s) — %s", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name, diag.PrimaryCause))
+		remainingUnplaced = append(remainingUnplaced, u)
 	}
 
-	// 3-B. 초기 배치 직후 잔여 교사 3연강을 같은 학급 내 일반 셀 맞교환으로 해소
+	// 3-B. 초기 배치 직후 잔여 교사 3·4연강 및 요일 편중을 1차 최적화
 	st.reduceTeacherThreeStreaks(created)
+
+	// 3-C. 1차 후처리로 빈 공간·연강 여유가 생긴 뒤 미배정 잔여분을 2차 FET 복구 (필요 시 4연강 임시 완화 후 재최적화)
+	var finalUnplaced []allocUnit
+	var diagnostics []protocol.UnplacedDiagnosis
+	if len(remainingUnplaced) > 0 {
+		st.relaxStreakLimit = true
+		for _, u := range remainingUnplaced {
+			nextCreated, chainWarns, ok := repairUnplacedWithEjectionChain(u, st, created, cfg, tMap, 5, 1200)
+			if ok {
+				created = nextCreated
+				ejectionRepairedCount++
+				warnings = append(warnings, fmt.Sprintf("[FET 2차 복구] %s반 %s(%s) 재배치 성공", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name))
+				warnings = append(warnings, chainWarns...)
+				continue
+			}
+			finalUnplaced = append(finalUnplaced, u)
+			diag := diagnoseUnplacedUnit(u, st, tMap)
+			diagnostics = append(diagnostics, diag)
+			warnings = append(warnings, fmt.Sprintf("[미배정] %s반 %s(%s) — %s", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name, diag.PrimaryCause))
+		}
+		st.relaxStreakLimit = false
+		st.reduceTeacherThreeStreaks(created)
+	}
 
 	afterCells := make([]protocol.TimetableCell, 0, len(keptCells)+len(created))
 	afterCells = append(afterCells, keptCells...)

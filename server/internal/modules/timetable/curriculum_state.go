@@ -32,6 +32,7 @@ type schedState struct {
 	cfg                protocol.SchoolConfig
 	tMap               map[string]protocol.Teacher
 	constraints        []protocol.TeacherConstraint
+	relaxStreakLimit   bool
 	slotBusy           map[string]bool
 	classSlotSubj      map[string]string
 	teacherBusy        map[string]bool
@@ -164,10 +165,12 @@ func (st *schedState) canPlace(u allocUnit, day, startP int, allowSameDayDup, al
 			return false
 		}
 	}
-	// 연속 블록 전체를 동시 점유한다고 가정해 4연강 이상 초과를 차단
-	for _, tid := range teachers {
-		if wouldBlockExceedThree(st.streakMap[tid], day, startP, u.Hours) {
-			return false
+	// 연속 블록 전체를 동시 점유한다고 가정해 4연강 이상 초과를 차단 (비상 2차 복구 시에만 임시 완화 후 후처리에서 해소)
+	if !st.relaxStreakLimit {
+		for _, tid := range teachers {
+			if wouldBlockExceedThree(st.streakMap[tid], day, startP, u.Hours) {
+				return false
+			}
 		}
 	}
 	return true

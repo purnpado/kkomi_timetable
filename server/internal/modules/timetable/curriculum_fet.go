@@ -21,16 +21,23 @@ func repairUnplacedWithEjectionChain(
 	if u.Hours <= 0 {
 		u.Hours = 1
 	}
-	work := make([]protocol.TimetableCell, len(created))
-	copy(work, created)
-	budget := maxNodes
-	visited := make(map[string]bool)
-
-	ok, newCells, warns := ejectAndPlaceRecursive(u, st, work, cfg, tMap, visited, 1, maxDepth, &budget)
-	if !ok {
-		return created, nil, false
+	for limit := 2; limit <= maxDepth; limit++ {
+		work := make([]protocol.TimetableCell, len(created))
+		copy(work, created)
+		budget := maxNodes
+		if limit == 2 {
+			budget = 300
+		} else if limit < maxDepth {
+			budget = maxNodes
+		} else {
+			budget = maxNodes * 2
+		}
+		visited := make(map[string]bool)
+		if ok, newCells, warns := ejectAndPlaceRecursive(u, st, work, cfg, tMap, visited, 1, limit, &budget); ok {
+			return newCells, warns, true
+		}
 	}
-	return newCells, warns, true
+	return created, nil, false
 }
 
 func ejectAndPlaceRecursive(

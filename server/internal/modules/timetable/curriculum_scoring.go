@@ -212,10 +212,18 @@ func (st *schedState) bestGroupPlacement(roundUnits []allocUnit, allowDup, allow
 				}
 				totalScore += st.scorePlacement(u, day, p)
 			}
-			if allOK && totalScore > bestScore {
-				bestScore = totalScore
-				bestDay = day
-				bestPeriod = p
+			if allOK {
+				// 고정 공강(부장회의 등)이 몰린 교시에는 대규모 동시수업 배치를 피하도록 유도
+				for _, ct := range st.constraints {
+					if ct.ConstraintType == protocol.ConstraintHardAvoid && ct.DayOfWeek == day && ct.Period == p {
+						totalScore -= 150
+					}
+				}
+				if totalScore > bestScore {
+					bestScore = totalScore
+					bestDay = day
+					bestPeriod = p
+				}
 			}
 		}
 	}
