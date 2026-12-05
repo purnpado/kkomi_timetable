@@ -436,6 +436,7 @@ func (a *ServerApp) handleReleaseUpdate(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":  fmt.Sprintf("%s 최신 릴리즈(%s) 기반 %s 업데이트를 적용했습니다.", chName, info.TagName, body.Target),
 		"release": info,
+		"bootId":  serverBootID,
 	})
 }
 

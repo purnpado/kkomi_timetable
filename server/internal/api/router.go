@@ -2,10 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -21,6 +24,9 @@ import (
 	"kkomi-timetable/server/internal/modules/timetable"
 	"kkomi-timetable/server/internal/ws"
 )
+
+// serverBootID는 서버 프로세스 기동 시마다 생성되는 고유 ID로, 빠른 재시작이나 동일 버전 재적용 시 재기동 완료 판별에 사용합니다.
+var serverBootID = fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
 
 // ServerApp은 모든 도메인 모듈과 실시간 허브를 하나로 묶는 서버 애플리케이션 컨테이너입니다.
 type ServerApp struct {

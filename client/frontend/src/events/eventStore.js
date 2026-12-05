@@ -261,7 +261,8 @@ export function waitServerRestartAndReload(serverUrl, options = {}) {
   const maxWaitMs = typeof options === "number" ? options : options.maxWaitMs || 60000;
   const previousVersion = typeof options === "object" ? normalizeVerText(options.previousVersion) : "";
   const targetVersion = typeof options === "object" ? normalizeVerText(options.targetVersion) : "";
-  const initialDelayMs = typeof options === "object" && Number(options.restartDelayMs) > 0 ? Number(options.restartDelayMs) : 1800;
+  const previousBootId = typeof options === "object" ? String(options.previousBootId || "").trim() : "";
+  const initialDelayMs = typeof options === "object" && Number(options.restartDelayMs) > 0 ? Number(options.restartDelayMs) : 1500;
   const base = String(serverUrl || window.location.origin).replace(/\/$/, "");
   const start = Date.now();
   let sawOffline = false;
@@ -296,16 +297,19 @@ export function waitServerRestartAndReload(serverUrl, options = {}) {
       if (timeoutId) clearTimeout(timeoutId);
       if (resp.ok) {
         let curVer = "";
+        let curBootId = "";
         try {
           const data = await resp.json();
           curVer = normalizeVerText(data?.version);
+          curBootId = String(data?.bootId || "").trim();
         } catch {
           // ignore
         }
+        const bootChanged = Boolean(previousBootId && curBootId && curBootId !== previousBootId);
         const versionChanged = Boolean(previousVersion && curVer && curVer !== previousVersion);
-        const reachedTarget = Boolean(targetVersion && curVer && curVer === targetVersion && (!previousVersion || previousVersion !== targetVersion || sawOffline));
-        const noVersionBaseline = !previousVersion && !targetVersion && polls >= 4;
-        if (versionChanged || reachedTarget || sawOffline || noVersionBaseline) {
+        const reachedTarget = Boolean(targetVersion && curVer && curVer === targetVersion && (!previousVersion || previousVersion !== targetVersion || sawOffline || bootChanged));
+        const noVersionBaseline = !previousBootId && !previousVersion && !targetVersion && polls >= 4;
+        if (bootChanged || versionChanged || reachedTarget || sawOffline || noVersionBaseline) {
           finishAndReload(curVer);
           return;
         }
@@ -329,7 +333,7 @@ export function waitServerRestartAndReload(serverUrl, options = {}) {
     }
 
     if (Date.now() - start < maxWaitMs) {
-      setTimeout(poll, 1000);
+      setTimeout(poll, 700);
     } else {
       finishAndReload("", "서버 재연결 대기 시간이 지나 최신 화면을 새로 불러옵니다.");
     }

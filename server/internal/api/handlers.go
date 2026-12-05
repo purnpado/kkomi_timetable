@@ -22,6 +22,7 @@ func (a *ServerApp) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":         "ok",
 		"version":        ws.ServerVersion,
+		"bootId":         serverBootID,
 		"serverIp":       ws.LocalIPAddress(),
 		"databaseMode":   a.Store.ModeLabel(),
 		"connectedUsers": a.Hub.ConnectedCount(),

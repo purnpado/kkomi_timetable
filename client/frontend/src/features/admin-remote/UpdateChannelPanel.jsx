@@ -112,7 +112,8 @@ export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user
         const waitOpts = {
           previousVersion: serverVersion,
           targetVersion: targetVer,
-          restartDelayMs: target === "all" ? 4500 : 1200,
+          previousBootId: res?.bootId || "",
+          restartDelayMs: target === "all" ? 1500 : 800,
         };
         if (target === "all" && isWailsRuntime()) {
           setTimeout(async () => {
@@ -127,7 +128,7 @@ export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user
                 message: `클라이언트 패치(${targetVer}) 적용 완료! 새 버전으로 다시 시작합니다...`,
               });
             } catch {
-              waitServerRestartAndReload(serverUrl, { ...waitOpts, restartDelayMs: 3200 });
+              waitServerRestartAndReload(serverUrl, { ...waitOpts, restartDelayMs: 1500 });
             }
           }, 1200);
         } else {

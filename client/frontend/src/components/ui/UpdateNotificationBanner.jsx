@@ -116,6 +116,7 @@ export default function UpdateNotificationBanner({
           message: `${res.status || `새 버전(${displayVer}) 적용 완료!`} 서버가 안전하게 재시작되는 중입니다...`,
         });
         const prevVer = checkData?.serverVersion || localVer;
+        const prevBootId = res?.bootId || "";
         if (inDesktop) {
           setTimeout(async () => {
             try {
@@ -133,7 +134,8 @@ export default function UpdateNotificationBanner({
               waitServerRestartAndReload(serverUrl, {
                 previousVersion: prevVer,
                 targetVersion: displayVer,
-                restartDelayMs: 3200,
+                previousBootId: prevBootId,
+                restartDelayMs: 1500,
               });
             }
           }, 1200);
@@ -141,7 +143,8 @@ export default function UpdateNotificationBanner({
           waitServerRestartAndReload(serverUrl, {
             previousVersion: prevVer,
             targetVersion: displayVer,
-            restartDelayMs: 4500,
+            previousBootId: prevBootId,
+            restartDelayMs: 1500,
           });
         }
       } else if (inDesktop) {
