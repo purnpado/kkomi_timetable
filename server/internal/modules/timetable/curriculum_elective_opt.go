@@ -16,6 +16,34 @@ type electiveRoundSlot struct {
 	grade   int
 }
 
+func (st *schedState) needsBalancePass(tid string) bool {
+	if tid == "" {
+		return false
+	}
+	total, minC, maxC := 0, 99, 0
+	t := st.tMap[tid]
+	for day := 1; day <= 5; day++ {
+		if countDayTeacher3Plus(st.streakMap[tid], day) > 0 {
+			return true
+		}
+		if len(t.ItinerantDays) > 0 && !containsInt(t.ItinerantDays, day) {
+			continue
+		}
+		c := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
+		total += c
+		if c < minC {
+			minC = c
+		}
+		if c > maxC {
+			maxC = c
+		}
+	}
+	if maxC-minC >= 3 || maxC >= 5 {
+		return true
+	}
+	return len(t.ItinerantDays) == 0 && total >= 10 && minC == 0
+}
+
 // optimizeElectiveGroupSlots는 고교학점제 등 동시 이동수업(ElectiveGroup) 블록을 깨뜨리지 않고
 // 같은 학급군의 다른 교시(일반 수업 묶음 또는 타 선택 블록)와 통째로 맞교환하여 교사 3·4연강 및 요일 편중을 해소합니다.
 func (st *schedState) optimizeElectiveGroupSlots(created []protocol.TimetableCell) {

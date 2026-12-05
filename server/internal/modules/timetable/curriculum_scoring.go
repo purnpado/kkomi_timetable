@@ -76,6 +76,15 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 		}
 	}
 
+	// 1-B. 2연강 블록타임 정형 경계(1~2, 3~4, 5~6교시) 우선 정렬 — 2~3교시 배치 시 양옆 3연강 유발 억제
+	if u.Hours == 2 {
+		if startP == 1 || startP == 3 || startP == 5 {
+			score += 240
+		} else if startP == 2 {
+			score -= 180
+		}
+	}
+
 	// 2. 학생 하루 주요 교과(국·영·수·사·역·과) 피로도 균형 분산
 	coreCnt := st.dayCoreCount[cdKey]
 	nonCoreCnt := st.dayNonCoreCount[cdKey]
@@ -233,10 +242,14 @@ func (st *schedState) bestGroupPlacement(roundUnits []allocUnit, allowDup, allow
 	return bestDay, bestPeriod, true
 }
 
-// projectedTeacherStreak는 (day, startP..startP+hours-1) 배치 시 해당 교사의 실제 연속 교시 길이를 계산합니다.
+// projectedTeacherStreak는 (day, startP..startP+hours-1) 배치 시 점심시간(4↔5교시)을 제외한 실제 연속 교시 길이를 계산합니다.
 func projectedTeacherStreak(slots map[int]bool, day, startP, hours int) int {
+	minP, maxP := 1, 4
+	if startP >= 5 {
+		minP, maxP = 5, 8
+	}
 	left := 0
-	for p := startP - 1; p >= 1; p-- {
+	for p := startP - 1; p >= minP; p-- {
 		if slots != nil && slots[day*10+p] {
 			left++
 		} else {
@@ -244,7 +257,7 @@ func projectedTeacherStreak(slots map[int]bool, day, startP, hours int) int {
 		}
 	}
 	right := 0
-	for p := startP + hours; p <= 8; p++ {
+	for p := startP + hours; p <= maxP; p++ {
 		if slots != nil && slots[day*10+p] {
 			right++
 		} else {
@@ -260,6 +273,12 @@ func countDayTeacher3Plus(slots map[int]bool, day int) int {
 	}
 	cnt, streak := 0, 0
 	for p := 1; p <= 8; p++ {
+		if p == 5 {
+			if streak >= 3 {
+				cnt += streak - 2
+			}
+			streak = 0
+		}
 		if slots[day*10+p] {
 			streak++
 		} else {
@@ -284,6 +303,15 @@ func (st *schedState) teacherWeekPenalty(tid string) int {
 	total := 0
 	var dayCnt [6]int
 	pen := 0
+	flushStreak := func(streak int) {
+		if streak >= 4 {
+			pen += 12000 * (streak - 3)
+		} else if streak == 3 {
+			pen += 2400
+		} else if streak == 2 {
+			pen += 20
+		}
+	}
 	for day := 1; day <= 5; day++ {
 		c := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
 		dayCnt[day] = c
@@ -293,26 +321,18 @@ func (st *schedState) teacherWeekPenalty(tid string) int {
 		}
 		streak := 0
 		for p := 1; p <= 8; p++ {
+			if p == 5 {
+				flushStreak(streak)
+				streak = 0
+			}
 			if slots != nil && slots[day*10+p] {
 				streak++
 			} else {
-				if streak >= 4 {
-					pen += 12000 * (streak - 3)
-				} else if streak == 3 {
-					pen += 2400
-				} else if streak == 2 {
-					pen += 20
-				}
+				flushStreak(streak)
 				streak = 0
 			}
 		}
-		if streak >= 4 {
-			pen += 12000 * (streak - 3)
-		} else if streak == 3 {
-			pen += 2400
-		} else if streak == 2 {
-			pen += 20
-		}
+		flushStreak(streak)
 	}
 	t := st.tMap[tid]
 	isFixedDays := len(t.ItinerantDays) > 0 || strings.EqualFold(string(t.TeacherType), "PART_TIME")
@@ -332,34 +352,6 @@ func (st *schedState) teacherWeekPenalty(tid string) int {
 		pen += int(diff * diff * 65)
 	}
 	return pen
-}
-
-func (st *schedState) needsBalancePass(tid string) bool {
-	if tid == "" {
-		return false
-	}
-	total, minC, maxC := 0, 99, 0
-	t := st.tMap[tid]
-	for day := 1; day <= 5; day++ {
-		if countDayTeacher3Plus(st.streakMap[tid], day) > 0 {
-			return true
-		}
-		if len(t.ItinerantDays) > 0 && !containsInt(t.ItinerantDays, day) {
-			continue
-		}
-		c := st.teacherDayCount[fmt.Sprintf("%s-%d", tid, day)]
-		total += c
-		if c < minC {
-			minC = c
-		}
-		if c > maxC {
-			maxC = c
-		}
-	}
-	if maxC-minC >= 3 || maxC >= 5 {
-		return true
-	}
-	return len(t.ItinerantDays) == 0 && total >= 10 && minC == 0
 }
 
 // reduceTeacherThreeStreaks는 초기 자동 편성 직후 잔여 교사 3·4연강 및 요일별 시수 편중·전일 공강을

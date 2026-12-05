@@ -385,23 +385,25 @@ func TestHighSchoolCreditSystemSimulation(t *testing.T) {
 					}
 				}
 				streak := 0
+				flush := func() {
+					if streak >= 4 {
+						s4++
+					} else if streak == 3 {
+						s3++
+					}
+					streak = 0
+				}
 				for p := 1; p <= 8; p++ {
+					if p == 5 {
+						flush()
+					}
 					if st.streakMap[tid] != nil && st.streakMap[tid][d*10+p] {
 						streak++
 					} else {
-						if streak >= 4 {
-							s4++
-						} else if streak == 3 {
-							s3++
-						}
-						streak = 0
+						flush()
 					}
 				}
-				if streak >= 4 {
-					s4++
-				} else if streak == 3 {
-					s3++
-				}
+				flush()
 			}
 			if len(tc.ItinerantDays) == 0 && tot >= 10 && mn == 0 {
 				freeDays++

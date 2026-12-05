@@ -139,6 +139,10 @@ func (st *schedState) canPlace(u allocUnit, day, startP int, allowSameDayDup, al
 	if startP+u.Hours-1 > st.maxPeriod(grade, day) {
 		return false
 	}
+	// 2~4연강 블록타임은 점심시간(4교시↔5교시)을 가로질러 배치할 수 없음 (단, 전문계고 전일 실습 5연강+은 종일 배치 허용)
+	if u.Hours >= 2 && u.Hours <= 4 && startP <= 4 && startP+u.Hours-1 >= 5 {
+		return false
+	}
 	roomName := effectiveRoomWithConfig(u.Load, st.tMap[u.Load.TeacherID], u.ClassName, st.cfg)
 	maxConc := protocol.RoomMaxConcurrent(st.cfg, roomName)
 	roomEnabled := protocol.IsSubjectClassroomEnabled(st.cfg) && roomName != u.ClassName+"교실"
@@ -165,8 +169,9 @@ func (st *schedState) canPlace(u allocUnit, day, startP int, allowSameDayDup, al
 			return false
 		}
 	}
-	// 연속 블록 전체를 동시 점유한다고 가정해 4연강 이상 초과를 차단 (비상 2차 복구 시에만 임시 완화 후 후처리에서 해소)
-	if !st.relaxStreakLimit {
+	// 연속 블록 전체를 동시 점유한다고 가정해 4연강 이상 초과를 차단
+	// (단, 마이스터·특성화고의 의도된 4연강 전공실습 블록(u.Hours>=4) 또는 비상 2차 복구 시에는 예외 허용)
+	if !st.relaxStreakLimit && u.Hours < 4 {
 		for _, tid := range teachers {
 			if wouldBlockExceedThree(st.streakMap[tid], day, startP, u.Hours) {
 				return false

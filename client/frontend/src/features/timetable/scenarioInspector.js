@@ -92,39 +92,31 @@ export function inspectTimetableDetails(cells = [], teachers = [], constraints =
       total += pCount;
       if (pCount === 0) freeDays.push(DAYS[d]);
       let run = [];
+      const flushRun = () => {
+        if (run.length >= 3) {
+          streaks.push({
+            len: run.length,
+            teacherId: t.id,
+            teacherName: t.name,
+            subject: t.subject,
+            day: d,
+            startP: run[0].period,
+            endP: run[run.length - 1].period,
+            classes: run.map((x) => `${x.className}(${x.period}교시)`).join(" · "),
+            cell: run[run.length - 1],
+          });
+        }
+        run = [];
+      };
       for (let p = 1; p <= 8; p += 1) {
+        if (p === 5) flushRun(); // 4교시↔5교시 점심시간 경계 분리
         if (pMap[p]) {
           run.push(pMap[p]);
         } else {
-          if (run.length >= 3) {
-            streaks.push({
-              len: run.length,
-              teacherId: t.id,
-              teacherName: t.name,
-              subject: t.subject,
-              day: d,
-              startP: run[0].period,
-              endP: run[run.length - 1].period,
-              classes: run.map((x) => `${x.className}(${x.period}교시)`).join(" · "),
-              cell: run[run.length - 1],
-            });
-          }
-          run = [];
+          flushRun();
         }
       }
-      if (run.length >= 3) {
-        streaks.push({
-          len: run.length,
-          teacherId: t.id,
-          teacherName: t.name,
-          subject: t.subject,
-          day: d,
-          startP: run[0].period,
-          endP: run[run.length - 1].period,
-          classes: run.map((x) => `${x.className}(${x.period}교시)`).join(" · "),
-          cell: run[run.length - 1],
-        });
-      }
+      flushRun();
     }
     if (total > 0 && freeDays.length > 0) {
       freeDayList.push({ teacherId: t.id, teacherName: t.name, subject: t.subject, freeDays, total });

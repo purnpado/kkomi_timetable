@@ -8,6 +8,7 @@ import BaseCellEditorCard from "./BaseCellEditorCard";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import ManualTimetablePalette from "./ManualTimetablePalette";
 import BaseTimetableGrid from "./BaseTimetableGrid";
+import AutoGenerateProgressModal from "./AutoGenerateProgressModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -33,6 +34,7 @@ export default function BaseTimetableBuilder({
   const [customClasses, setCustomClasses] = useState([]);
   const [clearBeforeAuto, setClearBeforeAuto] = useState(true);
   const [autoReport, setAutoReport] = useState(null);
+  const [autoProgress, setAutoProgress] = useState({ open: false, status: "running" });
   const [bellOpen, setBellOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [manualMode, setManualMode] = useState(false);
@@ -260,12 +262,14 @@ export default function BaseTimetableBuilder({
   };
 
   const handleAutoGenerate = async () => {
+    setAutoProgress({ open: true, status: "running", result: null, error: "" });
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/auto-generate", user.id, {
         method: "POST",
         body: JSON.stringify({ grades: [1, 2, 3], classesPerGrade: 0, clearExisting: clearBeforeAuto, useCurriculum: true }),
       });
       setAutoReport(res || null);
+      setAutoProgress({ open: true, status: "done", result: res || null, error: "" });
       const unplaced = Number(res?.unplacedCount || 0);
       onNotify(
         "시수표 기준 자동 편성 완료",
@@ -274,6 +278,7 @@ export default function BaseTimetableBuilder({
       );
       onRefresh();
     } catch (err) {
+      setAutoProgress({ open: true, status: "error", result: null, error: err?.message || "자동 편성 실패" });
       onNotify("자동 편성 실패", err.message, true);
     }
   };
@@ -464,6 +469,11 @@ export default function BaseTimetableBuilder({
           />
         )}
       </div>
+
+      <AutoGenerateProgressModal
+        state={autoProgress}
+        onClose={() => setAutoProgress({ open: false, status: "running" })}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDeleteSlot)}

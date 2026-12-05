@@ -431,6 +431,9 @@ func wouldExceedThree(slots map[int]bool, day, period int) bool {
 func wouldBlockExceedThree(slots map[int]bool, day, startP, hours int) bool {
 	streak := 0
 	for p := 1; p <= 8; p++ {
+		if p == 5 {
+			streak = 0 // 4교시와 5교시 사이 점심시간은 연속 수업(연강)으로 합산하지 않음
+		}
 		inNew := p >= startP && p < startP+hours
 		if inNew || (slots != nil && slots[day*10+p]) {
 			streak++

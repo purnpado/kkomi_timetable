@@ -122,23 +122,25 @@ func CalculateScenarioMetricsWithConfig(
 				totalT += len(days[d])
 			}
 			streak := 0
+			flushStreak := func() {
+				if streak == 3 {
+					m.Consecutive3Count++
+				} else if streak >= 4 {
+					m.Consecutive4Plus++
+				}
+				streak = 0
+			}
 			for p := 1; p <= 8; p++ {
+				if p == 5 {
+					flushStreak() // 4교시와 5교시 사이 점심시간은 연강으로 합산하지 않음
+				}
 				if days[d][p] {
 					streak++
 				} else {
-					if streak == 3 {
-						m.Consecutive3Count++
-					} else if streak >= 4 {
-						m.Consecutive4Plus++
-					}
-					streak = 0
+					flushStreak()
 				}
 			}
-			if streak == 3 {
-				m.Consecutive3Count++
-			} else if streak >= 4 {
-				m.Consecutive4Plus++
-			}
+			flushStreak()
 		}
 		if totalT > 0 {
 			activeTeachers++

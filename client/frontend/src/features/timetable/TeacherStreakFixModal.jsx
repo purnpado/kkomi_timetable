@@ -65,18 +65,23 @@ export default function TeacherStreakFixModal({
     let c4 = 0;
     for (let d = 1; d <= 5; d += 1) {
       let run = [];
-      for (let p = 1; p <= mp + 1; p += 1) {
-        if (p <= mp && grid[`${d}-${p}`]) {
+      const flushRun = () => {
+        if (run.length >= 3) {
+          run.forEach((k) => sKeys.add(k));
+          if (run.length >= 4) c4 += 1;
+          else c3 += 1;
+        }
+        run = [];
+      };
+      for (let p = 1; p <= mp; p += 1) {
+        if (p === 5) flushRun();
+        if (grid[`${d}-${p}`]) {
           run.push(`${d}-${p}`);
         } else {
-          if (run.length >= 3) {
-            run.forEach((k) => sKeys.add(k));
-            if (run.length >= 4) c4 += 1;
-            else c3 += 1;
-          }
-          run = [];
+          flushRun();
         }
       }
+      flushRun();
     }
     return { cellGrid: grid, dayCounts: counts, streakSlotKeys: sKeys, maxPeriod: mp, streakCount3: c3, streakCount4: c4 };
   }, [teacherCells]);
