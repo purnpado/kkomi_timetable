@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +26,30 @@ const (
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin:     func(r *http.Request) bool { return true }, // 학내 폐쇄망 LAN 다중 클라이언트 접속 허용
+	CheckOrigin:     checkWSOrigin,
+}
+
+// checkWSOrigin은 학교 내부망(LAN/Wails) 모드에서는 전체 허용하고,
+// 공개 체험 모드(KKOMI_PUBLIC_DEMO=1)에서는 KKOMI_ALLOWED_ORIGINS(기본 https://time.gguk.link)만 허용합니다.
+func checkWSOrigin(r *http.Request) bool {
+	demoEnv := strings.ToLower(strings.TrimSpace(os.Getenv("KKOMI_PUBLIC_DEMO")))
+	if demoEnv != "1" && demoEnv != "true" {
+		return true
+	}
+	origin := strings.TrimRight(strings.TrimSpace(r.Header.Get("Origin")), "/")
+	if origin == "" {
+		return true
+	}
+	raw := strings.TrimSpace(os.Getenv("KKOMI_ALLOWED_ORIGINS"))
+	if raw == "" {
+		raw = "https://time.gguk.link"
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if allowed := strings.TrimRight(strings.TrimSpace(part), "/"); allowed != "" && strings.EqualFold(origin, allowed) {
+			return true
+		}
+	}
+	return false
 }
 
 type clientConn struct {
