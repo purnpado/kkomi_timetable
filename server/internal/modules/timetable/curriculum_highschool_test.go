@@ -415,6 +415,8 @@ func TestHighSchoolCreditSystemSimulation(t *testing.T) {
 
 	b4, b3, bFree, bSkew := measure()
 	st.reduceTeacherThreeStreaks(created)
+	st.optimizeElectiveGroupSlots(created)
+	st.reduceTeacherThreeStreaks(created)
 	if len(remUnplaced) > 0 {
 		st.relaxStreakLimit = true
 		for _, u := range remUnplaced {
@@ -436,6 +438,8 @@ func TestHighSchoolCreditSystemSimulation(t *testing.T) {
 			}
 		}
 		st.relaxStreakLimit = false
+		st.reduceTeacherThreeStreaks(created)
+		st.optimizeElectiveGroupSlots(created)
 		st.reduceTeacherThreeStreaks(created)
 	}
 	a4, a3, aFree, aSkew := measure()

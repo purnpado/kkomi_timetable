@@ -285,7 +285,9 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		remainingUnplaced = append(remainingUnplaced, u)
 	}
 
-	// 3-B. 초기 배치 직후 잔여 교사 3·4연강 및 요일 편중을 1차 최적화
+	// 3-B. 초기 배치 직후 잔여 교사 3·4연강 및 요일 편중을 1차 최적화 (일반 셀 + 선택 블록 통째 스왑)
+	st.reduceTeacherThreeStreaks(created)
+	st.optimizeElectiveGroupSlots(created)
 	st.reduceTeacherThreeStreaks(created)
 
 	// 3-C. 1차 후처리로 빈 공간·연강 여유가 생긴 뒤 미배정 잔여분을 2차 FET 복구 (필요 시 4연강 임시 완화 후 재최적화)
@@ -308,6 +310,8 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 			warnings = append(warnings, fmt.Sprintf("[미배정] %s반 %s(%s) — %s", u.ClassName, u.Subject(), tMap[u.Load.TeacherID].Name, diag.PrimaryCause))
 		}
 		st.relaxStreakLimit = false
+		st.reduceTeacherThreeStreaks(created)
+		st.optimizeElectiveGroupSlots(created)
 		st.reduceTeacherThreeStreaks(created)
 	}
 
