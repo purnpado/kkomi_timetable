@@ -44,9 +44,10 @@ func TestStage3ExamAPIEndpointsAndPermissions(t *testing.T) {
 
 	var slotA, slotB protocol.ExamSlot
 	for _, sl := range genSlots {
-		if sl.RoomName == "1-1 고사장" {
+		switch sl.RoomName {
+		case "1-1 고사장":
 			slotA = sl
-		} else if sl.RoomName == "도서실(공강자습)" {
+		case "도서실(공강자습)":
 			slotB = sl
 		}
 	}

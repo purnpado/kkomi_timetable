@@ -140,11 +140,12 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		wd := rq.SourceCell.DayOfWeek
 		if err == nil {
 			wd = int(dt.Weekday())
-			if targetDate == todayStr {
+			switch targetDate {
+			case todayStr:
 				dayPrefix = fmt.Sprintf("오늘(%s)", dayNames[wd])
-			} else if targetDate == tomorrowStr {
+			case tomorrowStr:
 				dayPrefix = fmt.Sprintf("내일(%s)", dayNames[wd])
-			} else {
+			default:
 				dayPrefix = fmt.Sprintf("%d/%d(%s)", int(dt.Month()), dt.Day(), dayNames[wd])
 			}
 		}
