@@ -62,12 +62,14 @@ func (s *Service) ClearEvents(opts ClearEventsOptions, actorName string) (delete
 	}
 
 	if err := s.store.WithTx(func(tx *database.TxStore) error {
-		for _, ev := range toDelete {
-			if dErr := tx.DeleteRecord("school_events", ev.ID); dErr != nil {
-				return dErr
-			}
+		if len(toDelete) == len(events) {
+			return tx.ClearCollections("school_events")
 		}
-		return nil
+		ids := make([]string, len(toDelete))
+		for i, ev := range toDelete {
+			ids[i] = ev.ID
+		}
+		return tx.DeleteRecords("school_events", ids)
 	}); err != nil {
 		return 0, len(events), err
 	}

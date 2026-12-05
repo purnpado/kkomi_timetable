@@ -273,6 +273,33 @@ func (t *TxStore) DeleteRecord(collection, id string) error {
 	return err
 }
 
+// DeleteRecords는 트랜잭션 내에서 특정 컬렉션의 다수 레코드를 배치 IN 쿼리로 일괄 삭제합니다.
+func (t *TxStore) DeleteRecords(collection string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	const batchSize = 200
+	for i := 0; i < len(ids); i += batchSize {
+		end := i + batchSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[i:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]interface{}, 0, len(chunk)+1)
+		args = append(args, collection)
+		for idx, id := range chunk {
+			placeholders[idx] = "?"
+			args = append(args, id)
+		}
+		query := "DELETE FROM " + t.table() + " WHERE collection = ? AND id IN (" + strings.Join(placeholders, ",") + ")"
+		if _, err := t.tx.Exec(query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ClearCollections는 트랜잭션 내에서 지정된 컬렉션들의 모든 레코드를 삭제합니다.
 func (t *TxStore) ClearCollections(collections ...string) error {
 	for _, col := range collections {

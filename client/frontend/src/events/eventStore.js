@@ -158,7 +158,32 @@ export async function apiFetch(serverUrl, path, teacherId, options = {}) {
     headers["X-Workspace"] = "draft";
   }
 
-  const res = await fetch(`${base}${path}`, { ...options, headers });
+  const { retryOnNetworkError = false, ...fetchOptions } = options || {};
+  const isRetryableMethod = !fetchOptions.method || /^(GET|HEAD|PUT|DELETE)$/i.test(fetchOptions.method);
+  const maxAttempts = retryOnNetworkError || isRetryableMethod ? 2 : 1;
+
+  let res = null;
+  let lastNetErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      res = await fetch(`${base}${path}`, { ...fetchOptions, headers });
+      lastNetErr = null;
+      break;
+    } catch (err) {
+      lastNetErr = err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+    }
+  }
+  if (lastNetErr || !res) {
+    const rawMsg = String(lastNetErr?.message || "");
+    if (/load failed|failed to fetch|networkerror/i.test(rawMsg)) {
+      throw new Error("서버와 연결이 일시적으로 끊겼습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    throw lastNetErr || new Error("서버 응답을 받지 못했습니다.");
+  }
   const text = await res.text();
   let data = null;
   try {

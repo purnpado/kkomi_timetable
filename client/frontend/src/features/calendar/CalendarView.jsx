@@ -195,6 +195,7 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
       const res = await apiFetch(serverUrl, "/api/calendar/events/clear", user.id, {
         method: "POST",
         body: JSON.stringify(payload),
+        retryOnNetworkError: true,
       });
       setResetModalOpen(false);
       onNotify("주중·월중 행사 초기화 완료", `${res.deletedCount}건의 행사가 삭제되었습니다 (잔여 ${res.remainingCount}건).`);
