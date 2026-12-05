@@ -11,15 +11,18 @@ const UPDATE_STEPS = [
 // UpdateProgressModal은 서버·클라이언트 원격 업데이트 진행 상황을 단계별 로딩바로 시각적으로 표시합니다.
 export default function UpdateProgressModal({ state, onClose }) {
   const [smoothPct, setSmoothPct] = useState(0);
+  const [showManualReload, setShowManualReload] = useState(false);
 
   useEffect(() => {
     if (!state?.open) {
       setSmoothPct(0);
+      setShowManualReload(false);
       return;
     }
     setSmoothPct((prev) => Math.max(prev, state.percent || 12));
     if (state.status === "done" || state.status === "error") {
       if (state.status === "done") setSmoothPct(100);
+      setShowManualReload(false);
       return;
     }
     const maxCap = state.stepIndex === 0 ? 38 : state.stepIndex === 1 ? 66 : 92;
@@ -28,6 +31,15 @@ export default function UpdateProgressModal({ state, onClose }) {
     }, 450);
     return () => clearInterval(timer);
   }, [state?.open, state?.stepIndex, state?.status, state?.percent]);
+
+  useEffect(() => {
+    if (!state?.open || state.status === "done" || state.status === "error" || (state.stepIndex ?? 0) < 2) {
+      setShowManualReload(false);
+      return;
+    }
+    const fallbackTimer = setTimeout(() => setShowManualReload(true), 12000);
+    return () => clearTimeout(fallbackTimer);
+  }, [state?.open, state?.status, state?.stepIndex]);
 
   if (!state?.open) return null;
 
@@ -135,6 +147,11 @@ export default function UpdateProgressModal({ state, onClose }) {
           {isError && (
             <button type="button" className="btn btn-sm" onClick={onClose}>
               닫기
+            </button>
+          )}
+          {!isError && !isDone && showManualReload && (
+            <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>
+              <RefreshCw size={13} /> 지금 새로고침
             </button>
           )}
           {isDone && (

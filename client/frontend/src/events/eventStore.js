@@ -249,51 +249,92 @@ export function emitUpdateProgress(patch) {
   }
 }
 
+let activeRestartPollId = 0;
+
+function normalizeVerText(v) {
+  const s = String(v || "").trim().replace(/^[vV]/, "");
+  return s === "최신" ? "" : s;
+}
+
 export function waitServerRestartAndReload(serverUrl, options = {}) {
-  const maxWaitMs = typeof options === "number" ? options : options.maxWaitMs || 45000;
-  const previousVersion = typeof options === "object" ? String(options.previousVersion || "").replace(/^[vV]/, "") : "";
+  const pollId = ++activeRestartPollId;
+  const maxWaitMs = typeof options === "number" ? options : options.maxWaitMs || 60000;
+  const previousVersion = typeof options === "object" ? normalizeVerText(options.previousVersion) : "";
+  const targetVersion = typeof options === "object" ? normalizeVerText(options.targetVersion) : "";
+  const initialDelayMs = typeof options === "object" && Number(options.restartDelayMs) > 0 ? Number(options.restartDelayMs) : 1800;
   const base = String(serverUrl || window.location.origin).replace(/\/$/, "");
   const start = Date.now();
   let sawOffline = false;
+  let notifiedOffline = false;
   let polls = 0;
 
+  const finishAndReload = (curVer, fallbackMsg) => {
+    if (pollId !== activeRestartPollId) return;
+    activeRestartPollId += 1;
+    emitUpdateProgress({
+      open: true,
+      status: "done",
+      stepIndex: 3,
+      percent: 100,
+      message: curVer
+        ? `v${curVer} 서버 연결 완료! 최신 화면을 불러옵니다.`
+        : fallbackMsg || "서버 재시작이 완료되어 최신 화면을 불러옵니다.",
+    });
+    setTimeout(() => window.location.reload(), 650);
+  };
+
   const poll = async () => {
+    if (pollId !== activeRestartPollId) return;
     polls += 1;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
     try {
-      const resp = await fetch(`${base}/api/health?t=${Date.now()}`, { cache: "no-store" });
+      const resp = await fetch(`${base}/api/health?t=${Date.now()}`, {
+        cache: "no-store",
+        signal: controller ? controller.signal : undefined,
+      });
+      if (timeoutId) clearTimeout(timeoutId);
       if (resp.ok) {
         let curVer = "";
         try {
           const data = await resp.json();
-          curVer = String(data?.version || "").replace(/^[vV]/, "");
+          curVer = normalizeVerText(data?.version);
         } catch {
           // ignore
         }
         const versionChanged = Boolean(previousVersion && curVer && curVer !== previousVersion);
-        if (sawOffline || versionChanged || polls >= 4) {
-          emitUpdateProgress({
-            open: true,
-            status: "done",
-            stepIndex: 3,
-            percent: 100,
-            message: curVer ? `v${curVer} 서버 연결 완료! 최신 화면을 불러옵니다.` : "서버 재시작이 완료되어 최신 화면을 불러옵니다.",
-          });
-          setTimeout(() => window.location.reload(), 700);
+        const reachedTarget = Boolean(targetVersion && curVer && curVer === targetVersion && (!previousVersion || previousVersion !== targetVersion || sawOffline));
+        const noVersionBaseline = !previousVersion && !targetVersion && polls >= 4;
+        if (versionChanged || reachedTarget || sawOffline || noVersionBaseline) {
+          finishAndReload(curVer);
           return;
         }
       } else {
         sawOffline = true;
       }
     } catch {
+      if (timeoutId) clearTimeout(timeoutId);
       sawOffline = true;
     }
+
+    if (sawOffline && !notifiedOffline) {
+      notifiedOffline = true;
+      emitUpdateProgress({
+        open: true,
+        status: "running",
+        stepIndex: 2,
+        percent: 82,
+        message: "서버가 새 버전으로 재시작 중입니다. 다시 연결되는 즉시 최신 화면을 불러옵니다...",
+      });
+    }
+
     if (Date.now() - start < maxWaitMs) {
-      setTimeout(poll, 1100);
+      setTimeout(poll, 1000);
     } else {
-      window.location.reload();
+      finishAndReload("", "서버 재연결 대기 시간이 지나 최신 화면을 새로 불러옵니다.");
     }
   };
-  setTimeout(poll, 1800);
+  setTimeout(poll, initialDelayMs);
 }
 
 export const ROLE_LABELS = {

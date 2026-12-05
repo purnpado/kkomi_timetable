@@ -115,12 +115,34 @@ export default function UpdateNotificationBanner({
           targetVersion: displayVer,
           message: `${res.status || `새 버전(${displayVer}) 적용 완료!`} 서버가 안전하게 재시작되는 중입니다...`,
         });
+        const prevVer = checkData?.serverVersion || localVer;
         if (inDesktop) {
-          setTimeout(() => {
-            applySelfUpdateBridge().catch(() => {});
+          setTimeout(async () => {
+            try {
+              await applySelfUpdateBridge();
+              emitUpdateProgress({
+                open: true,
+                status: "done",
+                stepIndex: 3,
+                percent: 100,
+                targetVersion: displayVer,
+                message: `클라이언트 패치(${displayVer}) 적용 완료! 새 버전으로 다시 시작합니다...`,
+              });
+            } catch {
+              // 클라이언트 교체를 건너뛴 경우에도 서버 재기동을 감지해 자동 새로고침합니다.
+              waitServerRestartAndReload(serverUrl, {
+                previousVersion: prevVer,
+                targetVersion: displayVer,
+                restartDelayMs: 3200,
+              });
+            }
           }, 1200);
         } else {
-          waitServerRestartAndReload(serverUrl, { previousVersion: checkData?.serverVersion || localVer });
+          waitServerRestartAndReload(serverUrl, {
+            previousVersion: prevVer,
+            targetVersion: displayVer,
+            restartDelayMs: 4500,
+          });
         }
       } else if (inDesktop) {
         emitUpdateProgress({ open: true, status: "running", stepIndex: 1, percent: 55, targetVersion: displayVer, message: "클라이언트 패치를 적용하고 재실행합니다..." });

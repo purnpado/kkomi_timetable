@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { CloudDownload, KeyRound, RefreshCw, Save, UploadCloud } from "lucide-react";
-import { apiFetch, applySelfUpdateBridge, emitUpdateProgress, waitServerRestartAndReload } from "../../events/eventStore";
+import { apiFetch, applySelfUpdateBridge, emitUpdateProgress, isWailsRuntime, waitServerRestartAndReload } from "../../events/eventStore";
 import { StatusDot, SwitchToggle } from "../../components/ui/SmartVisualKit";
 
 // UpdateChannelPanel은 공식 GitHub 자동 업데이트 및 원클릭 무중단 업데이트를 제공합니다. (내부 Gitea 채널은 체험/개발 모드에서만 노출)
@@ -109,7 +109,30 @@ export default function UpdateChannelPanel({ serverUrl, serverVersion = "", user
           targetVersion: targetVer,
           message: `${res.status || "새 버전이 적용되었습니다."} 서버가 재시작되면 자동으로 새 화면이 열립니다.`,
         });
-        waitServerRestartAndReload(serverUrl, { previousVersion: serverVersion });
+        const waitOpts = {
+          previousVersion: serverVersion,
+          targetVersion: targetVer,
+          restartDelayMs: target === "all" ? 4500 : 1200,
+        };
+        if (target === "all" && isWailsRuntime()) {
+          setTimeout(async () => {
+            try {
+              await applySelfUpdateBridge();
+              emitUpdateProgress({
+                open: true,
+                status: "done",
+                stepIndex: 3,
+                percent: 100,
+                targetVersion: targetVer,
+                message: `클라이언트 패치(${targetVer}) 적용 완료! 새 버전으로 다시 시작합니다...`,
+              });
+            } catch {
+              waitServerRestartAndReload(serverUrl, { ...waitOpts, restartDelayMs: 3200 });
+            }
+          }, 1200);
+        } else {
+          waitServerRestartAndReload(serverUrl, waitOpts);
+        }
       } else {
         onNotify("클라이언트 패치 배포 완료", res.status || "클라이언트 패치가 배포되었습니다.", true);
       }
