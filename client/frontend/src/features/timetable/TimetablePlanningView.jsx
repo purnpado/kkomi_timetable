@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BookOpenCheck, CheckCircle2, History, Lock, Redo
 import { apiFetch, hasRole } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import { StepProgressTrack } from "../../components/ui/MotionPrimitives";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import CurriculumLoadManager from "./CurriculumLoadManager";
 import ConstraintManager from "./ConstraintManager";
@@ -195,16 +196,16 @@ export default function TimetablePlanningView({
         <div
           className="card"
           style={{
-            padding: "9px 14px",
+            padding: "10px 14px",
             display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 10,
+            flexDirection: "column",
+            gap: 8,
             background: "linear-gradient(90deg, #fffaf4 0%, #f8fafc 100%)",
             borderColor: "#fed7aa",
           }}
         >
+          <StepProgressTrack steps={STEP_FLOW} activeKey={subTab} onSelect={setSubTab} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
             <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
               {activeStep.step}/5 단계
@@ -235,6 +236,7 @@ export default function TimetablePlanningView({
                 결보강 · 시간표 운영으로 <ArrowRight size={13} />
               </button>
             )}
+          </div>
           </div>
         </div>
       )}

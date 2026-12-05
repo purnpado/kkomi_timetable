@@ -4,6 +4,7 @@ import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher } from "../../ev
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { FoldCard, HelpTip, ProgressBar, SwitchToggle } from "../../components/ui/SmartVisualKit";
 import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
+import { SegmentedControl } from "../../components/ui/MotionPrimitives";
 import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
@@ -164,17 +165,20 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="toolbar-strip no-print">
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          {isAdmin && (
-            <button type="button" className={`btn btn-sm ${subMode === "EXTRA_BALANCE" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXTRA_BALANCE")}>
-              ① 비교과 선배정 (부족 교과)
-            </button>
-          )}
-          <button type="button" className={`btn btn-sm ${subMode === "EXPERT" ? "btn-primary" : ""}`} onClick={() => setSubMode("EXPERT")}>
-            <Sparkles size={13} /> {isAdmin ? "② 교과별 시수 배정·제출" : "교과별 시수 배정·제출"}
-          </button>
-          {isAdmin && (
-            <button type="button" className={`btn btn-sm ${subMode === "SIMPLE" ? "btn-primary" : ""}`} onClick={() => setSubMode("SIMPLE")}>
-              ③ 전체 시수표 ({loads.length}건)
+          {isAdmin ? (
+            <SegmentedControl
+              ariaLabel="시수 배정 단계 전환"
+              value={subMode}
+              onChange={setSubMode}
+              options={[
+                { value: "EXTRA_BALANCE", label: "① 비교과 선배정" },
+                { value: "EXPERT", label: "② 교과별 배정·제출", icon: <Sparkles size={13} /> },
+                { value: "SIMPLE", label: `③ 전체 시수표 (${loads.length}건)` },
+              ]}
+            />
+          ) : (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setSubMode("EXPERT")}>
+              <Sparkles size={13} /> 교과별 시수 배정·제출
             </button>
           )}
         </div>

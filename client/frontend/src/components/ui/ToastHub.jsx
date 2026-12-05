@@ -78,8 +78,11 @@ export default function ToastHub({ toasts, queuedAlerts, inClassStatus, onDismis
           )}
           <div style={{ background: "#1e293b", color: "#fff", padding: "9px 14px", borderRadius: 10, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 10px 26px rgba(0,0,0,0.2)", fontSize: 12.5 }}>
             <Bell size={15} color="#ffd43b" />
-            <button type="button" onClick={() => setQueueOpen((v) => !v)} style={{ background: "none", border: 0, color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5, fontFamily: "inherit", fontSize: 12.5, padding: 0 }}>
-              <span>수업 중 방해 금지 ({inClassStatus.periodLabel}) · 대기 알림 <b>{queuedAlerts.length}건</b></span>
+            <button type="button" onClick={() => setQueueOpen((v) => !v)} style={{ background: "none", border: 0, color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, fontFamily: "inherit", fontSize: 12.5, padding: 0 }}>
+              <span>수업 중 방해 금지 ({inClassStatus.periodLabel}) · 대기 알림</span>
+              <span key={queuedAlerts.length} className="mp-badge-pop" style={{ background: "#2563eb", color: "#fff", borderRadius: 999, padding: "1px 7px", fontSize: 11.5, fontWeight: 800 }}>
+                {queuedAlerts.length}건
+              </span>
               {queueOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => { setQueueOpen(false); onFlushQueue(); }}>
@@ -92,15 +95,16 @@ export default function ToastHub({ toasts, queuedAlerts, inClassStatus, onDismis
       {toasts.map((t) => {
         const targetTab = inferTargetTab(t);
         const clickable = Boolean(targetTab && onNavigate);
+        const dur = t.urgent ? 12000 : 6000;
         return (
           <Toast.Root
             key={t.id}
             open={true}
-            duration={t.urgent ? 12000 : 6000}
+            duration={dur}
             onOpenChange={(open) => !open && onDismiss(t.id)}
             className={`toast-root ${t.urgent ? "urgent" : ""}`}
             onClick={clickable ? () => handleToastClick(t) : undefined}
-            style={clickable ? { cursor: "pointer" } : undefined}
+            style={clickable ? { cursor: "pointer", paddingBottom: 14 } : { paddingBottom: 14 }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
               <Toast.Title style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
@@ -126,6 +130,7 @@ export default function ToastHub({ toasts, queuedAlerts, inClassStatus, onDismis
                 </span>
               </div>
             )}
+            <div className="mp-toast-bar" style={{ animationDuration: `${dur}ms` }} aria-hidden="true" />
           </Toast.Root>
         );
       })}

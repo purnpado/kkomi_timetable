@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Maximize2, Moon, RefreshCw, Sun } from "lucide-react";
 import ClassroomRightColumn from "./ClassroomRightColumn";
 import "./classroomBoard.css";
+import { RollingTimeDigits } from "../../components/ui/MotionPrimitives";
 
 const SPRITES = {
   study: "/kkomi-pixel-study.jpg",
@@ -277,7 +278,7 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                   <span className="cb-chip" style={{ background: dark ? "#1d2a44" : "#ffffff", color: dark ? "#cbd5e1" : "#475569", borderColor: borderSub }}>
                     📅 {data.dateLabel}
                   </span>
-                  <div style={{ fontSize: 36, fontWeight: 900, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{clockText}</div>
+                  <RollingTimeDigits text={clockText} style={{ fontSize: 36, fontWeight: 900, lineHeight: 1 }} />
                   <span className="cb-chip" style={{ background: dark ? "rgba(16,185,129,0.2)" : "#d1fae5", color: dark ? "#6ee7b7" : "#065f46" }}>
                     {mood.badge}
                   </span>
