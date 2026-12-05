@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Lock, RefreshCw, Sparkles, Unlock } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import {
   convertPlanToTeachingLoads,
-  PLAN_MODES,
   solveAllPlans,
   TEACHER_PALETTE,
 } from "./expertLoadEngine";
@@ -18,6 +16,7 @@ import ExpertLoadSummary from "./ExpertLoadSummary";
 import ExpertManualGradeMatrix from "./ExpertManualGradeMatrix";
 import ExpertSubjectProgressBar from "./ExpertSubjectProgressBar";
 import ExpertSettingsDrawer from "./ExpertSettingsDrawer";
+import ExpertClassBoardCard from "./ExpertClassBoardCard";
 
 // ExpertLoadSimulator는 전 교과 진행 칩 바(일반 교사는 본인 교과+비교과 전용),
 // 접이식 세부 설정 서랍, 반 배정표, 학년별 수동 시수 조정을 일목요연하게 제공합니다.
@@ -332,118 +331,28 @@ export default function ExpertLoadSimulator({
       <ExpertSettingsDrawer selectedSubject={selectedSubject} matchedCurrItem={matchedCurrItem} onSyncCurriculum={() => syncFromCurriculum(selectedSubject, matchedCurrItem)} gradeConfigs={gradeConfigs} setGradeConfigs={setGradeConfigs} totalSubjectHrs={totalSubjectHrs} extraDuties={extraDuties} setExtraDuties={setExtraDuties} teachersConfig={teachersConfig} teacherPaletteMap={teacherPaletteMap} updateTeacherRule={updateTeacherRule} principles={principles} setPrinciples={setPrinciples} onApplyDualSplit={handleApplyDualSplit} includeAssignedExtra={includeAssignedExtra} setIncludeAssignedExtra={setIncludeAssignedExtra} includeAllTeachers={includeAllTeachers} setIncludeAllTeachers={setIncludeAllTeachers} isAdmin={isAdmin} allTeachers={teachers} primaryMatchedIds={primaryMatchedIds} invitedIds={invitedIds} onToggleInvite={(tid) => setInvitedIds((prev) => (prev.includes(tid) ? prev.filter((x) => x !== tid) : [...prev, tid]))} simultaneousGroup={simultaneousGroup} onChangeSimGroup={setSimultaneousGroup} />
 
       <div className="grid-2" style={{ gridTemplateColumns: showManualMatrix ? "minmax(0, 1.15fr) minmax(320px, 1fr)" : "1fr", alignItems: "start" }}>
-        <div className="card" style={{ padding: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <b style={{ fontSize: 15 }}>{selectedSubject}과 반 배정표</b>
-                <span className={`badge ${currentPlan?.metrics.feasible ? "badge-green" : "badge-red"}`}>
-                  {currentPlan?.metrics.feasible ? "배정 가능 ✓" : "조건 충돌"}
-                </span>
-                <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  편차 {currentPlan?.metrics.maxDiff ?? 0}h · 걸치기 {currentPlan?.metrics.multiGradeCount ?? 0}명 · 분반 {currentPlan?.metrics.splitCount ?? 0}
-                </span>
-              </div>
-              <div className="no-print" style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                <button type="button" className={`btn btn-sm ${showManualMatrix ? "btn-primary" : ""}`} onClick={() => setShowManualMatrix((v) => !v)}>
-                  학년별 시수 수동 조정 {showManualMatrix ? "ON" : "OFF"}
-                </button>
-                <button type="button" className={`btn btn-sm ${useAutoPlan ? "btn-green" : ""}`} onClick={() => { setUseAutoPlan(true); setManualEdits(null); }}>
-                  <Sparkles size={12} /> 자동 추천 채우기
-                </button>
-                {useAutoPlan && PLAN_MODES.map((m) => (
-                  <button key={m.key} type="button" className={`btn btn-sm ${activeMode === m.key ? "btn-primary" : ""}`} onClick={() => { setActiveMode(m.key); setManualEdits(null); }} title={m.desc}>
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {extraDuties.length > 0 && (
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "7px 10px", marginBottom: 8, borderRadius: 12, background: "#fffbe8", border: "1.5px solid #fae39c", fontSize: 12 }}>
-                <b style={{ color: "#b4690e" }}>일과계 배정 비교과:</b>
-                {extraDuties.map((d) => (
-                  <span key={d.id} className="badge badge-amber">{d.title} ({d.grade}학년 {d.hours}h)</span>
-                ))}
-              </div>
-            )}
-
-            <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                <button type="button" className={`btn btn-sm ${!filterTeacherId ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setFilterTeacherId("")}>전체</button>
-                {(currentPlan?.perTeacherStats || []).map((st) => (
-                  <button key={st.teacher.id} type="button" className={`btn btn-sm ${filterTeacherId === st.teacher.id ? "btn-primary" : ""}`} style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setFilterTeacherId(st.teacher.id)}>
-                    {st.teacher.name} ({st.totalSum}h)
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                <button type="button" className="btn btn-sm" onClick={() => setCardDetailMode((v) => !v)}>{cardDetailMode ? "간단히" : "이름·고정"}</button>
-                <button type="button" className="btn btn-sm" onClick={() => setLockedClasses({ ...(currentPlan?.assignments || {}) })}>모두 고정</button>
-                <button type="button" className="btn btn-sm" onClick={() => { setUseAutoPlan(false); setImprovements({ evenDiff: 0, multiGrade: 0, splitCount: 0 }); setLockedClasses({}); setManualEdits({}); }}>
-                  <RefreshCw size={11} /> 빈칸 초기화
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {gradeConfigs.filter((g) => g.classCount > 0 && g.hoursPerClass > 0).map((g) => (
-                <div key={g.grade} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 11px", borderRadius: 14, background: "var(--surface-alt)", border: "1.5px solid var(--border)" }}>
-                  <div style={{ minWidth: 80 }}>
-                    <b style={{ fontSize: 13 }}>{g.gradeName}</b>
-                    <div style={{ fontSize: 11, color: "var(--muted)" }}>{g.classCount}반 · {g.hoursPerClass}h</div>
-                  </div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1 }}>
-                    {Array.from({ length: g.classCount }, (_, i) => i + 1).map((c) => {
-                      const key = `${g.grade}-${c}`;
-                      const parts = currentPlan?.assignments?.[key] || [];
-                      const main = parts[0];
-                      const sub = parts[1];
-                      const mainPal = teacherPaletteMap[main?.teacherId] || TEACHER_PALETTE[0];
-                      const subPal = sub ? teacherPaletteMap[sub.teacherId] || TEACHER_PALETTE[1] : null;
-                      const isPinned = Boolean(lockedClasses[key]);
-                      const dimmed = filterTeacherId && !parts.some((p) => p.teacherId === filterTeacherId);
-                      const isUnassigned = !main;
-                      return (
-                        <div
-                          key={key}
-                          draggable={!isUnassigned}
-                          onDragStart={() => setDragKey(key)}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={() => {
-                            if (!dragKey || dragKey === key || !currentPlan) return;
-                            const base = { ...(currentPlan.assignments || {}) };
-                            if (!base[dragKey] || !base[key]) return;
-                            [base[dragKey], base[key]] = [base[key], base[dragKey]];
-                            setManualEdits(base);
-                            setDragKey("");
-                          }}
-                          onClick={() => handleClickClassCard(key, g.hoursPerClass)}
-                          title={isUnassigned ? `${key}반 미배정 (클릭하여 교사 지정)` : `${key}반: ${parts.map((p) => `${teacherNameMap[p.teacherId]?.name || p.teacherId} ${p.hours}시간`).join(" + ")} (클릭하여 변경/고정)`}
-                          style={{
-                            position: "relative", minWidth: cardDetailMode ? 94 : 50, padding: "6px 9px", borderRadius: 11,
-                            background: isUnassigned ? "#ffffff" : mainPal.bg,
-                            border: isUnassigned ? "1.5px dashed var(--border-strong)" : isPinned ? "2px solid #2a2421" : `1.5px solid ${mainPal.border}`,
-                            borderRight: subPal ? `6px solid ${subPal.strip}` : undefined,
-                            color: isUnassigned ? "var(--muted)" : mainPal.text,
-                            cursor: "pointer", opacity: dimmed ? 0.3 : 1, fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 800 }}>
-                            <span>{c}반</span>
-                            {isUnassigned ? <span style={{ fontSize: 10 }}>빈칸</span> : isPinned ? <Lock size={11} /> : cardDetailMode && <Unlock size={10} style={{ opacity: 0.4 }} />}
-                          </div>
-                          {cardDetailMode && (
-                            <div style={{ fontSize: 11, marginTop: 2, whiteSpace: "nowrap" }}>
-                              {isUnassigned ? "클릭해 지정" : `${teacherNameMap[main?.teacherId]?.name || "-"}${sub ? ` + ${teacherNameMap[sub.teacherId]?.name} (${main.hours}+${sub.hours})` : ` (${main?.hours || 0}h)`}`}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+        <ExpertClassBoardCard
+          selectedSubject={selectedSubject}
+          currentPlan={currentPlan}
+          showManualMatrix={showManualMatrix}
+          setShowManualMatrix={setShowManualMatrix}
+          useAutoPlan={useAutoPlan}
+          setUseAutoPlan={setUseAutoPlan}
+          activeMode={activeMode}
+          setActiveMode={setActiveMode}
+          extraDuties={extraDuties}
+          gradeConfigs={gradeConfigs}
+          teachersConfig={teachersConfig}
+          teacherPaletteMap={teacherPaletteMap}
+          teacherNameMap={teacherNameMap}
+          lockedClasses={lockedClasses}
+          setLockedClasses={setLockedClasses}
+          setManualEdits={setManualEdits}
+          setImprovements={setImprovements}
+          cardDetailMode={cardDetailMode}
+          setCardDetailMode={setCardDetailMode}
+          onToggleLockClass={toggleLockClass}
+        />
 
         {showManualMatrix && (
           <ExpertManualGradeMatrix subjectKey={selectedSubject} gradeConfigs={gradeConfigs} teachersConfig={teachersConfig} currentPlan={currentPlan} teacherPaletteMap={teacherPaletteMap} onApplyManualMatrix={(next) => { setLockedClasses(next); setManualEdits(next); onNotify("학년별 수동 시수 반영 완료", "입력한 학년별 교사 시수대로 반 배정표가 갱신·고정되었습니다."); }} />

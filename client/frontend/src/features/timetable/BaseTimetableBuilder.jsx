@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
-import * as ContextMenu from "@radix-ui/react-context-menu";
-import { Clock, Download, Lock, Plus, Sliders, Sparkles, Trash2, Unlock, Upload } from "lucide-react";
+import { Clock, Download, Hand, Plus, Sliders, Sparkles, Upload } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import BellScheduleEditor from "./BellScheduleEditor";
 import BaseCellEditorCard from "./BaseCellEditorCard";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
+import ManualTimetablePalette from "./ManualTimetablePalette";
+import BaseTimetableGrid from "./BaseTimetableGrid";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -34,6 +35,10 @@ export default function BaseTimetableBuilder({
   const [autoReport, setAutoReport] = useState(null);
   const [bellOpen, setBellOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [manualMode, setManualMode] = useState(false);
+  const [activeBrush, setActiveBrush] = useState(null);
+  const [dragBrush, setDragBrush] = useState(null);
+  const [dragSlot, setDragSlot] = useState(null);
 
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedPeriod, setSelectedPeriod] = useState(1);
@@ -117,6 +122,48 @@ export default function BaseTimetableBuilder({
   const classCells = useMemo(() => (cells || []).filter((c) => c.className === className), [cells, className]);
   const findSlot = (d, p) => classCells.find((c) => c.dayOfWeek === d && c.period === p);
   const currentSlot = findSlot(selectedDay, selectedPeriod);
+  const effectiveBrush = dragBrush || activeBrush;
+
+  // 현재 선택/드래그 중인 교사가 (d, p)에 다른 반 수업 중인지 즉시 반환
+  const findTeacherConflict = (tid, d, p) => {
+    if (!tid) return null;
+    return (cells || []).find((c) => c.dayOfWeek === d && c.period === p && c.className !== className && (c.teacherId === tid || c.coTeacherId === tid || (c.coTeacherIds || []).includes(tid))) || null;
+  };
+
+  const quickPlaceBrush = async (d, p, brush) => {
+    if (!brush) return;
+    const ex = findSlot(d, p);
+    if (brush.isEraser) { if (ex) await handleDeleteSlot(ex); return; }
+    const conflict = findTeacherConflict(brush.teacherId, d, p);
+    if (conflict) {
+      onNotify("교사 시간 충돌 차단", `${brush.teacherName || teachersMap[brush.teacherId]?.name || ""} 선생님은 ${DAYS[d]}요일 ${p}교시에 이미 ${conflict.className}반(${conflict.subject}) 수업 중입니다.`, true);
+      return;
+    }
+    try {
+      await apiFetch(serverUrl, "/api/timetable/cells", user.id, {
+        method: "POST",
+        body: JSON.stringify({ id: ex?.id || "", dayOfWeek: d, period: p, className, grade: Number(grade), subject: brush.subject, teacherId: brush.teacherId, room: brush.room || `${className}교실`, isLocked: Boolean(ex?.isLocked) }),
+      });
+      onRefresh();
+    } catch (err) {
+      onNotify("수동 배치 실패", err.message, true);
+    }
+  };
+
+  const handleDropSlotCell = async (d, p) => {
+    if (dragBrush) { const b = dragBrush; setDragBrush(null); await quickPlaceBrush(d, p, b); return; }
+    if (dragSlot && (dragSlot.dayOfWeek !== d || dragSlot.period !== p)) {
+      const src = dragSlot; setDragSlot(null);
+      const conflict = findTeacherConflict(src.teacherId, d, p);
+      if (conflict) { onNotify("교사 시간 충돌 차단", `${teachersMap[src.teacherId]?.name || ""} 선생님은 해당 교시에 ${conflict.className}반 수업 중입니다.`, true); return; }
+      const dst = findSlot(d, p);
+      try {
+        await apiFetch(serverUrl, "/api/timetable/cells", user.id, { method: "POST", body: JSON.stringify({ ...src, id: dst?.id || "", dayOfWeek: d, period: p }) });
+        await apiFetch(serverUrl, `/api/timetable/cells?id=${encodeURIComponent(src.id)}`, user.id, { method: "DELETE" });
+        onRefresh();
+      } catch (err) { onNotify("수업 이동 실패", err.message, true); }
+    }
+  };
 
   const selectSlot = (d, p) => {
     setSelectedDay(d);
@@ -274,6 +321,15 @@ export default function BaseTimetableBuilder({
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <button
             type="button"
+            className={`btn btn-sm ${manualMode ? "btn-primary" : ""}`}
+            style={manualMode ? { background: "#f97316", borderColor: "#f97316", color: "#fff" } : { borderColor: "#fdba74", color: "#c2410c", background: "#fff7ed" }}
+            onClick={() => setManualMode((v) => !v)}
+            title="소규모학교용: 시수표 과목을 드래그앤드롭·1클릭으로 충돌 없이 수동 배치합니다"
+          >
+            <Hand size={13} /> 수동 드래그 편성 {manualMode ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
             className="btn btn-sm"
             style={bellOpen ? { borderColor: "var(--primary)", color: "var(--primary)", background: "var(--primary-soft)" } : undefined}
             onClick={() => setBellOpen((v) => !v)}
@@ -345,118 +401,68 @@ export default function BaseTimetableBuilder({
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16 }}>
-        <div className="card" style={{ overflowX: "auto" }}>
-          <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{className || "-"}반 기초 시간표 편성표 (최대 {periods.length}교시 · 우클릭 메뉴)</h3>
-          <table className="table">
-            <thead>
-              <tr><th>교시</th>{DAYS.slice(1).map((d) => <th key={d}>{d}요일</th>)}</tr>
-            </thead>
-            <tbody>
-              {periods.map((p) => {
-                const bell = (bellSchedule || []).find((b) => b.period === p && !b.isBreak);
-                const lunchBell = p === 4 ? (bellSchedule || []).find((b) => b.isBreak || b.period === 0) : null;
-                return (
-                  <React.Fragment key={p}>
-                    <tr>
-                      <td>
-                        <b>{p}교시</b>
-                        {bell && <div style={{ fontSize: 10.5, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{bell.startTime}~{bell.endTime}</div>}
-                      </td>
-                      {[1, 2, 3, 4, 5].map((d) => {
-                        const slot = findSlot(d, p);
-                        const isSel = selectedDay === d && selectedPeriod === p;
-                        const dayLimit = Number(schoolConfig?.dailyPeriodLimits?.[grade]?.[d] || 0);
-                        const isOff = Boolean(dayLimit > 0 && p > dayLimit && !slot);
-                        return (
-                          <ContextMenu.Root key={d}>
-                            <ContextMenu.Trigger asChild>
-                              <td
-                                onClick={() => selectSlot(d, p)}
-                                style={{
-                                  cursor: "pointer",
-                                  background: isSel ? "#edf2ff" : isOff ? "#f8fafc" : slot ? "#f8fafc" : "#fff",
-                                  outline: isSel ? "2px solid #3b5bdb" : "none",
-                                  minWidth: 96,
-                                }}
-                              >
-                                {slot ? (
-                                  <div>
-                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                                      <span style={{ fontWeight: 700, fontSize: 12.5 }}>{slot.subject}</span>
-                                      {slot.isLocked && <span className="cell-locked-badge"><Lock size={9} /> 고정</span>}
-                                    </div>
-                                    <div style={{ fontSize: 11, color: "#475569" }}>{teachersMap[slot.teacherId]?.name || slot.teacherId}</div>
-                                  </div>
-                                ) : isOff ? (
-                                  <span style={{ fontSize: 11, color: "#94a3b8" }}>X (수업 없음)</span>
-                                ) : (
-                                  <span style={{ fontSize: 11, color: "#94a3b8" }}>+ 빈 교시</span>
-                                )}
-                              </td>
-                            </ContextMenu.Trigger>
-                            <ContextMenu.Portal>
-                              <ContextMenu.Content className="radix-menu-content">
-                                <ContextMenu.Label className="radix-menu-label">{className}반 {DAYS[d]}요일 {p}교시</ContextMenu.Label>
-                                <ContextMenu.Item className="radix-menu-item" onSelect={() => selectSlot(d, p)}>이 교시 편집 선택</ContextMenu.Item>
-                                {slot && (
-                                  <>
-                                    <ContextMenu.Item className="radix-menu-item" onSelect={() => handleToggleLockCell(slot)}>
-                                      {slot.isLocked ? <Unlock size={13} /> : <Lock size={13} />}
-                                      <span>{slot.isLocked ? "이동금지 잠금 해제" : "이동금지 잠금 설정"}</span>
-                                    </ContextMenu.Item>
-                                    <ContextMenu.Item className="radix-menu-item" onSelect={() => handleRegisterHardAvoid(slot)}>
-                                      <Sliders size={13} /> 담당교사 고정 공강 등록
-                                    </ContextMenu.Item>
-                                    <ContextMenu.Separator className="radix-menu-separator" />
-                                    <ContextMenu.Item className="radix-menu-item radix-menu-item-danger" onSelect={() => setConfirmDeleteSlot(slot)}>
-                                      <Trash2 size={13} /> 이 교시 삭제
-                                    </ContextMenu.Item>
-                                  </>
-                                )}
-                              </ContextMenu.Content>
-                            </ContextMenu.Portal>
-                          </ContextMenu.Root>
-                        );
-                      })}
-                    </tr>
-                    {lunchBell && (
-                      <tr style={{ background: "#f0fdf4" }}>
-                        <td colSpan={6} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "#087f5b", fontVariantNumeric: "tabular-nums" }}>
-                          {lunchBell.label || "점심시간"} · {lunchBell.startTime}~{lunchBell.endTime}
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <BaseCellEditorCard
+        <BaseTimetableGrid
           className={className}
+          grade={grade}
+          periods={periods}
+          bellSchedule={bellSchedule}
+          schoolConfig={schoolConfig}
+          teachersMap={teachersMap}
+          findSlot={findSlot}
           selectedDay={selectedDay}
           selectedPeriod={selectedPeriod}
-          regularTeachers={regularTeachers}
-          teachersMap={teachersMap}
-          subject={subject}
-          setSubject={setSubject}
-          subjectCode={subjectCode}
-          setSubjectCode={setSubjectCode}
-          teacherId={teacherId}
-          setTeacherId={setTeacherId}
-          coTeacherId={coTeacherId}
-          setCoTeacherId={setCoTeacherId}
-          coTeacherIds={coTeacherIds}
-          setCoTeacherIds={setCoTeacherIds}
-          room={room}
-          setRoom={setRoom}
-          electiveGroup={electiveGroup}
-          setElectiveGroup={setElectiveGroup}
-          currentSlot={currentSlot}
-          onSaveCell={handleSaveCell}
-          onRequestDelete={setConfirmDeleteSlot}
+          manualMode={manualMode}
+          activeBrush={activeBrush}
+          effectiveBrush={effectiveBrush}
+          findTeacherConflict={findTeacherConflict}
+          onSelectSlot={selectSlot}
+          onQuickPlaceBrush={quickPlaceBrush}
+          onSetDragSlot={setDragSlot}
+          onDropSlotCell={handleDropSlotCell}
+          onToggleLockCell={handleToggleLockCell}
+          onRegisterHardAvoid={handleRegisterHardAvoid}
+          onRequestDeleteSlot={setConfirmDeleteSlot}
         />
+
+        {manualMode ? (
+          <ManualTimetablePalette
+            serverUrl={serverUrl}
+            user={user}
+            className={className}
+            classCells={classCells}
+            regularTeachers={regularTeachers}
+            teachersMap={teachersMap}
+            activeBrush={activeBrush}
+            setActiveBrush={setActiveBrush}
+            onStartDragBrush={setDragBrush}
+            onEndDragBrush={() => setDragBrush(null)}
+          />
+        ) : (
+          <BaseCellEditorCard
+            className={className}
+            selectedDay={selectedDay}
+            selectedPeriod={selectedPeriod}
+            regularTeachers={regularTeachers}
+            teachersMap={teachersMap}
+            subject={subject}
+            setSubject={setSubject}
+            subjectCode={subjectCode}
+            setSubjectCode={setSubjectCode}
+            teacherId={teacherId}
+            setTeacherId={setTeacherId}
+            coTeacherId={coTeacherId}
+            setCoTeacherId={setCoTeacherId}
+            coTeacherIds={coTeacherIds}
+            setCoTeacherIds={setCoTeacherIds}
+            room={room}
+            setRoom={setRoom}
+            electiveGroup={electiveGroup}
+            setElectiveGroup={setElectiveGroup}
+            currentSlot={currentSlot}
+            onSaveCell={handleSaveCell}
+            onRequestDelete={setConfirmDeleteSlot}
+          />
+        )}
       </div>
 
       <ConfirmDialog
