@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.12_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.12.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.13_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.13.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -182,7 +182,8 @@ go test -v ./...
   * [x] **교사 프로필·주간 시간표 모달, 주말 방해금지 해제·토스트 이동, 1단계 비교과 선배정 흐름, 순회교사 최우선 배치 및 체험 복원 최고관리자 보존 (`v0.2.10`):** 교사 이름 클릭 시 순회 여부·출강요일·겸임과목·담임·보직·실적과 주간 시간표를 띄우는 전역 모달(`TeacherProfileModal.jsx`) 신설 및 명렬표·장판지·시수표 연동, 토·일 주말 수업 중 방해금지 자동 해제(`eventStore.js`), 토스트·대기 알림 클릭 시 관련 메뉴 즉시 이동(`ToastHub.jsx`), `1. 시수 배정`을 `① 비교과 선배정 → ② 교과별 시수 배정·제출 → ③ 전체 시수표` 3단계 흐름으로 개편(`CurriculumLoadManager.jsx`), 자동 편성·FET 복구에서 출강 요일이 적은 순회교사(코티칭 포함) 최우선 배치(`curriculum.go`), 체험·백업 복원 시 시스템 최고관리자(`purnpadosori`/`admin`) 계정 유실 원천 차단(`reset.go`, `backup.go`) 완료
   * [x] **교사 프로필·주간 시간표 모달 표시 수정 및 시험감독·공강제약 교사 클릭 연동 확장 (`v0.2.11`):** `TeacherProfileModal.jsx`의 모달 오버레이·콘텐츠 클래스를 `radix-dialog-overlay` / `radix-dialog-content`로 수정해 교사 이름 클릭 시 모달이 즉시 정상 표시되도록 해결하고, 교내 시험감독 배정표·공정성 표·공강 제약 목록에도 교사 이름 클릭 연동을 확장 완료
   * [x] **Motion Prompt UI 모션 6종 적용 · 공개 체험 보안 강화 · 용어 순화 (`v0.2.12`):** Motion Prompt 6종(`#049` 모달 팝업, `#056` 토스트 시간바, `#060` 1단계 시수 배정 슬라이딩 세그먼트 탭, `#068` 5단계 진행선, `#071` 대기 알림 배지 팝, `#164` 교실보드 시계 숫자 롤링, `prefers-reduced-motion` 준수) 전면 적용(`motion-prompt.css`, `MotionPrimitives.jsx`), 공개 체험 모드(`KKOMI_PUBLIC_DEMO=1`) CORS·WebSocket 허용 출처 제한(`router.go`, `hub.go`), 로그인 5회 연속 실패 잠금 5분 상향(`ratelimit.go`), 체험 복원 최고관리자 환경변수 수정(`reset.go`) 및 화면·진단 `FET` 용어를 쉬운 한글(`연쇄 재배치`)로 순화 완료
-* **🔄 운영 및 현장 검증 (`v0.2.12` 정식 릴리즈):**
+  * [x] **시간표 편성 단계 진행 바 변수명 핫픽스 (`v0.2.13`):** `TimetablePlanningView.jsx`의 `StepProgressTrack`에 잘못 전달된 `STEP_FLOW`를 `PLANNING_STEPS`로 수정 완료
+* **🔄 운영 및 현장 검증 (`v0.2.13` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
   * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 개인별 이동수업 시간표 생성·배포, 교무실 TV 전광판(키오스크) 전용 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 학년도 마감 아카이브 및 신학년도 이관 마법사
