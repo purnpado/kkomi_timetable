@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.9_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.9.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.10_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.10.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -179,7 +179,8 @@ go test -v ./...
   * [x] **자동 편성 응답 시간 상한(3초) 및 배치 삭제 최적화 (`v0.2.7`):** 미배정·불가능 시수가 많을 때 FET 연쇄 복구가 60초 이상 지연되던 현상을 해결하기 위해 전체 FET 복구 3초 시간 상한(`fetDeadline`) 및 1건당 탐색 예산 최적화 적용(`curriculum.go`, `curriculum_fet.go`), 기존 시간표 셀 삭제를 배치 SQL(`tx.DeleteRecords`)로 전환, 자동 편성 진행률 모달 15초 지연 시 안전 닫기 버튼 노출(`AutoGenerateProgressModal.jsx`) 완료
   * [x] **수업 교체 승인 시점 점심시간 경계 연강 검증 통일 (`v0.2.8`):** `solver.go`의 `exceedsThreeConsecutiveMap`에 오전(1~4교시)·오후(5~8교시) 점심 경계 분리를 적용해, 교사 주간 시간표 즉시 수정 모달에서 점심시간을 사이에 둔 이동/교환이 3연강 초과로 오인 차단되던 오류 해결 완료
   * [x] **삼각·사각 연쇄 최종 상태 충돌 검증 및 1단계 시수표 연동 창체 배정·이중 배정 차단 (`v0.2.9`):** `solver_explore.go`에 `isFinalChainValid`를 추가해 맞교환·삼각·사각 연쇄 이동 후 동일 교사의 최종 4연강·충돌 여부를 사전 차단함으로써 승인 시점 `3연강 초과 제한` 실패를 근본 해결, `1. 시수 배정`에서 일과계가 부족 교과에 배정한 비교과(창체 등)를 교과협의회가 담당 교사를 직접 선택·제출하고 배포용 엑셀 양식에도 자동 포함되도록 연동(`ExpertClassBoardCard.jsx`, `expertLoadHomeroom.js`, `xlsx_dept_template.go`), `2. 창체·협업` 배정 방식에 **`1단계 시수표 배정 교사 우선(FROM_LOADS)`** 추가(`curriculum_creative.go`, `CreativeActivityBatchCard.jsx`) 및 `4. 자동 편성`에서 1단계 창체 시수와 2단계 고정 창체 슬롯의 이중 배정 원천 차단(`curriculum.go`) 완료
-* **🔄 운영 및 현장 검증 (`v0.2.9` 정식 릴리즈):**
+  * [x] **교사 프로필·주간 시간표 모달, 주말 방해금지 해제·토스트 이동, 1단계 비교과 선배정 흐름, 순회교사 최우선 배치 및 체험 복원 최고관리자 보존 (`v0.2.10`):** 교사 이름 클릭 시 순회 여부·출강요일·겸임과목·담임·보직·실적과 주간 시간표를 띄우는 전역 모달(`TeacherProfileModal.jsx`) 신설 및 명렬표·장판지·시수표 연동, 토·일 주말 수업 중 방해금지 자동 해제(`eventStore.js`), 토스트·대기 알림 클릭 시 관련 메뉴 즉시 이동(`ToastHub.jsx`), `1. 시수 배정`을 `① 비교과 선배정 → ② 교과별 시수 배정·제출 → ③ 전체 시수표` 3단계 흐름으로 개편(`CurriculumLoadManager.jsx`), 자동 편성·FET 복구에서 출강 요일이 적은 순회교사(코티칭 포함) 최우선 배치(`curriculum.go`), 체험·백업 복원 시 시스템 최고관리자(`purnpadosori`/`admin`) 계정 유실 원천 차단(`reset.go`, `backup.go`) 완료
+* **🔄 운영 및 현장 검증 (`v0.2.10` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
   * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 개인별 이동수업 시간표 생성·배포, 교무실 TV 전광판(키오스크) 전용 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 학년도 마감 아카이브 및 신학년도 이관 마법사
