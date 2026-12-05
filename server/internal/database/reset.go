@@ -269,7 +269,7 @@ func ensureSystemAdminPreserved(s *Store, saved *protocol.Teacher) {
 		if rec.ID == "" {
 			rec.ID = "t01"
 		}
-		if strings.TrimSpace(os.Getenv("KKOMI_DEMO_PUBLIC")) == "1" {
+		if d := strings.ToLower(strings.TrimSpace(os.Getenv("KKOMI_PUBLIC_DEMO"))); d == "1" || d == "true" {
 			rec.Username = "purnpadosori"
 		}
 		_ = s.SaveRecord("teachers", rec.ID, rec)

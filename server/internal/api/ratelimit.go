@@ -12,7 +12,7 @@ import (
 const (
 	loginMaxFailures   = 5
 	loginFailureWindow = 10 * time.Minute
-	loginLockDuration  = 1 * time.Minute
+	loginLockDuration  = 5 * time.Minute
 )
 
 type loginAttemptEntry struct {
