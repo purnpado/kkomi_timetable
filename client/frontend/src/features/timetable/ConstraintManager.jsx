@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Layers, PlusCircle, ShieldAlert, Trash2, Users } from "lucide-react";
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import ConstraintHeatmap from "./ConstraintHeatmap";
 
 const DAYS = [
@@ -273,7 +274,7 @@ export default function ConstraintManager({ serverUrl, user, teachers, onRefresh
                 const meta = TYPE_META[c.constraintType] || TYPE_META.HARD_AVOID;
                 return (
                   <tr key={c.id}>
-                    <td><b>{c.teacherName || c.teacherId}</b></td>
+                    <td><TeacherNameTrigger teacherId={c.teacherId} name={c.teacherName || c.teacherId} /></td>
                     <td>{dayLabel(c.dayOfWeek)} · {c.period === 0 ? "종일" : `${c.period}교시`}</td>
                     <td>
                       <span className="badge" style={{ background: meta.bg, color: meta.color }}>

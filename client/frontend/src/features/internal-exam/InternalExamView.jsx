@@ -7,6 +7,7 @@ import { buildInternalExamNoticeText, copyTextToClipboard } from "../../utils/me
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import ActionMenu from "../../components/ui/ActionMenu";
 import { HelpTip } from "../../components/ui/SmartVisualKit";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import ExamFairnessPanel from "./ExamFairnessPanel";
 import MultiDayExamEditor from "./MultiDayExamEditor";
 import InternalExamSwapAndPersonalPanel from "./InternalExamSwapAndPersonalPanel";
@@ -423,7 +424,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                   </span>
                 </td>
                 <td>{s.actualRoomHidden ? <span className="badge badge-amber">{s.roomName}</span> : <b>{s.roomName}</b>}</td>
-                <td><b>{s.teacherName}</b></td>
+                <td><TeacherNameTrigger teacherId={s.teacherId} name={s.teacherName} /></td>
                 <td style={{ fontSize: 12, color: "#64748b" }}>{s.note || "-"}</td>
                 {isExamAdmin && (
                   <td><button className="btn btn-sm" onClick={() => handleLoadSubCandidates(s.id)}>대타 교체</button></td>

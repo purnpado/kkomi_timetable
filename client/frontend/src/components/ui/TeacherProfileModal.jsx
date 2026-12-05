@@ -117,8 +117,8 @@ export default function TeacherProfileModal({ teachers = [], cells = [], onNavig
   return (
     <Dialog.Root open={Boolean(teacher)} onOpenChange={(open) => !open && setTarget(null)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="modal-overlay" />
-        <Dialog.Content className="modal-content" style={{ maxWidth: 820, width: "94vw", maxHeight: "90vh", overflowY: "auto" }}>
+        <Dialog.Overlay className="radix-dialog-overlay" />
+        <Dialog.Content className="radix-dialog-content" style={{ maxWidth: 820, width: "94vw", maxHeight: "90vh", overflowY: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
             <div>
               <Dialog.Title style={{ margin: 0, fontSize: 18, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

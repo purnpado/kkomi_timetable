@@ -2,6 +2,7 @@ import React from "react";
 import { BarChart3, CheckCircle2, RotateCcw, ShieldOff } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { HelpTip } from "../../components/ui/SmartVisualKit";
+import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 
 function exemptPresetValue(st) {
   if (st.isExempt) {
@@ -184,7 +185,7 @@ export default function ExamFairnessPanel({ serverUrl, user, fairness, isExamAdm
             {(fairness.stats || []).map((st) => (
               <tr key={st.teacherId} style={st.isExempt ? { background: "#f8fafc", color: "#64748b" } : undefined}>
                 <td>
-                  <b>{st.teacherName}</b> ({st.subject}
+                  <TeacherNameTrigger teacherId={st.teacherId} name={st.teacherName} /> ({st.subject}
                   {st.homeroomClass ? ` · ${st.homeroomClass}` : ""})
                 </td>
                 <td>
