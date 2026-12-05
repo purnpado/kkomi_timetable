@@ -242,10 +242,44 @@ func exploreSingleClassSwaps(
 	// (3) 1:1 맞교환 + 3단계 삼각 + 4단계 사각 연쇄 전수 탐색
 	classCells := sameClassCandidates(src.ClassName, cells, src.ID)
 	// 사전 필터: 각 셀 c가 (src.DayOfWeek, src.Period)로 올 수 있는지 여부 및 c -> d 후보 사전 구축
+	// isFinalChainValid는 모든 이동 단계를 동시에 적용한 최종 시간표(sim)에서
+	// 동일 교사 연강 초과 등 승인 시점 충돌이 없는지 commit 로직과 동일 기준으로 사전 검증합니다.
+	isFinalChainValid := func(moves []struct {
+		cell protocol.TimetableCell
+		day  int
+		p    int
+	}) bool {
+		sim := make([]protocol.TimetableCell, len(cells))
+		copy(sim, cells)
+		movedIdx := make([]int, 0, len(moves))
+		for _, mv := range moves {
+			for i := range sim {
+				if sim[i].ID == mv.cell.ID {
+					sim[i].DayOfWeek = mv.day
+					sim[i].Period = mv.p
+					movedIdx = append(movedIdx, i)
+					break
+				}
+			}
+		}
+		for _, idx := range movedIdx {
+			c := sim[idx]
+			if slotConflictReasonWithConfig(c, c.DayOfWeek, c.Period, weekMon, map[string]bool{c.ID: true}, sim, tMap, events, constraints, cfg) != "" {
+				return false
+			}
+		}
+		return true
+	}
+
 	for _, tgt := range classCells {
 		ign2 := map[string]bool{src.ID: true, tgt.ID: true}
 		if slotConflictReasonWithConfig(*src, tgt.DayOfWeek, tgt.Period, weekMon, ign2, cells, tMap, events, constraints, cfg) == "" &&
-			slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign2, cells, tMap, events, constraints, cfg) == "" {
+			slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign2, cells, tMap, events, constraints, cfg) == "" &&
+			isFinalChainValid([]struct {
+				cell protocol.TimetableCell
+				day  int
+				p    int
+			}{{*src, tgt.DayOfWeek, tgt.Period}, {tgt, src.DayOfWeek, src.Period}}) {
 			var warns []string
 			if n := softNotesForSlot(*src, tgt.DayOfWeek, tgt.Period, constraints, tMap); n != "" {
 				warns = append(warns, n)
@@ -276,7 +310,12 @@ func exploreSingleClassSwaps(
 			ign3 := map[string]bool{src.ID: true, tgt.ID: true, mid.ID: true}
 			if slotConflictReasonWithConfig(*src, mid.DayOfWeek, mid.Period, weekMon, ign3, cells, tMap, events, constraints, cfg) == "" &&
 				slotConflictReasonWithConfig(mid, tgt.DayOfWeek, tgt.Period, weekMon, ign3, cells, tMap, events, constraints, cfg) == "" &&
-				slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign3, cells, tMap, events, constraints, cfg) == "" {
+				slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign3, cells, tMap, events, constraints, cfg) == "" &&
+				isFinalChainValid([]struct {
+					cell protocol.TimetableCell
+					day  int
+					p    int
+				}{{*src, mid.DayOfWeek, mid.Period}, {mid, tgt.DayOfWeek, tgt.Period}, {tgt, src.DayOfWeek, src.Period}}) {
 				addOpt(protocol.SwapOption{
 					OptionType:  "TRIANGLE",
 					Title:       fmt.Sprintf("삼각 교환 (%s → %s → %s)", dayNames[mid.DayOfWeek], dayNames[tgt.DayOfWeek], dayNames[src.DayOfWeek]),
@@ -316,7 +355,12 @@ func exploreSingleClassSwaps(
 				if slotConflictReasonWithConfig(*src, m1.DayOfWeek, m1.Period, weekMon, ign4, cells, tMap, events, constraints, cfg) == "" &&
 					slotConflictReasonWithConfig(m1, m2.DayOfWeek, m2.Period, weekMon, ign4, cells, tMap, events, constraints, cfg) == "" &&
 					slotConflictReasonWithConfig(m2, tgt.DayOfWeek, tgt.Period, weekMon, ign4, cells, tMap, events, constraints, cfg) == "" &&
-					slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign4, cells, tMap, events, constraints, cfg) == "" {
+					slotConflictReasonWithConfig(tgt, src.DayOfWeek, src.Period, weekMon, ign4, cells, tMap, events, constraints, cfg) == "" &&
+					isFinalChainValid([]struct {
+						cell protocol.TimetableCell
+						day  int
+						p    int
+					}{{*src, m1.DayOfWeek, m1.Period}, {m1, m2.DayOfWeek, m2.Period}, {m2, tgt.DayOfWeek, tgt.Period}, {tgt, src.DayOfWeek, src.Period}}) {
 					addOpt(protocol.SwapOption{
 						OptionType:  "QUAD",
 						Title:       fmt.Sprintf("사각 연쇄 (%s → %s → %s → %s)", src.Subject, m1.Subject, m2.Subject, tgt.Subject),

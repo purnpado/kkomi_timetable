@@ -47,6 +47,7 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 	var deleteIDs []string
 	var keptCells []protocol.TimetableCell
 	keptHours := make(map[string]int)
+	keptCreativeByClass := make(map[string]int)
 	for _, c := range existing {
 		if clearExisting && !c.IsLocked {
 			deleteIDs = append(deleteIDs, c.ID)
@@ -55,6 +56,9 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		keptCells = append(keptCells, c)
 		st.mark(c, true)
 		keptHours[fmt.Sprintf("%s|%s|%s", c.ClassName, c.Subject, c.TeacherID)]++
+		if c.SubjectCode == "창체" || strings.HasPrefix(c.ElectiveGroup, "창체-") || isCreativeSubjectName(c.Subject) {
+			keptCreativeByClass[c.ClassName]++
+		}
 	}
 
 	validClass := make(map[string]bool)
@@ -90,6 +94,18 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 				continue
 			}
 			keptHours[k] = 0
+			// 2단계 고정 창체 슬롯이 이미 해당 학급에 배치되어 있으면 1단계 창체 시수에서 차감해 이중 배정을 차단
+			if isCreativeSubjectName(ld.Subject) && !strings.HasPrefix(ld.ID, "ld-ca-") && keptCreativeByClass[cls] > 0 {
+				deduct := rem
+				if keptCreativeByClass[cls] < deduct {
+					deduct = keptCreativeByClass[cls]
+				}
+				rem -= deduct
+				keptCreativeByClass[cls] -= deduct
+				if rem <= 0 {
+					continue
+				}
+			}
 			if ld.BlockHours >= 2 {
 				for rem >= ld.BlockHours {
 					units = append(units, allocUnit{Load: ld, ClassName: cls, Hours: ld.BlockHours})

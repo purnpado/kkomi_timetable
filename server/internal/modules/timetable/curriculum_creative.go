@@ -10,8 +10,19 @@ import (
 	"kkomi-timetable/server/internal/database"
 )
 
+// isCreativeSubjectName은 과목명이 창체(창의적 체험활동·동아리·자율·자치·학교스포츠클럽 등) 계열인지 판별합니다.
+func isCreativeSubjectName(subject string) bool {
+	s := strings.TrimSpace(subject)
+	for _, kw := range []string{"창체", "창의적", "동아리", "스포츠클럽", "자율", "자치", "범교과"} {
+		if strings.Contains(s, kw) {
+			return true
+		}
+	}
+	return false
+}
+
 // ApplyCreativeActivities는 창체(자치·동아리·진로 등) 슬롯을 학년별 또는 전학년 동시·고정 교시로 일괄 편성합니다.
-// AssignMode("HOMEROOM" | "LOW_LOAD" | "CUSTOM")에 따라 동시간대 교사 중복을 차단해 배정하고 시수표에 자동 합산합니다.
+// AssignMode("FROM_LOADS" | "HOMEROOM_BALANCED" | "HOMEROOM" | "LOW_LOAD" | "CUSTOM")에 따라 동시간대 교사 중복을 차단해 배정합니다.
 func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot, actorName string) ([]protocol.TimetableCell, error) {
 	if locked, wf := s.isWorkflowLocked(); locked {
 		return nil, fmt.Errorf("정규 시간표가 '%s'에 의해 최종 확정(잠금)되어 창체 고정 편성을 변경할 수 없습니다", wf.LockedBy)
@@ -56,12 +67,21 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 	}
 
 	teacherHours := make(map[string]int, len(activePool))
+	// 1단계 시수표에서 이미 교과별·반별로 배정해 둔 창체 담당 교사 큐(cls -> []teacherID)
+	loadCreativeQueue := make(map[string][]string)
 	for _, ld := range existingLoads {
 		if strings.HasPrefix(ld.ID, "ld-ca-") {
 			continue
 		}
 		for _, tid := range protocol.AllLoadTeachers(ld) {
 			teacherHours[tid] += ld.TotalHours
+		}
+		if isCreativeSubjectName(ld.Subject) && ld.TeacherID != "" {
+			for cls, hrs := range ld.ClassHours {
+				for h := 0; h < hrs; h++ {
+					loadCreativeQueue[cls] = append(loadCreativeQueue[cls], ld.TeacherID)
+				}
+			}
 		}
 	}
 
@@ -152,8 +172,23 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 			for cIdx := 1; cIdx <= cfg.GradeClassCounts[g]; cIdx++ {
 				cls := fmt.Sprintf("%d-%d", g, cIdx)
 				tid := ""
+				fromStep1Load := false
 				if mode == "CUSTOM" && slot.ClassTeachers != nil {
 					tid = strings.TrimSpace(slot.ClassTeachers[cls])
+				} else if mode == "FROM_LOADS" {
+					q := loadCreativeQueue[cls]
+					for qi, candID := range q {
+						if candID != "" && !busyAtSlot[fmt.Sprintf("%d-%d-%s", slot.DayOfWeek, slot.Period, candID)] &&
+							hardConstraintReason(candID, slot.DayOfWeek, slot.Period, constraints, tMap) == "" {
+							tid = candID
+							fromStep1Load = true
+							loadCreativeQueue[cls] = append(q[:qi], q[qi+1:]...)
+							break
+						}
+					}
+					if tid == "" {
+						tid = pickLowLoadTeacher(cls, slot.DayOfWeek, slot.Period)
+					}
 				} else if mode == "LOW_LOAD" {
 					tid = pickLowLoadTeacher(cls, slot.DayOfWeek, slot.Period)
 				} else if mode == "HOMEROOM_BALANCED" {
@@ -178,7 +213,9 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 					tid = activePool[0].ID
 				}
 				busyAtSlot[fmt.Sprintf("%d-%d-%s", slot.DayOfWeek, slot.Period, tid)] = true
-				teacherHours[tid]++
+				if !fromStep1Load {
+					teacherHours[tid]++
+				}
 
 				cid := fmt.Sprintf("c-%d-%d-%s", slot.DayOfWeek, slot.Period, cls)
 				elGroup := ""
@@ -201,7 +238,7 @@ func (s *Service) ApplyCreativeActivities(slots []protocol.CreativeActivitySlot,
 				cellMap[cid] = cell
 				applied = append(applied, cell)
 
-				if syncLoads {
+				if syncLoads && !fromStep1Load {
 					lk := fmt.Sprintf("%d|%s|%s", g, tid, title)
 					if caLoadHours[lk] == nil {
 						caLoadHours[lk] = make(map[string]int)

@@ -232,7 +232,8 @@ export default function CreativeActivityBatchCard({
         <select className="select" style={{ width: 84 }} value={caPeriod} onChange={(e) => setCaPeriod(Number(e.target.value))}>
           {[1, 2, 3, 4, 5, 6, 7, 8].map((p) => <option key={p} value={p}>{p}교시</option>)}
         </select>
-        <select className="select" style={{ width: 245 }} value={assignMode} onChange={(e) => setAssignMode(e.target.value)}>
+        <select className="select" style={{ width: 255 }} value={assignMode} onChange={(e) => setAssignMode(e.target.value)}>
+          <option value="FROM_LOADS">1단계 시수표 배정 교사 우선 (이중배정 방지)</option>
           <option value="HOMEROOM_BALANCED">담임 우선 (평균 초과 시 자동 이관)</option>
           <option value="HOMEROOM">담임 우선 (무조건 담임)</option>
           <option value="LOW_LOAD">시수 적은 교사 자동 (비담임 우선)</option>
@@ -313,11 +314,12 @@ export default function CreativeActivityBatchCard({
                 </select>
                 <select
                   className="select"
-                  style={{ width: 176, padding: "2px 6px", fontSize: 11.5 }}
+                  style={{ width: 192, padding: "2px 6px", fontSize: 11.5 }}
                   title="담당 교사 배정 방식 변경"
                   value={sl.assignMode || "HOMEROOM"}
                   onChange={(e) => updateSlots(caSlots.map((x) => (x.id === sl.id ? { ...x, assignMode: e.target.value } : x)))}
                 >
+                  <option value="FROM_LOADS">1단계 시수표 배정 교사 우선</option>
                   <option value="HOMEROOM_BALANCED">담임 우선 (평균 이관)</option>
                   <option value="HOMEROOM">무조건 담임</option>
                   <option value="LOW_LOAD">시수 적은 교사 (비담임 우선)</option>
