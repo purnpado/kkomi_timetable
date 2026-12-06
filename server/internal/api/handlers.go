@@ -68,18 +68,17 @@ func (a *ServerApp) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "잘못된 로그인 요청 형식입니다")
 		return
 	}
-	limitKey := buildLoginLimitKey(r, body.Username, body.Name, body.Subject)
-	if allowed, msg := a.loginLimiter.Check(limitKey); !allowed {
+	if allowed, msg := a.loginLimiter.CheckRequest(r, body.Username, body.Name, body.Subject); !allowed {
 		writeError(w, http.StatusTooManyRequests, msg)
 		return
 	}
 	t, tok, err := a.Auth.LoginWithToken(body.Username, body.Name, body.Subject, body.Password)
 	if err != nil {
-		a.loginLimiter.RecordFailure(limitKey)
+		a.loginLimiter.RecordRequestFailure(r, body.Username, body.Name, body.Subject)
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
-	a.loginLimiter.Reset(limitKey)
+	a.loginLimiter.ResetRequest(r, body.Username, body.Name, body.Subject)
 	t.MustChangePassword = mustEnforcePasswordChange(t)
 	writeJSON(w, http.StatusOK, struct {
 		protocol.Teacher
