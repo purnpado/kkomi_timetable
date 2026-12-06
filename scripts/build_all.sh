@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PATH="/Users/kkomi/homebrew/bin:/Users/kkomi/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.2.13}"
+VERSION="${VERSION:-0.2.14-rc.1}"
 DO_RELEASE="${RELEASE:-0}"
 if [ "${1:-}" = "--release" ]; then
   DO_RELEASE="1"
@@ -25,8 +25,8 @@ go test -v ./...
 
 # 1. 프론트엔드 프로덕션 빌드 및 서버 내장 웹 자산 동기화
 if [ "${SKIP_FRONTEND_BUILD:-0}" != "1" ]; then
-  echo ">>> [1/5] React 프론트엔드 프로덕션 빌드..."
-  (cd client/frontend && npm run build)
+  echo ">>> [1/5] React 프론트엔드 오타 검사(lint) 및 프로덕션 빌드..."
+  (cd client/frontend && npm run lint && npm run build)
 fi
 rm -rf server/cmd/server/webdist/*
 cp -R client/frontend/dist/* server/cmd/server/webdist/
@@ -162,7 +162,7 @@ rm -rf "$STAGE_DIR"
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 *.exe *.zip kkomi-timetable-server-linux-amd64 > SHA256SUMS.txt
   elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum *.exe *.zip > SHA256SUMS.txt
+    sha256sum *.exe *.zip kkomi-timetable-server-linux-amd64 > SHA256SUMS.txt
   fi
 )
 
