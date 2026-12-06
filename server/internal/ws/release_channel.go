@@ -368,7 +368,7 @@ func ApplyActiveChannelUpdate(target string, store *database.Store, bus *eventbu
 	if err != nil {
 		return nil, err
 	}
-	return applyReleaseInfo(info, tok, target, store, bus, onShutdown)
+	return applyReleaseInfo(info, tok, cfg.GiteaBaseURL, target, store, bus, onShutdown)
 }
 
 // StartAutoUpdateMonitor는 서버 기동 후 백그라운드에서 주기적으로 새 릴리즈를 감지합니다.
@@ -409,8 +409,20 @@ func StartAutoUpdateMonitor(ctx context.Context, store *database.Store, bus *eve
 	}()
 }
 
+func shortHashPrefix(h string) string {
+	s := strings.TrimSpace(h)
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}
+
 func fetchExpectedSHA256Map(client *http.Client, rawURL, authToken string) map[string]string {
-	raw, err := downloadReleaseAsset(client, rawURL, authToken, "")
+	return fetchExpectedSHA256MapForHost(client, rawURL, authToken, "")
+}
+
+func fetchExpectedSHA256MapForHost(client *http.Client, rawURL, authToken, giteaBaseURL string) map[string]string {
+	raw, err := downloadRawAsset(client, rawURL, authToken, giteaBaseURL)
 	if err != nil {
 		return nil
 	}
@@ -424,12 +436,12 @@ func fetchExpectedSHA256Map(client *http.Client, rawURL, authToken string) map[s
 	return res
 }
 
-func downloadReleaseAsset(client *http.Client, rawURL, authToken, expectedSHA256 string) ([]byte, error) {
+func downloadRawAsset(client *http.Client, rawURL, authToken, giteaBaseURL string) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	if authToken != "" && isGiteaHostURL(rawURL) {
+	if authToken != "" && isGiteaHostURLForBase(rawURL, giteaBaseURL) {
 		req.Header.Set("Authorization", "token "+authToken)
 	}
 	resp, err := client.Do(req)
@@ -440,24 +452,43 @@ func downloadReleaseAsset(client *http.Client, rawURL, authToken, expectedSHA256
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("에셋 다운로드 HTTP %d", resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 160<<20))
+	return io.ReadAll(io.LimitReader(resp.Body, 160<<20))
+}
+
+func downloadReleaseAsset(client *http.Client, rawURL, authToken, expectedSHA256 string) ([]byte, error) {
+	return downloadReleaseAssetForHost(client, rawURL, authToken, "", expectedSHA256)
+}
+
+func downloadReleaseAssetForHost(client *http.Client, rawURL, authToken, giteaBaseURL, expectedSHA256 string) ([]byte, error) {
+	expected := strings.TrimSpace(expectedSHA256)
+	if len(expected) != 64 {
+		return nil, errors.New("릴리즈 무결성 정보(SHA256SUMS.txt)를 확인할 수 없어 업데이트를 중단했습니다")
+	}
+	raw, err := downloadRawAsset(client, rawURL, authToken, giteaBaseURL)
 	if err != nil {
 		return nil, err
 	}
-	if expectedSHA256 != "" {
-		sum := sha256.Sum256(raw)
-		actual := hex.EncodeToString(sum[:])
-		if !strings.EqualFold(actual, expectedSHA256) {
-			return nil, fmt.Errorf("SHA-256 무결성 불일치 (기대=%s, 실제=%s)", expectedSHA256[:12], actual[:12])
-		}
+	sum := sha256.Sum256(raw)
+	actual := hex.EncodeToString(sum[:])
+	if !strings.EqualFold(actual, expected) {
+		return nil, fmt.Errorf("SHA-256 무결성 불일치 (기대=%s, 실제=%s)", shortHashPrefix(expected), shortHashPrefix(actual))
 	}
 	return raw, nil
 }
 
-func isGiteaHostURL(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
+// isGiteaHostURLForBase는 요청 URL의 호스트가 설정된 GiteaBaseURL의 호스트와 정확히 일치할 때만 true를 반환합니다.
+func isGiteaHostURLForBase(rawURL, giteaBaseURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
 		return false
 	}
-	return strings.Contains(strings.ToLower(u.Host), "gitea")
+	baseRaw := strings.TrimSpace(giteaBaseURL)
+	if baseRaw == "" {
+		baseRaw = DefaultGiteaURL
+	}
+	base, err := url.Parse(baseRaw)
+	if err != nil || base.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, base.Host)
 }

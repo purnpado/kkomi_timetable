@@ -242,21 +242,31 @@ func ApplyGitHubReleaseUpdate(target string, store *database.Store, bus *eventbu
 	if err != nil {
 		return nil, err
 	}
-	return applyReleaseInfo(info, "", target, store, bus, onShutdown)
+	return applyReleaseInfo(info, "", "", target, store, bus, onShutdown)
 }
 
-func applyReleaseInfo(info *GitHubReleaseInfo, authToken, target string, store *database.Store, bus *eventbus.Bus, onShutdown func()) (*GitHubReleaseInfo, error) {
+func applyReleaseInfo(info *GitHubReleaseInfo, authToken, giteaBaseURL, target string, store *database.Store, bus *eventbus.Bus, onShutdown func()) (*GitHubReleaseInfo, error) {
+	if target != "client" && target != "server" && target != "all" {
+		return info, fmt.Errorf("지원하지 않는 업데이트 대상(%s)입니다", target)
+	}
 	client := &http.Client{Timeout: 180 * time.Second}
-	var expectedHashes map[string]string
-	if info.ChecksumAssetURL != "" {
-		expectedHashes = fetchExpectedSHA256Map(client, info.ChecksumAssetURL, authToken)
+	if strings.TrimSpace(info.ChecksumAssetURL) == "" {
+		return info, errors.New("릴리즈 무결성 정보(SHA256SUMS.txt)를 확인할 수 없어 업데이트를 중단했습니다")
+	}
+	expectedHashes := fetchExpectedSHA256MapForHost(client, info.ChecksumAssetURL, authToken, giteaBaseURL)
+	if len(expectedHashes) == 0 {
+		return info, errors.New("릴리즈 무결성 정보(SHA256SUMS.txt)를 확인할 수 없어 업데이트를 중단했습니다")
 	}
 
 	if target == "client" || target == "all" {
 		if info.ClientAssetURL == "" {
 			return info, errors.New("릴리즈에 클라이언트 실행 파일(꼬미시간.exe) 에셋이 없습니다")
 		}
-		raw, dlErr := downloadReleaseAsset(client, info.ClientAssetURL, authToken, expectedHashes[info.ClientAssetName])
+		expected := strings.TrimSpace(expectedHashes[info.ClientAssetName])
+		if expected == "" {
+			return info, fmt.Errorf("릴리즈 무결성 정보(SHA256SUMS.txt)에 %s 파일의 검사값이 없어 업데이트를 중단했습니다", info.ClientAssetName)
+		}
+		raw, dlErr := downloadReleaseAssetForHost(client, info.ClientAssetURL, authToken, giteaBaseURL, expected)
 		if dlErr != nil {
 			return info, fmt.Errorf("클라이언트 바이너리 다운로드/검증 실패: %w", dlErr)
 		}
@@ -279,7 +289,11 @@ func applyReleaseInfo(info *GitHubReleaseInfo, authToken, target string, store *
 		if isWinAsset != (runtime.GOOS == "windows") {
 			return info, fmt.Errorf("현재 서버 OS(%s)와 릴리즈 에셋(%s)의 운영체제가 달라 서버 바이너리를 직접 교체할 수 없습니다", runtime.GOOS, assetName)
 		}
-		raw, dlErr := downloadReleaseAsset(client, assetURL, authToken, expectedHashes[assetName])
+		expected := strings.TrimSpace(expectedHashes[assetName])
+		if expected == "" {
+			return info, fmt.Errorf("릴리즈 무결성 정보(SHA256SUMS.txt)에 %s 파일의 검사값이 없어 업데이트를 중단했습니다", assetName)
+		}
+		raw, dlErr := downloadReleaseAssetForHost(client, assetURL, authToken, giteaBaseURL, expected)
 		if dlErr != nil {
 			return info, fmt.Errorf("서버 바이너리 다운로드/검증 실패: %w", dlErr)
 		}
@@ -293,8 +307,5 @@ func applyReleaseInfo(info *GitHubReleaseInfo, authToken, target string, store *
 		}
 	}
 
-	if target != "client" && target != "server" && target != "all" {
-		return info, fmt.Errorf("지원하지 않는 업데이트 대상(%s)입니다", target)
-	}
 	return info, nil
 }
