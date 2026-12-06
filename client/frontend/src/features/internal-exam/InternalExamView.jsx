@@ -199,7 +199,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
       label: "메신저 공지문 복사 (쿨메신저·카톡)",
       icon: FileText,
       onSelect: async () => {
-        const text = buildInternalExamNoticeText(config, slots, dateFilter === "ALL" ? "" : dateFilter);
+        const text = buildInternalExamNoticeText(config, slots, slotFilterDate === "ALL" ? "" : slotFilterDate);
         if (!text) {
           onNotifyRef.current?.("복사할 배정 없음", "먼저 시험감독 자동 배정을 실행해 주세요.", true);
           return;

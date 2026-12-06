@@ -66,7 +66,7 @@ export default function App() {
 
   const [toasts, setToasts] = useState([]);
   const [queuedAlerts, setQueuedAlerts] = useState([]);
-  const draftWs = useDraftWorkspaceState(serverUrl, user, () => loadAllData(serverUrl, user), (t, m, e) => pushToast(t, m, e));
+  const draftWs = useDraftWorkspaceState(serverUrl, user, () => refreshAll(serverUrl, user), (t, m, e) => pushToast(t, m, e));
 
   useEffect(() => {
     let active = true;
@@ -485,7 +485,7 @@ export default function App() {
       <TeacherProfileModal teachers={teachers} cells={cells} onNavigate={handleNavigate} />
       <UpdateProgressModal state={updateProgress} onClose={() => setUpdateProgress({ open: false })} />
       <UserGuideModal open={guideOpen} onOpenChange={setGuideOpen} activeTab={activeTab} serverUrl={serverUrl} user={user} onNotify={pushToast} />
-      <DraftWorkspaceModal ws={draftWs} serverUrl={serverUrl} user={user} onRefresh={() => loadAllData(serverUrl, user)} onNotify={pushToast} />
+      <DraftWorkspaceModal ws={draftWs} serverUrl={serverUrl} user={user} onRefresh={() => refreshAll(serverUrl, user)} onNotify={pushToast} />
     </AppTooltipProvider>
   );
 }

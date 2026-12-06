@@ -174,11 +174,15 @@ export function DraftWorkspaceModal({ ws, serverUrl, user, onRefresh, onNotify }
       setWorkspaceMode("live");
       await ws.reloadMeta();
       ws.setModalOpen(false);
-      onRefresh?.();
       onNotify?.(
         `${ws.meta.academicYear}학년도 공식 전환 완료`,
         `${res.promotedCount}건이 공식 운영으로 반영되었습니다 (이전 자료 백업: ${res.preBackupFile}).`
       );
+      try {
+        await onRefresh?.();
+      } catch (refreshErr) {
+        console.warn("공식 전환 후 화면 새로고침 실패:", refreshErr);
+      }
     } catch (err) {
       onNotify?.("공식 전환 실패", err.message, true);
     } finally {
@@ -196,8 +200,12 @@ export function DraftWorkspaceModal({ ws, serverUrl, user, onRefresh, onNotify }
       setWorkspaceMode("live");
       await ws.reloadMeta();
       ws.setModalOpen(false);
-      onRefresh?.();
       onNotify?.("준비실 정리 완료", "다음 학년도 준비실이 삭제되었습니다 (운영 데이터 영향 없음).");
+      try {
+        await onRefresh?.();
+      } catch (refreshErr) {
+        console.warn("준비실 정리 후 화면 새로고침 실패:", refreshErr);
+      }
     } catch (err) {
       onNotify?.("준비실 삭제 실패", err.message, true);
     } finally {
