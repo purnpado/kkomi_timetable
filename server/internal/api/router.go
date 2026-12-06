@@ -288,44 +288,14 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	return withCORS(root)
 }
 
-func allowedDemoOrigins() []string {
-	raw := strings.TrimSpace(os.Getenv("KKOMI_ALLOWED_ORIGINS"))
-	if raw == "" {
-		return []string{"https://time.gguk.link"}
-	}
-	var list []string
-	for _, part := range strings.Split(raw, ",") {
-		if trimmed := strings.TrimRight(strings.TrimSpace(part), "/"); trimmed != "" {
-			list = append(list, trimmed)
-		}
-	}
-	if len(list) == 0 {
-		return []string{"https://time.gguk.link"}
-	}
-	return list
-}
-
-func isAllowedDemoOrigin(origin string) bool {
-	norm := strings.TrimRight(strings.TrimSpace(origin), "/")
-	if norm == "" {
-		return false
-	}
-	for _, allowed := range allowedDemoOrigins() {
-		if strings.EqualFold(norm, allowed) {
-			return true
-		}
-	}
-	return false
-}
-
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Teacher-ID, X-Workspace")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		if isPublicDemoMode() {
+		if protocol.IsPublicDemoMode() {
 			origin := strings.TrimSpace(r.Header.Get("Origin"))
 			w.Header().Add("Vary", "Origin")
-			if isAllowedDemoOrigin(origin) {
+			if protocol.IsAllowedDemoOrigin(origin) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 			} else if r.Method == http.MethodOptions && origin != "" {
 				w.WriteHeader(http.StatusForbidden)
