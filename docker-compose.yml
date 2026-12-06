@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: deploy/Dockerfile
       args:
-        VERSION: "${KKOMI_VERSION:-0.2.1-rc.4}"
+        VERSION: "${KKOMI_VERSION:-0.2.14-rc.1}"
     container_name: kkomi_timetable
     restart: unless-stopped
     ports:
@@ -21,6 +21,8 @@ services:
       - KKOMI_SEED_DEMO=1
       - KKOMI_DOCKER_EXIT_ON_UPDATE=1
       - KKOMI_BASE_DIR=/app/data
+      # Nginx Proxy Guard 등 리버스 프록시 신뢰 대역 (실제 프록시 서버 IP가 다르면 .env 또는 이 값을 수정하세요)
+      - KKOMI_TRUSTED_PROXIES=${KKOMI_TRUSTED_PROXIES:-172.16.0.0/12,192.168.100.110}
     volumes:
       - ./data:/app/data
       - ./live:/app/live
