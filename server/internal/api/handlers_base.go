@@ -100,6 +100,31 @@ func (a *ServerApp) handleAutoGenerateBaseTimetable(w http.ResponseWriter, r *ht
 	})
 }
 
+func (a *ServerApp) handleClearBaseTimetableCells(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin)
+	if !ok {
+		return
+	}
+	var body struct {
+		KeepLocked bool `json:"keepLocked"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	deleted, kept, err := a.Timetable.ClearBaseTimetableCells(body.KeepLocked, actor.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"deletedCount": deleted,
+		"keptCount":    kept,
+		"keepLocked":   body.KeepLocked,
+	})
+}
+
 func (a *ServerApp) handleImportTimetableXLSX(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")

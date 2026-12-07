@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Clock, Download, Hand, Plus, Sliders, Sparkles, Upload } from "lucide-react";
+import { Clock, Download, Hand, Plus, Sliders, Sparkles, Trash2, Upload } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
@@ -9,6 +9,7 @@ import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import ManualTimetablePalette from "./ManualTimetablePalette";
 import BaseTimetableGrid from "./BaseTimetableGrid";
 import AutoGenerateProgressModal from "./AutoGenerateProgressModal";
+import ClearTimetableCellsModal from "./ClearTimetableCellsModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -35,6 +36,7 @@ export default function BaseTimetableBuilder({
   const [clearBeforeAuto, setClearBeforeAuto] = useState(true);
   const [autoReport, setAutoReport] = useState(null);
   const [autoProgress, setAutoProgress] = useState({ open: false, status: "running" });
+  const [clearModalOpen, setClearModalOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [manualMode, setManualMode] = useState(false);
@@ -353,6 +355,9 @@ export default function BaseTimetableBuilder({
             <input type="checkbox" checked={clearBeforeAuto} onChange={(e) => setClearBeforeAuto(e.target.checked)} />
             초기화 후 재편성
           </label>
+          <button type="button" className="btn btn-sm" style={{ color: "#be123c", borderColor: "#fecdd3" }} onClick={() => setClearModalOpen(true)}>
+            <Trash2 size={13} /> 시간표 비우기
+          </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={handleAutoGenerate}>
             <Sparkles size={13} /> 시수표 기준 자동 편성
           </button>
@@ -470,10 +475,8 @@ export default function BaseTimetableBuilder({
         )}
       </div>
 
-      <AutoGenerateProgressModal
-        state={autoProgress}
-        onClose={() => setAutoProgress({ open: false, status: "running" })}
-      />
+      <AutoGenerateProgressModal state={autoProgress} onClose={() => setAutoProgress({ open: false, status: "running" })} />
+      <ClearTimetableCellsModal open={clearModalOpen} onOpenChange={setClearModalOpen} serverUrl={serverUrl} user={user} totalCells={cells.length} lockedCells={cells.filter((c) => c.isLocked).length} onCleared={() => { setManualMode(true); onRefresh?.(); }} onNotify={onNotify} />
 
       <ConfirmDialog
         open={Boolean(confirmDeleteSlot)}

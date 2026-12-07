@@ -138,11 +138,24 @@ export default function SchoolWideExtraBalancePanel({
                 return (
                   <tr key={row.subject}>
                     <td><b>{row.subject}</b></td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount}명</td>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {row.teacherCount > 0 ? `${row.teacherCount}명` : row.subTeacherCount > 0 ? "0명" : "0명"}
+                      {row.subTeacherCount > 0 && (
+                        <span className="badge badge-blue" style={{ marginLeft: 4, fontSize: 10.5 }} title={`겸임: ${(row.subTeacherNames || []).join(", ")}`}>
+                          겸임 {row.subTeacherCount}명
+                        </span>
+                      )}
+                    </td>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount > 0 ? `${row.deptAvg.toFixed(1)}h` : "-"}</td>
                     <td>
                       {row.teacherCount === 0 ? (
-                        <span className="badge badge-gray">교사 미등록</span>
+                        row.subTeacherCount > 0 ? (
+                          <span className="badge badge-blue" title={`겸임 담당: ${(row.subTeacherNames || []).join(", ")}`}>
+                            겸임 운영 ({(row.subTeacherNames || []).join(", ")})
+                          </span>
+                        ) : (
+                          <span className="badge badge-gray">교사 미등록</span>
+                        )
                       ) : (
                         <span className={`badge ${isDeficit ? "badge-amber" : isSurplus ? "badge-blue" : "badge-green"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
                           {row.gapFromSchoolAvg >= 0 ? "+" : ""}{row.gapFromSchoolAvg.toFixed(1)}h {isDeficit ? "(부족)" : isSurplus ? "(충분)" : "(적정)"}

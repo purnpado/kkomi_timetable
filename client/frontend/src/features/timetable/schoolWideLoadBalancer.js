@@ -21,6 +21,13 @@ function matchTeacherToSubject(teacher, subject) {
   return subjectNameMatches(primary, subj);
 }
 
+function matchTeacherSubSubject(teacher, subject) {
+  const subj = String(subject || "").trim();
+  if (!subj) return false;
+  const subs = Array.isArray(teacher?.subSubjects) ? teacher.subSubjects : [];
+  return subs.some((s) => subjectNameMatches(String(s || "").trim(), subj));
+}
+
 export function computeSchoolWideBalance(config, teachers = []) {
   const gradeCounts = config?.gradeClassCounts || { 1: 0, 2: 0, 3: 0 };
   const currList = (config?.curriculumSubjects || []).filter((item) =>
@@ -52,15 +59,19 @@ export function computeSchoolWideBalance(config, teachers = []) {
     });
   });
 
-  // 교과별 교사 수 매칭 (1인 1주담당 교과 기준 집계)
+  // 교과별 교사 수 매칭 (주담당 교과 기준 집계 + 겸임과목 교사 별도 매칭)
   const assignedTeachers = new Set();
   const deptRows = Array.from(regularMap.values()).map((entry) => {
     const matched = (teachers || []).filter((t) => !assignedTeachers.has(t.id) && matchTeacherToSubject(t, entry.subject));
     matched.forEach((t) => assignedTeachers.add(t.id));
+    const matchedIds = new Set(matched.map((t) => t.id));
+    const subMatched = (teachers || []).filter((t) => !matchedIds.has(t.id) && matchTeacherSubSubject(t, entry.subject));
     return {
       ...entry,
       teacherCount: matched.length,
       teacherNames: matched.map((t) => t.name),
+      subTeacherCount: subMatched.length,
+      subTeacherNames: subMatched.map((t) => t.name),
       allocatedExtras: [],
       extraHours: 0,
     };

@@ -399,3 +399,52 @@ func (s *Service) AutoGenerateFromCurriculumDetailed(clearExisting bool) (AutoGe
 		Diagnostics:           diagnostics,
 	}, nil
 }
+
+// ClearBaseTimetableCells는 시수표(teaching_loads)는 100% 보존한 채
+// 배치된 정규 시간표 셀(timetable_cells)만 일괄 삭제합니다.
+// keepLocked가 true이면 잠긴 고정 셀(창체 등)은 유지하고 일반 셀만 비웁니다.
+func (s *Service) ClearBaseTimetableCells(keepLocked bool, actorName string) (deletedCount int, keptCount int, err error) {
+	if locked, wf := s.isWorkflowLocked(); locked {
+		return 0, 0, fmt.Errorf("정규 시간표가 '%s'에 의해 최종 확정(잠금)되어 시간표를 비울 수 없습니다", wf.LockedBy)
+	}
+	existing, err := database.LoadCollection[protocol.TimetableCell](s.store, "timetable_cells")
+	if err != nil {
+		return 0, 0, err
+	}
+	var keptCells []protocol.TimetableCell
+	var deleteIDs []string
+	for _, c := range existing {
+		if keepLocked && c.IsLocked {
+			keptCells = append(keptCells, c)
+		} else {
+			deleteIDs = append(deleteIDs, c.ID)
+		}
+	}
+	if len(deleteIDs) == 0 {
+		return 0, len(keptCells), nil
+	}
+	who := strings.TrimSpace(actorName)
+	if who == "" {
+		who = "시간표 담당"
+	}
+	label := "정규 시간표 전체 비우기"
+	if keepLocked {
+		label = "정규 시간표 비우기 (고정 교시 유지)"
+	}
+	if err := s.store.WithTx(func(tx *database.TxStore) error {
+		if hErr := recordHistoryTx(tx, label, who, existing, keptCells); hErr != nil {
+			return hErr
+		}
+		return tx.DeleteRecords("timetable_cells", deleteIDs)
+	}); err != nil {
+		return 0, 0, err
+	}
+	if s.bus != nil {
+		s.bus.Publish(protocol.DomainEvent{
+			Type:    protocol.EventTimetableCellsUpdated,
+			Title:   label,
+			Message: fmt.Sprintf("%d교시 삭제 · %d교시 유지 (시수표 보존)", len(deleteIDs), len(keptCells)),
+		})
+	}
+	return len(deleteIDs), len(keptCells), nil
+}
