@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.14_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.14.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.15_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.15.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -184,7 +184,8 @@ go test -v ./...
   * [x] **Motion Prompt UI 모션 6종 적용 · 공개 체험 보안 강화 · 용어 순화 (`v0.2.12`):** Motion Prompt 6종(`#049` 모달 팝업, `#056` 토스트 시간바, `#060` 1단계 시수 배정 슬라이딩 세그먼트 탭, `#068` 5단계 진행선, `#071` 대기 알림 배지 팝, `#164` 교실보드 시계 숫자 롤링, `prefers-reduced-motion` 준수) 전면 적용(`motion-prompt.css`, `MotionPrimitives.jsx`), 공개 체험 모드(`KKOMI_PUBLIC_DEMO=1`) CORS·WebSocket 허용 출처 제한(`router.go`, `hub.go`), 로그인 5회 연속 실패 잠금 5분 상향(`ratelimit.go`), 체험 복원 최고관리자 환경변수 수정(`reset.go`) 및 화면·진단 `FET` 용어를 쉬운 한글(`연쇄 재배치`)로 순화 완료
   * [x] **시간표 편성 단계 진행 바 변수명 핫픽스 (`v0.2.13`):** `TimetablePlanningView.jsx`의 `StepProgressTrack`에 잘못 전달된 `STEP_FLOW`를 `PLANNING_STEPS`로 수정 완료
   * [x] **정밀 점검 보안·품질 일괄 보강 (`v0.2.14` 정식):** 다음 학년도 준비실 새로고침 함수명(`loadAllData → refreshAll`) 및 `onRefresh` 예외 분리(`App.jsx`, `DraftWorkspaceControls.jsx`), 교내 시험감독 메신저 공지 복사 변수명(`dateFilter → slotFilterDate`, `InternalExamView.jsx`), 자동 업데이트 `SHA256SUMS.txt` 필수 검증·짧은 해시 패닉 방지·Gitea 호스트 정확 일치 토큰 전송(`github_release.go`, `release_channel.go`, `release_integrity_test.go`), 로그인 잠금 신뢰 프록시(`127.0.0.1`, `::1`, `KKOMI_TRUSTED_PROXIES`) 기반 `X-Forwarded-For` 위조 차단 및 체험 모드 계정 단위 보조 잠금(`ratelimit.go`, `ratelimit_test.go`), 체험 모드 허용 출처 공용화(`pkg/protocol/origins.go`), 프론트엔드 ESLint(`npm run lint`) 도입 및 `build_all.sh` 사전 게이트 통합 완료
-* **🔄 운영 및 현장 검증 (`v0.2.14` 정식 릴리즈):**
+  * [x] **초기 비밀번호 변경 한글 헤더 오류 수정 · 시간표만 전체 비우기 · 겸임과목 교사 표시 보강 (`v0.2.15` 정식):** 한글 교사 ID 등 비-ASCII 헤더 값을 자동 URL 인코딩해 브라우저 `fetch` 헤더 오류 원천 차단(`eventStore.js`), `4. 자동 편성` 상단에 시수표를 100% 보존한 채 배치된 수업 칸만 비우고 수동 드래그 편성으로 바로 전환하는 `[시간표 비우기]` 모달·API(`POST /api/timetable/clear-cells`, 고정 창체 유지 선택 및 `Ctrl+Z` 실행취소 지원, `ClearTimetableCellsModal.jsx`, `curriculum.go`), `1. 시수 배정 > ① 비교과 선배정`에서 겸임과목(`subSubjects`) 담당 교사가 `교사 미등록`으로 빠지지 않고 `겸임 N명` 뱃지로 표시되도록 보강(`schoolWideLoadBalancer.js`, `SchoolWideExtraBalancePanel.jsx`) 완료
+* **🔄 운영 및 현장 검증 (`v0.2.15` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
   * **알려진 사항:** `gorilla/websocket v1.5.3`의 `GO-2026-6278`은 아직 업스트림 패치 버전이 없으며, 공개 체험 모드에서는 `KKOMI_ALLOWED_ORIGINS`로 허용 출처를 제한해 운영합니다. 리버스 프록시 뒤에서 실제 클라이언트 IP 기반 로그인 잠금을 쓰려면 환경변수 `KKOMI_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR)를 설정하세요.
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
