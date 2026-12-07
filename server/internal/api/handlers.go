@@ -380,55 +380,6 @@ func (a *ServerApp) handleEvaluateMove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		if _, ok := a.requireAuth(w, r); !ok {
-			return
-		}
-		reqs, err := a.Timetable.ListRequests()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusOK, reqs)
-		return
-	}
-	if r.Method == http.MethodPost {
-		actor, ok := a.requireAuth(w, r)
-		if !ok {
-			return
-		}
-		var req protocol.TimetableChangeRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if !auth.HasRole(actor, protocol.RoleTimetableAdmin) {
-			req.RequesterID = actor.ID
-			req.RequesterName = actor.Name
-			req.AutoApprove = false
-		}
-		saved, err := a.Timetable.SubmitRequest(req)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if req.AutoApprove && auth.HasRole(actor, protocol.RoleTimetableAdmin) {
-			committed, cErr := a.Timetable.CommitRequestWithOptions(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason)
-			if cErr != nil {
-				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
-				writeError(w, http.StatusBadRequest, cErr.Error())
-				return
-			}
-			writeJSON(w, http.StatusOK, committed)
-			return
-		}
-		writeJSON(w, http.StatusOK, saved)
-		return
-	}
-	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
-}
-
 func (a *ServerApp) handleAgreeTimetableRequest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")

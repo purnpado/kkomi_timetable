@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Check, CheckSquare, Copy, Handshake, PlusCircle, X } from "lucide-react";
+import { Check, CheckSquare, Copy, Handshake, PlusCircle, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 
 // TimetableRequestAndNEISPanel은 수동 결보강 신청(기본값: 상대 동의 대기),
 // 참여 교사별 다자 동의/거절 확인 및 나이스(NEIS) 입력 도우미를 제공합니다.
@@ -36,6 +37,8 @@ export default function TimetableRequestAndNEISPanel({
   const [agreementNote, setAgreementNote] = useState("");
   const [instantApply, setInstantApply] = useState(false);
   const [targetDate, setTargetDate] = useState(() => selectedWeekStart || new Date().toISOString().slice(0, 10));
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const effectiveScope = isLocked ? "DATE_ONLY" : changeScope;
   const effectiveTargetDate = effectiveScope === "DATE_ONLY" ? targetDate || selectedWeekStart || new Date().toISOString().slice(0, 10) : "";
@@ -103,6 +106,23 @@ export default function TimetableRequestAndNEISPanel({
       onRefresh();
     } catch (err) {
       onNotify("합의 처리 실패", err.message, true);
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      await apiFetch(serverUrl, `/api/timetable/requests?id=${encodeURIComponent(cancelTarget.id)}`, user.id, {
+        method: "DELETE",
+      });
+      onNotify("수업 변경 신청 취소", "대기 중이던 수업 변경·결보강 신청이 취소되었습니다.");
+      setCancelTarget(null);
+      onRefresh();
+    } catch (err) {
+      onNotify("신청 취소 실패", err.message, true);
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -249,6 +269,7 @@ export default function TimetableRequestAndNEISPanel({
               const participants = getRequestParticipants(r, teachersMap);
               const myParticipant = participants.find((p) => p.id === user.id);
               const canAct = Boolean(isAdmin || myParticipant);
+              const canCancel = Boolean(isAdmin || r.requesterId === user.id);
               return (
                 <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
@@ -291,6 +312,11 @@ export default function TimetableRequestAndNEISPanel({
                         <Check size={12} /> {r.partnerAgreed ? "합의 취소" : "전원 동의 확인"}
                       </button>
                     )}
+                    {canCancel && (
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelTarget(r)}>
+                        <Trash2 size={12} /> 신청 취소
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -298,6 +324,19 @@ export default function TimetableRequestAndNEISPanel({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => { if (!open && !cancelling) setCancelTarget(null); }}
+        title="수업 변경 신청을 취소할까요?"
+        description={cancelTarget
+          ? `${cancelTarget.requesterName} ↔ ${cancelTarget.partnerName} (${cancelTarget.sourceCell?.className || ""} ${cancelTarget.sourceCell?.period || ""}교시 ${cancelTarget.sourceCell?.subject || ""}) 대기 신청을 철회합니다.`
+          : ""}
+        confirmLabel={cancelling ? "취소 중..." : "신청 취소"}
+        cancelLabel="닫기"
+        danger
+        busy={cancelling}
+        onConfirm={handleConfirmCancel}
+      />
     </div>
   );
 }

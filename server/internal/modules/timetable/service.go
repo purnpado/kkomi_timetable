@@ -119,6 +119,40 @@ func (s *Service) AgreeRequest(requestID, actorID, actorName string, agreed bool
 	return s.RespondAgreement(requestID, actorID, actorName, agreed, false, note, isAdmin)
 }
 
+// CancelRequest는 승인 대기(STAGING) 중인 수업 변경·결보강 신청을 신청자 본인 또는 시간표 관리자가 취소(철회)합니다.
+func (s *Service) CancelRequest(requestID, actorID, actorName string, isAdmin bool) (*protocol.TimetableChangeRequest, error) {
+	id := strings.TrimSpace(requestID)
+	if id == "" {
+		return nil, fmt.Errorf("취소할 신청 ID가 필요합니다")
+	}
+	loaded, err := database.LoadRecord[protocol.TimetableChangeRequest](s.store, "timetable_requests", id)
+	if err != nil || loaded == nil {
+		return nil, fmt.Errorf("취소할 수업 변경 신청을 찾을 수 없습니다")
+	}
+	if loaded.Status != protocol.StatusStaging {
+		return nil, fmt.Errorf("이미 처리 완료된 신청은 취소할 수 없습니다 (승인된 변경은 실행취소(Ctrl+Z)를 이용해 주세요)")
+	}
+	if !isAdmin && loaded.RequesterID != actorID {
+		return nil, fmt.Errorf("권한 없음: 본인이 신청한 수업 변경 건 또는 시간표 관리자만 취소할 수 있습니다")
+	}
+	if err := s.store.DeleteRecord("timetable_requests", loaded.ID); err != nil {
+		return nil, err
+	}
+	if s.bus != nil {
+		participants := CollectParticipantTeacherIDs(*loaded)
+		s.bus.Publish(protocol.DomainEvent{
+			Type:      protocol.EventTimetableRejected,
+			Title:     fmt.Sprintf("[%s] 수업 변경 신청 취소", actorName),
+			Message:   fmt.Sprintf("%s %s반 %d교시 (%s) 신청이 취소되었습니다.", loaded.TargetDate, loaded.SourceCell.ClassName, loaded.SourceCell.Period, loaded.SourceCell.Subject),
+			TargetIDs: compactIDs(append([]string{loaded.RequesterID}, participants...)...),
+			ActorID:   actorID,
+			ActorName: actorName,
+			Payload:   loaded,
+		})
+	}
+	return loaded, nil
+}
+
 // CommitRequest는 시간표 담당교사가 대기열 항목을 [최종 선택(서버 반영)]할 때 원자적 트랜잭션으로 마스터 시간표를 갱신합니다.
 func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, rejectReason string) (*protocol.TimetableChangeRequest, error) {
 	return s.CommitRequestWithOptions(requestID, "", reviewerName, approve, rejectReason, false, "")
