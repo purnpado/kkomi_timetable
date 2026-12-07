@@ -99,13 +99,9 @@ func (s *Service) SyncLoadsFromCells(actorName string) (int, error) {
 			continue
 		}
 		prev := metaByKey[k]
-		prefix := "ld-sync"
-		if rec.isCA {
-			prefix = "ld-ca"
-		}
 		id := prev.ID
 		if id == "" {
-			id = fmt.Sprintf("%s-%d-%s-%s", prefix, rec.grade, rec.teacherID, cleanID.Replace(rec.subject))
+			id = fmt.Sprintf("ld-sync-%d-%s-%s", rec.grade, rec.teacherID, cleanID.Replace(rec.subject))
 		}
 		shortSubj := prev.ShortSubject
 		if shortSubj == "" {
