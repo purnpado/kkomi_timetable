@@ -61,6 +61,9 @@ type Teacher struct {
 	HasClasses               *bool       `json:"hasClasses,omitempty"`               // 정규 수업 담당 여부 (미지정 시 교과교사만 true)
 	SubstituteExempt         *bool       `json:"substituteExempt,omitempty"`         // 결보강 대타 배정 제외 여부 (미지정 시 비교과 교사 true)
 	DefaultRoom              string      `json:"defaultRoom,omitempty"`              // 교과교실제 교사 전용 강의실/특별실
+	MoveRoomEnabled          bool        `json:"moveRoomEnabled,omitempty"`          // 교실보드 이동수업 표시 활성화 여부 (기본 false = 학급 교실 수업 우선)
+	MoveRoomName             string      `json:"moveRoomName,omitempty"`             // 교과 교사가 지정한 이동수업 장소명 (예: 과학실1, 체육관)
+	MoveRoomDate             string      `json:"moveRoomDate,omitempty"`             // YYYY-MM-DD 설정 시 해당 날짜만 적용("오늘만 적용"), 빈 값이면 계속 유지
 	HomeroomClass            string   `json:"homeroomClass"`                      // 담임 학급 (예: "2-3", 비담임이면 "")
 	Phone                    string   `json:"phone"`                              // 교내 내선 또는 연락처 (외부감독 파견 명단용)
 	Roles                    []Role   `json:"roles"`                              // 다중 겸임 가능한 RBAC 권한 목록

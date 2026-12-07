@@ -222,6 +222,15 @@ func (s *Service) SaveTeacherByActor(actor *protocol.Teacher, t protocol.Teacher
 		t.SubstitutionCount = existing.SubstitutionCount
 		t.InternalExamExempt = existing.InternalExamExempt
 		t.InternalExamExemptReason = existing.InternalExamExemptReason
+		if !t.MoveRoomEnabled && existing.MoveRoomEnabled {
+			t.MoveRoomEnabled = existing.MoveRoomEnabled
+		}
+		if strings.TrimSpace(t.MoveRoomName) == "" {
+			t.MoveRoomName = existing.MoveRoomName
+		}
+		if strings.TrimSpace(t.MoveRoomDate) == "" {
+			t.MoveRoomDate = existing.MoveRoomDate
+		}
 		if len(t.ExemptReasons) == 0 && len(existing.ExemptReasons) > 0 {
 			t.ExemptReasons = existing.ExemptReasons
 		}

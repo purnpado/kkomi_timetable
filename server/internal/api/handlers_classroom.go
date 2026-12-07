@@ -40,9 +40,11 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	}
 
 	teachers, _ := database.LoadCollection[protocol.Teacher](a.Store, "teachers")
+	teacherMap := make(map[string]protocol.Teacher, len(teachers))
 	teacherNameMap := make(map[string]string, len(teachers))
 	homeroomMap := make(map[string]string)
 	for _, tc := range teachers {
+		teacherMap[tc.ID] = tc
 		teacherNameMap[tc.ID] = tc.Name
 		if hr := strings.TrimSpace(tc.HomeroomClass); hr != "" {
 			homeroomMap[hr] = tc.Name
@@ -209,10 +211,21 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		if c.Period > maxPeriod {
 			maxPeriod = c.Period
 		}
-		room := strings.TrimSpace(c.Room)
-		isSpecial := room != "" && room != className && !strings.Contains(room, className+" 교실")
-		if room == "" {
-			room = className + " 교실"
+		// 평상시에는 학급 교실 수업 우선, 교과 교사가 이동수업 안내 스위치를 켠 경우에만 이동 장소로 표시
+		tc := teacherMap[c.TeacherID]
+		activeMoveRoom := tc.ActiveMoveRoom(todayStr)
+		room := className + " 교실"
+		isSpecialToday := false
+		isSpecialGrid := false
+		if activeMoveRoom != "" && !protocol.IsOwnClassroom(activeMoveRoom, className) {
+			if c.DayOfWeek == todayWD {
+				room = activeMoveRoom
+				isSpecialToday = true
+				isSpecialGrid = true
+			} else if strings.TrimSpace(tc.MoveRoomDate) == "" {
+				// "계속 유지" 모드인 경우 주간 시간표의 다른 요일에도 이동 표시
+				isSpecialGrid = true
+			}
 		}
 		tName := teacherNameMap[c.TeacherID]
 		if tName != "" {
@@ -222,7 +235,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		chNote := changedCellKey[key]
 		gridCells[key] = map[string]interface{}{
 			"s":  c.Subject,
-			"sp": isSpecial,
+			"sp": isSpecialGrid,
 			"ch": chNote != "",
 		}
 		if c.DayOfWeek == todayWD {
@@ -232,7 +245,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 				Subject:       c.Subject,
 				Teacher:       tName,
 				Room:          room,
-				IsSpecialRoom: isSpecial,
+				IsSpecialRoom: isSpecialToday,
 				Changed:       chNote != "",
 				ChangeNote:    chNote,
 			})

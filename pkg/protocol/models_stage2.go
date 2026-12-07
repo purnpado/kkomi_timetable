@@ -72,6 +72,38 @@ func RoomMaxConcurrent(cfg SchoolConfig, roomName string) int {
 	return 1
 }
 
+// ActiveMoveRoom은 기준 날짜(todayStr, YYYY-MM-DD)에 해당 교사의 이동수업 안내가 활성화되어 있으면 이동 장소명을 반환합니다.
+// 비활성화 상태이거나 "오늘만 적용" 날짜가 지났으면 빈 문자열을 반환해 학급 교실 수업이 우선 표시되도록 합니다.
+func (t Teacher) ActiveMoveRoom(todayStr string) string {
+	if !t.MoveRoomEnabled {
+		return ""
+	}
+	if d := strings.TrimSpace(t.MoveRoomDate); d != "" && strings.TrimSpace(todayStr) != "" && d != strings.TrimSpace(todayStr) {
+		return ""
+	}
+	if room := strings.TrimSpace(t.MoveRoomName); room != "" {
+		return room
+	}
+	return strings.TrimSpace(t.DefaultRoom)
+}
+
+// IsOwnClassroom은 강의실 이름이 해당 학급의 자기 교실(예: "1-1", "1-1교실", "1-1 교실", "1-1반")인지 띄어쓰기와 접미사를 정규화해 판별합니다.
+func IsOwnClassroom(roomName, className string) bool {
+	cls := strings.ReplaceAll(strings.TrimSpace(className), " ", "")
+	if cls == "" {
+		return false
+	}
+	norm := strings.ReplaceAll(strings.TrimSpace(roomName), " ", "")
+	if norm == "" {
+		return true
+	}
+	norm = strings.TrimSuffix(norm, "교실")
+	norm = strings.TrimSuffix(norm, "반")
+	cls = strings.TrimSuffix(cls, "교실")
+	cls = strings.TrimSuffix(cls, "반")
+	return norm == cls
+}
+
 // CreativeActivitySlot은 동시 또는 학년·전교 단위로 고정 편성하는 창의적 체험활동 슬롯입니다.
 type CreativeActivitySlot struct {
 	ID            string            `json:"id"`
