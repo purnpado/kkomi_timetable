@@ -137,6 +137,11 @@ export function setWorkspaceMode(mode) {
   return next;
 }
 
+function toSafeHeaderValue(val) {
+  const s = String(val ?? "");
+  return /^[\x20-\x7E]*$/.test(s) ? s : encodeURIComponent(s);
+}
+
 // apiFetch는 Authorization Bearer 세션 토큰을 자동 포함해 서버 API를 호출합니다.
 export async function apiFetch(serverUrl, path, teacherId, options = {}) {
   const fallbackBase =
@@ -151,9 +156,9 @@ export async function apiFetch(serverUrl, path, teacherId, options = {}) {
     headers["Content-Type"] = "application/json";
   }
   if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`;
+    headers.Authorization = `Bearer ${toSafeHeaderValue(authToken)}`;
   }
-  if (teacherId) headers["X-Teacher-ID"] = teacherId;
+  if (teacherId) headers["X-Teacher-ID"] = toSafeHeaderValue(teacherId);
   if (getWorkspaceMode() === "draft" && !headers["X-Workspace"]) {
     headers["X-Workspace"] = "draft";
   }
