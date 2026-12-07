@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Lock, Plus, Sparkles, Trash2, Unlock } from "lucide-react";
 import { apiFetch, hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { isCreativeSubject, isNonGradedSubjectRow } from "../../constants/curriculumPresets2022";
+import CreativeSmartBanner from "./CreativeSmartBanner";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const FALLBACK_TITLES = ["창의적 체험활동", "동아리", "학교스포츠클럽", "자율·진로", "자치·범교과"];
@@ -20,6 +21,7 @@ export default function CreativeActivityBatchCard({
   user,
   schoolConfig = null,
   teachers = [],
+  cells = [],
   caSlots = [],
   setCaSlots,
   onRefresh,
@@ -59,6 +61,11 @@ export default function CreativeActivityBatchCard({
   const [classTeachers, setClassTeachers] = useState({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [eventHours, setEventHours] = useState(() => Number(schoolConfig?.creativeEventHours || 0));
+
+  useEffect(() => {
+    setEventHours(Number(schoolConfig?.creativeEventHours || 0));
+  }, [schoolConfig?.creativeEventHours]);
 
   const updateSlots = (next) => {
     setCaSlots(next);
@@ -104,12 +111,12 @@ export default function CreativeActivityBatchCard({
     return out;
   }, [caGrade, schoolConfig]);
 
-  const handleApplyCA = async (nextSlots) => {
+  const handleApplyCA = async (nextSlots, nextEventHours = eventHours) => {
     setSaving(true);
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/creative-activities", user.id, {
         method: "POST",
-        body: JSON.stringify({ slots: nextSlots }),
+        body: JSON.stringify({ slots: nextSlots, creativeEventHours: Number(nextEventHours || 0) }),
       });
       setCaSlots(nextSlots);
       setDirty(false);
@@ -164,6 +171,23 @@ export default function CreativeActivityBatchCard({
           </button>
         </div>
       </div>
+
+      <CreativeSmartBanner
+        caSlots={caSlots}
+        cells={cells}
+        teachers={teachers}
+        schoolConfig={schoolConfig}
+        eventHours={eventHours}
+        onChangeEventHours={(h) => {
+          setEventHours(h);
+          setDirty(true);
+        }}
+        onApplyPreset={(presetSlots, presetEventHours, label) => {
+          setEventHours(presetEventHours);
+          updateSlots(presetSlots);
+          onNotify?.("창체 스마트 프리셋 적용", `${label} 구성이 채워졌습니다. 요일·교시를 확인한 뒤 [일괄 반영]을 눌러 저장하세요.`);
+        }}
+      />
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <span style={{ fontSize: 11.5, fontWeight: 700, color: "#475569" }}>

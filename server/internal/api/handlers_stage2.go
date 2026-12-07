@@ -39,7 +39,8 @@ func (a *ServerApp) handleCreativeActivities(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var body struct {
-		Slots []protocol.CreativeActivitySlot `json:"slots"`
+		Slots              []protocol.CreativeActivitySlot `json:"slots"`
+		CreativeEventHours *int                            `json:"creativeEventHours,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -49,6 +50,16 @@ func (a *ServerApp) handleCreativeActivities(w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.CreativeEventHours != nil {
+		if cfg, cErr := a.Timetable.GetSchoolConfig(); cErr == nil {
+			h := *body.CreativeEventHours
+			if h < 0 {
+				h = 0
+			}
+			cfg.CreativeEventHours = h
+			_, _ = a.Timetable.SaveSchoolConfig(cfg)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"appliedCount": len(applied),

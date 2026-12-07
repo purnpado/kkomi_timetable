@@ -279,3 +279,26 @@ func (a *ServerApp) handleAbsenceApply(w http.ResponseWriter, r *http.Request) {
 		"requests":     res,
 	})
 }
+
+// handleSyncLoadsFromCells는 수동·자동 배치된 실제 시간표(timetable_cells)를 기준으로
+// 교사별·학급별 시수표(teaching_loads)를 일괄 동기화합니다.
+func (a *ServerApp) handleSyncLoadsFromCells(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin)
+	if !ok {
+		return
+	}
+	cnt, err := a.Timetable.SyncLoadsFromCells(actor.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	summary, _ := a.Timetable.ValidateCurriculum()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"syncedCount": cnt,
+		"summary":     summary,
+	})
+}

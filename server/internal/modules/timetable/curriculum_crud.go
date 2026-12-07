@@ -21,10 +21,15 @@ type ClassCurriculumStatus struct {
 
 // CurriculumSummary는 시수표 검증 요약 결과입니다.
 type CurriculumSummary struct {
-	ClassStatuses []ClassCurriculumStatus `json:"classStatuses"`
-	TeacherTotals map[string]int          `json:"teacherTotals"`
-	TotalRequired int                     `json:"totalRequired"`
-	TotalAssigned int                     `json:"totalAssigned"`
+	ClassStatuses         []ClassCurriculumStatus `json:"classStatuses"`
+	TeacherTotals         map[string]int          `json:"teacherTotals"`
+	TeacherSubjectTotals  map[string]int          `json:"teacherSubjectTotals"`
+	TeacherCreativeTotals map[string]int          `json:"teacherCreativeTotals"`
+	CellClassTotals       map[string]int          `json:"cellClassTotals"`
+	UnsyncedCellCount     int                     `json:"unsyncedCellCount"`
+	SourceMode            string                  `json:"sourceMode"` // "loads" | "cells"
+	TotalRequired         int                     `json:"totalRequired"`
+	TotalAssigned         int                     `json:"totalAssigned"`
 }
 
 // GetSchoolConfig는 학교 기본사항(학급수·요일별 시수·교과교실) 설정을 반환합니다.
@@ -258,15 +263,20 @@ func (s *Service) DeleteTeachingLoad(id string) error {
 }
 
 // ValidateCurriculum은 학급별 요일기준 시수와 교사별 시수표 배당 합계의 일치성을 검증합니다.
+// 시수표가 비어 있고 수동으로 작성된 시간표(timetable_cells)만 있는 경우 실제 시간표 기준으로 집계해 오탐 부족을 방지합니다.
 func (s *Service) ValidateCurriculum() (CurriculumSummary, error) {
 	cfg, _ := s.GetSchoolConfig()
 	loads, err := s.ListTeachingLoads()
 	if err != nil {
 		return CurriculumSummary{}, err
 	}
+	cells, _ := s.ListCells()
 
 	classAssigned := make(map[string]int)
 	teacherTotals := make(map[string]int)
+	teacherSubjectTotals := make(map[string]int)
+	teacherCreativeTotals := make(map[string]int)
+
 	for _, ld := range loads {
 		rowSum := 0
 		for cls, hrs := range ld.ClassHours {
@@ -275,7 +285,70 @@ func (s *Service) ValidateCurriculum() (CurriculumSummary, error) {
 				rowSum += hrs
 			}
 		}
-		teacherTotals[ld.TeacherID] += rowSum
+		if rowSum <= 0 {
+			continue
+		}
+		isCA := strings.HasPrefix(ld.ID, "ld-ca-") || isCreativeSubjectName(ld.Subject)
+		for _, tid := range protocol.AllLoadTeachers(ld) {
+			teacherTotals[tid] += rowSum
+			if isCA {
+				teacherCreativeTotals[tid] += rowSum
+			} else {
+				teacherSubjectTotals[tid] += rowSum
+			}
+		}
+	}
+
+	cellClassTotals := make(map[string]int)
+	cellTeacherTotals := make(map[string]int)
+	cellTeacherSubj := make(map[string]int)
+	cellTeacherCA := make(map[string]int)
+	for _, c := range cells {
+		cls := strings.TrimSpace(c.ClassName)
+		if cls == "" {
+			continue
+		}
+		cellClassTotals[cls]++
+		isCA := strings.HasPrefix(c.ElectiveGroup, "창체-") || c.SubjectCode == "창체" || isCreativeSubjectName(c.Subject)
+		for _, tid := range protocol.AllCellTeachers(c) {
+			cellTeacherTotals[tid]++
+			if isCA {
+				cellTeacherCA[tid]++
+			} else {
+				cellTeacherSubj[tid]++
+			}
+		}
+	}
+
+	sourceMode := "loads"
+	if len(loads) == 0 && len(cells) > 0 {
+		sourceMode = "cells"
+		classAssigned = cellClassTotals
+		teacherTotals = cellTeacherTotals
+		teacherSubjectTotals = cellTeacherSubj
+		teacherCreativeTotals = cellTeacherCA
+	}
+
+	unsyncedDiff := 0
+	if len(cells) > 0 {
+		if len(loads) == 0 {
+			unsyncedDiff = len(cells)
+		} else {
+			seenCls := make(map[string]bool)
+			for cls := range classAssigned {
+				seenCls[cls] = true
+			}
+			for cls := range cellClassTotals {
+				seenCls[cls] = true
+			}
+			for cls := range seenCls {
+				diff := cellClassTotals[cls] - classAssigned[cls]
+				if diff < 0 {
+					diff = -diff
+				}
+				unsyncedDiff += diff
+			}
+		}
 	}
 
 	var statuses []ClassCurriculumStatus
@@ -304,9 +377,14 @@ func (s *Service) ValidateCurriculum() (CurriculumSummary, error) {
 	}
 
 	return CurriculumSummary{
-		ClassStatuses: statuses,
-		TeacherTotals: teacherTotals,
-		TotalRequired: totalReq,
-		TotalAssigned: totalAsg,
+		ClassStatuses:         statuses,
+		TeacherTotals:         teacherTotals,
+		TeacherSubjectTotals:  teacherSubjectTotals,
+		TeacherCreativeTotals: teacherCreativeTotals,
+		CellClassTotals:       cellClassTotals,
+		UnsyncedCellCount:     unsyncedDiff,
+		SourceMode:            sourceMode,
+		TotalRequired:         totalReq,
+		TotalAssigned:         totalAsg,
 	}, nil
 }

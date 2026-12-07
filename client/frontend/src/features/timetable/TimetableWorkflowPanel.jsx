@@ -22,7 +22,7 @@ function formatClassHoursMap(classHours = {}) {
 }
 
 // TimetableWorkflowPanel은 창체 동시/고정 편성, 교과별 시수 취합(상세 검토 포함), 가편성 검토 피드백, 최종 확정 잠금을 관리합니다.
-export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig = null, teachers = [], onRefresh, onNotify }) {
+export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig = null, teachers = [], cells = [], onRefresh, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [workflow, setWorkflow] = useState({ phase: "COLLECTING", note: "" });
   const [submissions, setSubmissions] = useState([]);
@@ -166,6 +166,7 @@ export default function TimetableWorkflowPanel({ serverUrl, user, schoolConfig =
           user={user}
           schoolConfig={schoolConfig}
           teachers={teachers}
+          cells={cells}
           caSlots={caSlots}
           setCaSlots={setCaSlots}
           onRefresh={onRefresh}

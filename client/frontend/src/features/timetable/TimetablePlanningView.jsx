@@ -295,6 +295,7 @@ export default function TimetablePlanningView({
           user={user}
           schoolConfig={schoolConfig}
           teachers={teachers}
+          cells={cells}
           onRefresh={() => {
             loadWorkflow();
             onRefresh?.();
@@ -369,6 +370,7 @@ export default function TimetablePlanningView({
           user={user}
           schoolConfig={schoolConfig}
           teachers={teachers}
+          cells={cells}
           onRefresh={() => {
             loadWorkflow();
             onRefresh?.();

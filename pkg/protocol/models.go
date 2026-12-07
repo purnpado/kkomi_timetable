@@ -184,6 +184,7 @@ type SchoolConfig struct {
 	NeisSchoolCode        string                 `json:"neisSchoolCode,omitempty"`        // 나이스 행정표준학교코드 (예: 7010536)
 	NeisApiKey            string                 `json:"neisApiKey,omitempty"`            // 선택: 학교 개별 무료 나이스 Open API 키 (비우면 sample 키 사용)
 	CreativeActivities    []CreativeActivitySlot    `json:"creativeActivities,omitempty"`    // 창체 동시/고정 편성 슬롯
+	CreativeEventHours    int                       `json:"creativeEventHours,omitempty"`    // 학기 중 행사·체험·진로의 날 등으로 확보하는 창체 시수(기본 0)
 	CurriculumSubjects    []CurriculumSubject       `json:"curriculumSubjects,omitempty"`    // 현재 활성 학기 2022 개정 교육과정 편제표 과목 목록
 	SemesterCurriculums   map[int][]CurriculumSubject `json:"semesterCurriculums,omitempty"` // 학기(1·2)별 분리 교육과정 편제표 (자유학기·집중이수 구분)
 	DeptDistributedExtras map[string][]DeptExtraDuty  `json:"deptDistributedExtras,omitempty"` // 교과명 -> 일과계가 묶어 배포한 비교과 시수 목록

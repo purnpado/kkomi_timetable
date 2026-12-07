@@ -10,6 +10,7 @@ import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
 import ExpertLoadSimulator from "./ExpertLoadSimulator";
 import SchoolWideExtraBalancePanel from "./SchoolWideExtraBalancePanel";
+import TeacherTotalHoursCard from "./TeacherTotalHoursCard";
 
 const LOAD_SUBJECTS_2022 = getAllSubjects("ALL");
 const DAY_LABELS = [{ key: 1, label: "월" }, { key: 2, label: "화" }, { key: 3, label: "수" }, { key: 4, label: "목" }, { key: 5, label: "금" }];
@@ -372,6 +373,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                   );
                 })}
               </div>
+              <TeacherTotalHoursCard serverUrl={serverUrl} user={user} teachers={teachers} summary={summary} isAdmin={isAdmin} onSynced={fetchCurriculum} onNotify={onNotify} />
             </div>
           )}
 

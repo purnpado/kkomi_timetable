@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Eraser, GripVertical, Hand, Plus } from "lucide-react";
+import { CheckCircle2, Eraser, GripVertical, Hand, Plus, RefreshCw } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+
+const CREATIVE_KW = ["창체", "창의적", "동아리", "스포츠", "자율", "자치", "진로", "범교과"];
+function isCreativeName(subj) {
+  const s = String(subj || "").trim();
+  return CREATIVE_KW.some((kw) => s.includes(kw));
+}
 
 // ManualTimetablePalette는 소규모학교에서 시수표 기반 또는 직접 선택한 과목·교사를
 // 드래그앤드롭·1클릭 브러시로 시간표 칸에 바로 배치하는 수동 편성 팔레트입니다.
@@ -20,12 +26,17 @@ export default function ManualTimetablePalette({
   const [quickTeacherId, setQuickTeacherId] = useState(regularTeachers[0]?.id || "");
   const [quickSubject, setQuickSubject] = useState("");
   const [customItems, setCustomItems] = useState([]);
+  const [syncingLoads, setSyncingLoads] = useState(false);
 
   useEffect(() => {
     if (!serverUrl || !user?.id) return;
     let alive = true;
     apiFetch(serverUrl, "/api/timetable/loads", user.id)
-      .then((res) => { if (alive && Array.isArray(res)) setLoads(res); })
+      .then((res) => {
+        if (!alive) return;
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.loads) ? res.loads : []);
+        setLoads(list);
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [serverUrl, user?.id, className]);
@@ -41,9 +52,13 @@ export default function ManualTimetablePalette({
   const paletteItems = useMemo(() => {
     const map = new Map();
     const placedCount = {};
+    const creativePlacedByTeacher = {};
     (classCells || []).forEach((c) => {
       const k = `${c.teacherId}::${c.subject}`;
       placedCount[k] = (placedCount[k] || 0) + 1;
+      if (isCreativeName(c.subject) || c.subjectCode === "창체") {
+        creativePlacedByTeacher[c.teacherId] = (creativePlacedByTeacher[c.teacherId] || 0) + 1;
+      }
     });
 
     (loads || []).forEach((ld) => {
@@ -51,6 +66,8 @@ export default function ManualTimetablePalette({
       if (hrs <= 0) return;
       const key = `${ld.teacherId}::${ld.subject}`;
       const prev = map.get(key);
+      const exactPlaced = placedCount[key] || 0;
+      const placed = exactPlaced > 0 ? exactPlaced : (isCreativeName(ld.subject) ? (creativePlacedByTeacher[ld.teacherId] || 0) : 0);
       map.set(key, {
         key,
         teacherId: ld.teacherId,
@@ -58,7 +75,7 @@ export default function ManualTimetablePalette({
         subject: ld.subject,
         room: ld.dedicatedRoom || teachersMap[ld.teacherId]?.defaultRoom || `${className}교실`,
         targetHours: (prev?.targetHours || 0) + hrs,
-        placed: placedCount[key] || 0,
+        placed,
       });
     });
 
@@ -105,9 +122,35 @@ export default function ManualTimetablePalette({
         <b style={{ fontSize: 14.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
           <Hand size={15} color="#f97316" /> {className}반 수동 편성 팔레트
         </b>
-        <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
-          배치 {totalPlaced}교시{totalTarget > 0 ? ` / 시수 ${totalTarget}h` : ""}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+            배치 {totalPlaced}교시{totalTarget > 0 ? ` / 시수 ${totalTarget}h` : ""}
+          </span>
+          {totalPlaced > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ fontSize: 11, padding: "2px 7px" }}
+              disabled={syncingLoads}
+              title="수동으로 작성한 전체 시간표(창체 포함)를 1단계 시수표와 교사별 시수 합계에 반영합니다"
+              onClick={async () => {
+                setSyncingLoads(true);
+                try {
+                  await apiFetch(serverUrl, "/api/timetable/sync-loads-from-cells", user.id, { method: "POST" });
+                  const next = await apiFetch(serverUrl, "/api/timetable/loads", user.id);
+                  if (Array.isArray(next)) setLoads(next);
+                  else if (Array.isArray(next?.loads)) setLoads(next.loads);
+                } catch {
+                  // 오류 시 조용히 복구
+                } finally {
+                  setSyncingLoads(false);
+                }
+              }}
+            >
+              <RefreshCw size={11} /> {syncingLoads ? "반영 중..." : "시수표 반영"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div style={{ fontSize: 11.5, color: "#64748b", lineHeight: 1.45, padding: "7px 9px", borderRadius: 10, background: "#fff7ed", border: "1px solid #fed7aa" }}>
