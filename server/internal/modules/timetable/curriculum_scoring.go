@@ -78,9 +78,10 @@ func (st *schedState) scorePlacement(u allocUnit, day, startP int) int {
 
 	// 1-B. 2연강 블록타임 정형 경계(1~2, 3~4, 5~6교시) 우선 정렬 — 2~3교시 배치 시 양옆 3연강 유발 억제
 	if u.Hours == 2 {
-		if startP == 1 || startP == 3 || startP == 5 {
+		switch startP {
+		case 1, 3, 5:
 			score += 240
-		} else if startP == 2 {
+		case 2:
 			score -= 180
 		}
 	}

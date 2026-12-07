@@ -4,7 +4,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       args:
-        VERSION: "${KKOMI_VERSION:-0.2.15}"
+        VERSION: "${KKOMI_VERSION:-0.2.16}"
     container_name: kkomi_timetable
     restart: unless-stopped
     ports:
