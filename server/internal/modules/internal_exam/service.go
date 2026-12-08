@@ -65,11 +65,11 @@ func DefaultPeriodSpecs() []ExamPeriodSpec {
 	}
 }
 
-// ListSpecs는 저장된 교시·과목별 시험시간 편성안을 반환합니다.
+// ListSpecs는 저장된 교시·과목별 시험시간 편성안을 반환합니다. (편성 전이면 빈 목록 반환)
 func (s *Service) ListSpecs() []ExamPeriodSpec {
 	specs, err := database.LoadCollection[ExamPeriodSpec](s.store, "exam_specs")
 	if err != nil || len(specs) == 0 {
-		return DefaultPeriodSpecs()
+		return []ExamPeriodSpec{}
 	}
 	sort.Slice(specs, func(i, j int) bool {
 		if specs[i].ExamDate != specs[j].ExamDate {
@@ -139,8 +139,9 @@ func (s *Service) GetConfig() (protocol.ExamConfig, error) {
 		return protocol.ExamConfig{
 			ID:                   "exam-draft",
 			Title:                "신규 지필고사 (편성 대기)",
+			ExamDate:             "",
 			UnsealTime:           "08:20",
-			IsSealed:             true,
+			IsSealed:             false,
 			SubjectTeacherPolicy: protocol.SubjectModeCorridorFirst,
 		}, nil
 	}
@@ -166,6 +167,9 @@ func (s *Service) GenerateAndSave(cfg protocol.ExamConfig, specs []ExamPeriodSpe
 	cfg.MaxDailyPerTeacher = max(0, cfg.MaxDailyPerTeacher)
 	if len(specs) == 0 {
 		specs = s.ListSpecs()
+		if len(specs) == 0 {
+			specs = DefaultPeriodSpecs()
+		}
 	}
 	for i := range specs {
 		if strings.TrimSpace(specs[i].ExamDate) == "" && strings.TrimSpace(cfg.ExamDate) != "" {

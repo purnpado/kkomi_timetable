@@ -164,6 +164,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	// 교내 지필고사 시험감독 (봉인/당일 발표/긴급 대타)
 	mux.HandleFunc("/api/internal-exam/slots", a.handleInternalExamSlots)
 	mux.HandleFunc("/api/internal-exam/generate", a.handleGenerateInternalExam)
+	mux.HandleFunc("/api/internal-exam/reset", a.handleResetInternalExam)
 	mux.HandleFunc("/api/internal-exam/unseal", a.handleUnsealInternalExam)
 	mux.HandleFunc("/api/internal-exam/substitute/recommend", a.handleRecommendSubstitute)
 	mux.HandleFunc("/api/internal-exam/substitute/apply", a.handleApplySubstitute)

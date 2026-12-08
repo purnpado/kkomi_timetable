@@ -56,6 +56,29 @@ func (a *ServerApp) handleGenerateInternalExam(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, slots)
 }
 
+func (a *ServerApp) handleResetInternalExam(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleInternalExamAdmin)
+	if !ok {
+		return
+	}
+	var body struct {
+		ResetAnnualCounts bool `json:"resetAnnualCounts"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	res, err := a.InternalExam.ResetExam(body.ResetAnnualCounts, actor.Name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (a *ServerApp) handleUnsealInternalExam(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")

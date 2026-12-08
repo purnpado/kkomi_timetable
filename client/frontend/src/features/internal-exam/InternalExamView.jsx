@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, SlidersHorizontal, Unlock, Upload, UserCheck } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Lock, Printer, RefreshCw, Shield, SlidersHorizontal, Trash2, Unlock, Upload, UserCheck } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import { buildInternalExamNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
@@ -11,6 +11,7 @@ import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 import ExamFairnessPanel from "./ExamFairnessPanel";
 import MultiDayExamEditor from "./MultiDayExamEditor";
 import InternalExamSwapAndPersonalPanel from "./InternalExamSwapAndPersonalPanel";
+import ResetInternalExamModal from "./ResetInternalExamModal";
 
 function calcMinutes(start, end) {
   if (!start || !end) return 45;
@@ -35,6 +36,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
   const [confirmUnsealDate, setConfirmUnsealDate] = useState(null); // null | "" (all) | "YYYY-MM-DD"
   const [viewTab, setViewTab] = useState("schedule"); // "schedule" | "swap" | "fairness"
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
@@ -272,6 +274,11 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                   <Unlock size={13} /> 고사장 일괄 발표
                 </button>
               )}
+              {isExamAdmin && (slots.length > 0 || specs.length > 0 || Boolean(config.examDate)) && (
+                <button type="button" className="btn btn-sm btn-danger" onClick={() => setResetOpen(true)}>
+                  <Trash2 size={13} /> 초기화
+                </button>
+              )}
               {isExamAdmin && (
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleRegenerate}>
                   <RefreshCw size={13} /> 자동 배정 실행
@@ -459,6 +466,20 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
           setConfirmUnsealDate(null);
           await handleUnseal(target || "");
         }}
+      />
+      <ResetInternalExamModal
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        serverUrl={serverUrl}
+        user={user}
+        slotsCount={slots.length}
+        specsCount={specs.length}
+        onResetDone={() => {
+          setSlotFilterDate("ALL");
+          setSelectedSlotId("");
+          loadData();
+        }}
+        onNotify={onNotify}
       />
     </div>
   );

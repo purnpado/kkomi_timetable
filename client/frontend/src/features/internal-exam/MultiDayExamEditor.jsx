@@ -132,7 +132,11 @@ export default function MultiDayExamEditor({ serverUrl, user, config, setConfig,
   };
 
   const applyPeriodPreset = (daysCount) => {
-    const startISO = config?.examDate || new Date().toISOString().slice(0, 10);
+    const startISO = String(config?.examDate || "").trim();
+    if (!startISO) {
+      onNotify?.("시험 시작일 선택 필요", "먼저 시험 시작일을 입력하거나 위 학사일정에서 정기고사 기간을 선택해 주세요.", true);
+      return;
+    }
     const dates = buildWeekdayDates(startISO, daysCount);
     applyDatesList(dates);
   };
