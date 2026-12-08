@@ -3,7 +3,14 @@ set -euo pipefail
 
 export PATH="/Users/kkomi/homebrew/bin:/Users/kkomi/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${VERSION:-0.2.15}"
+if [ -z "${VERSION:-}" ]; then
+  if [ -f "$ROOT_DIR/VERSION" ]; then
+    VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+  else
+    echo "[오류] 저장소 최상단에 VERSION 파일이 없습니다."
+    exit 1
+  fi
+fi
 DO_RELEASE="${RELEASE:-0}"
 if [ "${1:-}" = "--release" ]; then
   DO_RELEASE="1"

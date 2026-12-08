@@ -2,13 +2,25 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ ! -f "$ROOT_DIR/VERSION" ]; then
+  echo "[오류] 저장소 최상단에 VERSION 파일이 없습니다."
+  exit 1
+fi
+FILE_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+EXPECTED_TAG="v${FILE_VERSION}"
 TAG="${1:-}"
 GITHUB_REPO="${GITHUB_REPO:-purnpado/kkomi_timetable}"
 RELEASE_DIR="${RELEASE_DIR:-$ROOT_DIR/dist/release}"
 IS_PRERELEASE="${IS_PRERELEASE:-0}"
 
 if [ -z "$TAG" ]; then
-  echo "[사용법] ./scripts/release_github_public.sh <태그명> (예: v0.2.1-rc.41)"
+  echo "[사용법] ./scripts/release_github_public.sh <태그명> (예: ${EXPECTED_TAG})"
+  exit 1
+fi
+
+if [ "$TAG" != "$EXPECTED_TAG" ]; then
+  echo "[오류] 지정한 태그(${TAG})가 VERSION 파일(${EXPECTED_TAG})과 다릅니다."
+  echo "먼저 저장소 최상단의 VERSION 파일을 맞춘 뒤 ./scripts/sync_version.sh 및 빌드를 실행해 주세요."
   exit 1
 fi
 

@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.15_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.15.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.22_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.22.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -125,8 +125,8 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.1-rc.40_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.1-rc.40.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.1-rc.40` (`prerelease=true` 생성 및 다운로드 SHA-256 검증)
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.22_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.22.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.22` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -185,9 +185,15 @@ go test -v ./...
   * [x] **시간표 편성 단계 진행 바 변수명 핫픽스 (`v0.2.13`):** `TimetablePlanningView.jsx`의 `StepProgressTrack`에 잘못 전달된 `STEP_FLOW`를 `PLANNING_STEPS`로 수정 완료
   * [x] **정밀 점검 보안·품질 일괄 보강 (`v0.2.14` 정식):** 다음 학년도 준비실 새로고침 함수명(`loadAllData → refreshAll`) 및 `onRefresh` 예외 분리(`App.jsx`, `DraftWorkspaceControls.jsx`), 교내 시험감독 메신저 공지 복사 변수명(`dateFilter → slotFilterDate`, `InternalExamView.jsx`), 자동 업데이트 `SHA256SUMS.txt` 필수 검증·짧은 해시 패닉 방지·Gitea 호스트 정확 일치 토큰 전송(`github_release.go`, `release_channel.go`, `release_integrity_test.go`), 로그인 잠금 신뢰 프록시(`127.0.0.1`, `::1`, `KKOMI_TRUSTED_PROXIES`) 기반 `X-Forwarded-For` 위조 차단 및 체험 모드 계정 단위 보조 잠금(`ratelimit.go`, `ratelimit_test.go`), 체험 모드 허용 출처 공용화(`pkg/protocol/origins.go`), 프론트엔드 ESLint(`npm run lint`) 도입 및 `build_all.sh` 사전 게이트 통합 완료
   * [x] **초기 비밀번호 변경 한글 헤더 오류 수정 · 시간표만 전체 비우기 · 겸임과목 교사 표시 보강 (`v0.2.15` 정식):** 한글 교사 ID 등 비-ASCII 헤더 값을 자동 URL 인코딩해 브라우저 `fetch` 헤더 오류 원천 차단(`eventStore.js`), `4. 자동 편성` 상단에 시수표를 100% 보존한 채 배치된 수업 칸만 비우고 수동 드래그 편성으로 바로 전환하는 `[시간표 비우기]` 모달·API(`POST /api/timetable/clear-cells`, 고정 창체 유지 선택 및 `Ctrl+Z` 실행취소 지원, `ClearTimetableCellsModal.jsx`, `curriculum.go`), `1. 시수 배정 > ① 비교과 선배정`에서 겸임과목(`subSubjects`) 담당 교사가 `교사 미등록`으로 빠지지 않고 `겸임 N명` 뱃지로 표시되도록 보강(`schoolWideLoadBalancer.js`, `SchoolWideExtraBalancePanel.jsx`) 완료
-* **🔄 운영 및 현장 검증 (`v0.2.15` 정식 릴리즈):**
+  * [x] **교실보드 이동수업 스위치 · 결보강 대기 신청 취소 · 새 꼬미 트레이 아이콘 (`v0.2.16` 정식):** 교실보드 기본 표시를 학급 교실 우선으로 정리하고 교과 교사가 대시보드에서 본인 이동수업 안내를 직접 켜고 끌 수 있는 인라인 위젯(`MoveRoomQuickCard.jsx`, `handlers_move_room.go`) 추가, 결보강·수업변경 대기 신청 취소(`DELETE /api/timetable/requests`, `handlers_timetable_cancel.go`) 및 클라이언트·서버 트레이 아이콘 새 꼬미 로고 교체 완료
+  * [x] **2022 개정 교육과정 창체 51시간 스마트 편성 · 교사별 총 시수 합계표 · 수동 시간표 시수표 동기화 (`v0.2.17` 정식):** 창체 51시간(주 1.5시수 기준) 스마트 편성 배너·수동 행사 시수 연동(`CreativeSmartBanner.jsx`, `CreativeActivityBatchCard.jsx`), 교사별 교과+창체 주당 총 시수 합계표(`TeacherTotalHoursCard.jsx`), 수동 시간표 배치 셀에서 1단계 시수표로 자동 동기화(`POST /api/timetable/sync-loads-from-cells`, `curriculum_sync.go`) 및 6대 현장 시나리오 통합 시뮬레이션 검증 완료
+  * [x] **교실보드 재부팅 학급 유지 · 학사일정 정기고사 기간 자동 감지 (`v0.2.18` 정식):** 설치형 교실보드(PWA) 재부팅 시 `1-1반`으로 초기화되던 현상 수정(`manifest.json`, `ClassroomBoardView.jsx`), 학사일정(주중·월중 행사)에서 정기고사 기간을 자동 감지해 교내 시험감독 화면에 원클릭 적용(`CalendarExamPeriodBanner.jsx`, `MultiDayExamEditor.jsx`) 완료
+  * [x] **교내 시험감독 초기화 기능 및 미편성 가짜 편성 방지 (`v0.2.19` 정식):** 교내 시험감독 전체 초기화 API·확인 모달(`POST /api/internal-exam/reset`, `ResetInternalExamModal.jsx`) 추가 및 시험 미편성 상태에서 오늘 날짜 가짜 슬롯이 자동 노출되지 않도록 수정(`internal_exam/service.go`) 완료
+  * [x] **컴시간 `전체시간표.xlsx` 가로 격자 자동 가져오기 · 교실보드 타학년 행사 필터링 및 공강 표기 (`v0.2.20` 정식):** 컴시간 2단 병합 헤더(`학년|반|월~금` + 교시 `1~7`) 자동 감지 파서·교사 앞 2글자 매칭·단축과목명 복원·시수표 자동 동기화(`xlsx_import_comcigan.go`, `comcigan_import_test.go`), 교실보드 타학년 행사 숨김 필터(`eventAppliesToClass`) 및 수업 없는 교시 종료·공강 표기 수정(`ClassroomBoardView.jsx`) 완료
+  * [x] **클라이언트 접속 시 자동 업데이트 · 자동 로그인 유지 · 최근 접속자 자동 복원 (`v0.2.21` 정식):** 서버 패치 감지 시 데스크톱 클라이언트 자동 업데이트 안내 팝업(`UpdateNotificationBanner.jsx`), `자동 로그인 유지 (개인 PC 권장)` 체크박스(`eventStore.js`) 및 최근 접속 교사의 과목·성명·로그인 방식 자동 복원(`LoginView.jsx`) 완료
+  * [x] **교과 교사 교실보드 수업 한줄 전달(오늘·내일 예약) 및 상단 꼬미 말풍선 연동 (`v0.2.22` 정식):** 교사 대시보드에서 오늘·내일(다음 등교일) 수업에 대한 한줄 전달 등록·삭제(`LessonNoticeQuickCard.jsx`, `handlers_lesson_notice.go`) 및 교실보드 시간표 교시 행(`ClassroomLessonGrid.jsx`)·상단 꼬미 말풍선 실시간 연동 완료
+* **🔄 운영 및 현장 검증 (`v0.2.22` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
   * **알려진 사항:** `gorilla/websocket v1.5.3`의 `GO-2026-6278`은 아직 업스트림 패치 버전이 없으며, 공개 체험 모드에서는 `KKOMI_ALLOWED_ORIGINS`로 허용 출처를 제한해 운영합니다. 리버스 프록시 뒤에서 실제 클라이언트 IP 기반 로그인 잠금을 쓰려면 환경변수 `KKOMI_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR)를 설정하세요.
-  * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
   * [ ] **`v0.3.x` ~ `v1.0` 중·장기:** 고교학점제 학생 개인별 이동수업 시간표 생성·배포, 교무실 TV 전광판(키오스크) 전용 모드, GitHub 정식 릴리즈 채널 전환 및 macOS 자동 업데이트, Windows 서버 부팅 자동실행 도우미, 학년도 마감 아카이브 및 신학년도 이관 마법사
