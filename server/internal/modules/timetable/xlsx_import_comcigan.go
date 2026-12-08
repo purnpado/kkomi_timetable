@@ -104,12 +104,14 @@ func resolveComciganSubjectName(rawSubj string, cfg protocol.SchoolConfig, teach
 
 // importComciganMatrixGrid는 컴시간 전체시간표.xlsx 가로 격자 표를 파싱해
 // 정규 시간표를 원자적으로 교체(Ctrl+Z 실행취소 지원)하고 시수표까지 자동 동기화합니다.
-func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeCol, classCol int, slotCols []comciganSlotCol) (int, error) {
+func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeCol, classCol int, slotCols []comciganSlotCol) (int, []string, error) {
 	cfg, _ := s.GetSchoolConfig()
 	teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
 	existingCells, _ := s.ListCells()
 
 	var parsed []protocol.TimetableCell
+	var warnings []string
+	seenWarn := make(map[string]bool)
 	lastGrade := 0
 	for rIdx := periodRowIdx + 1; rIdx < len(grid); rIdx++ {
 		row := grid[rIdx]
@@ -152,14 +154,13 @@ func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeC
 			fullSubj := resolveComciganSubjectName(rawSubj, cfg, teachers)
 			tid := ""
 			if rawTeacher != "" {
-				resolved, rErr := resolveTeacherSafe(teachers, rawTeacher, fullSubj)
+				resolved, warn, rErr := resolveTeacherDetailed(teachers, rawTeacher, fullSubj, rawSubj)
 				if rErr != nil {
-					// 단축과목명 원문으로도 재시도
-					resolved2, rErr2 := resolveTeacherSafe(teachers, rawTeacher, rawSubj)
-					if rErr2 != nil {
-						return 0, fmt.Errorf("%d행(%s반 %d교시 %s) 오류: %w", rIdx+1, className, sc.period, rawSubj, rErr)
-					}
-					resolved = resolved2
+					return 0, nil, fmt.Errorf("%d행(%s반 %d교시 %s) 오류: %w", rIdx+1, className, sc.period, rawSubj, rErr)
+				}
+				if warn != "" && !seenWarn[warn] {
+					seenWarn[warn] = true
+					warnings = append(warnings, warn)
 				}
 				tid = resolved
 			}
@@ -178,7 +179,7 @@ func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeC
 		}
 	}
 	if len(parsed) == 0 {
-		return 0, errors.New("컴시간 전체시간표에서 반영할 유효한 수업 칸을 찾지 못했습니다")
+		return 0, nil, errors.New("컴시간 전체시간표에서 반영할 유효한 수업 칸을 찾지 못했습니다")
 	}
 
 	if err := s.store.WithTx(func(tx *database.TxStore) error {
@@ -195,7 +196,7 @@ func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeC
 		}
 		return nil
 	}); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	// 학기 중 이어서 운영할 수 있도록 1단계 시수표(teaching_loads)도 자동 동기화
@@ -209,5 +210,5 @@ func (s *Service) importComciganMatrixGrid(grid [][]string, periodRowIdx, gradeC
 			Payload: map[string]int{"importedCount": len(parsed)},
 		})
 	}
-	return len(parsed), nil
+	return len(parsed), warnings, nil
 }

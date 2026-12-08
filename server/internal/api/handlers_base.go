@@ -144,12 +144,15 @@ func (a *ServerApp) handleImportTimetableXLSX(w http.ResponseWriter, r *http.Req
 	}
 	defer file.Close()
 
-	cnt, err := a.Timetable.ImportTimetableXLSX(file)
+	cnt, warnings, err := a.Timetable.ImportTimetableXLSXWithWarnings(file)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"importedCount": cnt})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"importedCount": cnt,
+		"warnings":      warnings,
+	})
 }
 
 func (a *ServerApp) handleBellSchedule(w http.ResponseWriter, r *http.Request) {

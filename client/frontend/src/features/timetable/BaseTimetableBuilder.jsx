@@ -291,7 +291,8 @@ export default function BaseTimetableBuilder({
     form.append("file", file);
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/import-xlsx", user.id, { method: "POST", body: form });
-      onNotify("엑셀 일괄 업로드 완료", `${res.importedCount}건의 기초 시간표 셀이 반영되었습니다.`);
+      const warns = Array.isArray(res?.warnings) ? res.warnings : [];
+      onNotify(warns.length ? "엑셀 업로드 완료 (과목 확인 필요)" : "엑셀 일괄 업로드 완료", warns.length ? `${res.importedCount}건 반영 · 경고 ${warns.length}건: ${warns.slice(0, 2).join(" / ")}` : `${res.importedCount}건의 기초 시간표 셀이 반영되었습니다.`, warns.length > 0);
       onRefresh();
     } catch (err) {
       onNotify("엑셀 업로드 실패", err.message, true);

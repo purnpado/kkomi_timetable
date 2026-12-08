@@ -309,14 +309,23 @@ func normalizeDateString(raw string) string {
 }
 
 func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (string, error) {
+	id, _, err := resolveTeacherDetailed(teachers, key, subject, "")
+	return id, err
+}
+
+// resolveTeacherDetailed는 ID/성명/앞 2글자 접두사로 교사를 찾고,
+// 동명이인·중복 후보는 [정확 일치 → ShortSubject 일치 → 포함 일치] 순으로 좁히며,
+// 앞 2글자 접두사로 1명만 찾았지만 과목이 전혀 다를 때 경고를 반환합니다.
+func resolveTeacherDetailed(teachers []protocol.Teacher, key, subject, altSubject string) (string, string, error) {
 	k := strings.TrimSpace(key)
 	subj := strings.TrimSpace(subject)
+	alt := strings.TrimSpace(altSubject)
 	if k == "" {
-		return "", fmt.Errorf("교사명이 비어 있습니다")
+		return "", "", fmt.Errorf("교사명이 비어 있습니다")
 	}
 	for _, t := range teachers {
 		if strings.TrimSpace(t.ID) == k || (t.Username != "" && strings.TrimSpace(t.Username) == k) {
-			return t.ID, nil
+			return t.ID, "", nil
 		}
 	}
 	var nameMatches []protocol.Teacher
@@ -325,8 +334,10 @@ func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (strin
 			nameMatches = append(nameMatches, t)
 		}
 	}
+	usedPrefix := false
 	// 컴시간 전체시간표는 성명 앞 2글자(예: "홍길동" -> "홍길")만 출력하므로 접두사 일치 보조 탐색
 	if len(nameMatches) == 0 && len([]rune(k)) >= 2 {
+		usedPrefix = true
 		for _, t := range teachers {
 			if strings.HasPrefix(strings.TrimSpace(t.Name), k) {
 				nameMatches = append(nameMatches, t)
@@ -334,46 +345,92 @@ func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (strin
 		}
 	}
 	if len(nameMatches) == 0 {
-		return "", fmt.Errorf("교사 '%s'을(를) 명렬표에서 찾을 수 없습니다", k)
+		return "", "", fmt.Errorf("교사 '%s'을(를) 명렬표에서 찾을 수 없습니다", k)
 	}
 	if len(nameMatches) == 1 {
-		return nameMatches[0].ID, nil
-	}
-	if subj != "" {
-		var subjMatches []protocol.Teacher
-		for _, t := range nameMatches {
-			if matchesTeacherSubject(t, subj) {
-				subjMatches = append(subjMatches, t)
+		tc := nameMatches[0]
+		warn := ""
+		if usedPrefix && (subj != "" || alt != "") {
+			bestLvl := bestTeacherSubjectLevel(tc, subj, alt)
+			if bestLvl == 0 {
+				dispSubj := subj
+				if dispSubj == "" {
+					dispSubj = alt
+				}
+				warn = fmt.Sprintf("'%s'로 매칭된 %s 교사의 담당과목(%s)과 시간표 과목(%s)이 다릅니다", k, tc.Name, tc.Subject, dispSubj)
 			}
 		}
-		if len(subjMatches) == 1 {
-			return subjMatches[0].ID, nil
+		return tc.ID, warn, nil
+	}
+	if subj != "" || alt != "" {
+		// 정확 일치(3) → ShortSubject 일치(2) → 포함 일치(1) 순으로 좁히며 1명이 확정되면 즉시 멈춤
+		for targetLvl := 3; targetLvl >= 1; targetLvl-- {
+			var matched []protocol.Teacher
+			for _, t := range nameMatches {
+				if bestTeacherSubjectLevel(t, subj, alt) == targetLvl {
+					matched = append(matched, t)
+				}
+			}
+			if len(matched) == 1 {
+				return matched[0].ID, "", nil
+			}
+			if len(matched) > 1 {
+				nameMatches = matched
+			}
 		}
 	}
-	return "", fmt.Errorf("동명이인(또는 앞 2글자 동일) 교사 '%s'이(가) %d명 존재합니다. 과목을 정확히 맞추거나 교사 아이디/ID로 지정해 주세요", k, len(nameMatches))
+	return "", "", fmt.Errorf("동명이인(또는 앞 2글자 동일) 교사 '%s'이(가) %d명 존재합니다. 과목을 정확히 맞추거나 교사 아이디/ID로 지정해 주세요", k, len(nameMatches))
 }
 
-func matchesTeacherSubject(t protocol.Teacher, subj string) bool {
+func bestTeacherSubjectLevel(t protocol.Teacher, subj, alt string) int {
+	l1 := teacherSubjectMatchLevel(t, subj)
+	l2 := teacherSubjectMatchLevel(t, alt)
+	if l2 > l1 {
+		return l2
+	}
+	return l1
+}
+
+// teacherSubjectMatchLevel은 교사와 과목의 일치 수준을 3(정확 일치), 2(ShortSubject 일치), 1(포함 일치), 0(불일치)로 반환합니다.
+func teacherSubjectMatchLevel(t protocol.Teacher, subj string) int {
 	s := strings.TrimSpace(subj)
 	if s == "" {
-		return false
+		return 0
 	}
-	check := func(cand string) bool {
+	// 1단계: 담당과목·겸임과목 정확 일치
+	if strings.EqualFold(strings.TrimSpace(t.Subject), s) {
+		return 3
+	}
+	for _, sub := range t.SubSubjects {
+		if strings.EqualFold(strings.TrimSpace(sub), s) {
+			return 3
+		}
+	}
+	// 2단계: 단축과목명(ShortSubject) 정확 일치
+	if short := strings.TrimSpace(t.ShortSubject); short != "" && strings.EqualFold(short, s) {
+		return 2
+	}
+	// 3단계: 부분 포함 일치
+	containsMatch := func(cand string) bool {
 		c := strings.TrimSpace(cand)
 		if c == "" {
 			return false
 		}
-		return strings.EqualFold(c, s) || strings.Contains(c, s) || strings.Contains(s, c)
+		return strings.Contains(c, s) || strings.Contains(s, c)
 	}
-	if check(t.Subject) || check(t.ShortSubject) {
-		return true
+	if containsMatch(t.Subject) || containsMatch(t.ShortSubject) {
+		return 1
 	}
 	for _, sub := range t.SubSubjects {
-		if check(sub) {
-			return true
+		if containsMatch(sub) {
+			return 1
 		}
 	}
-	return false
+	return 0
+}
+
+func matchesTeacherSubject(t protocol.Teacher, subj string) bool {
+	return teacherSubjectMatchLevel(t, subj) > 0
 }
 
 func gridCell(row []string, idx int) string {

@@ -16,19 +16,25 @@ import (
 // ImportTimetableXLSX는 실학교 엑셀(.xlsx) 기초 시간표를 스마트 헤더 탐색·전수 검증 후
 // Undo 이력과 함께 원자적으로 일괄 반영합니다.
 func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
+	cnt, _, err := s.ImportTimetableXLSXWithWarnings(r)
+	return cnt, err
+}
+
+// ImportTimetableXLSXWithWarnings는 엑셀 기초 시간표를 일괄 반영하고 과목 불일치 등 확인 경고를 함께 반환합니다.
+func (s *Service) ImportTimetableXLSXWithWarnings(r io.Reader) (int, []string, error) {
 	f, err := excelize.OpenReader(r)
 	if err != nil {
-		return 0, fmt.Errorf("엑셀 파일 열기 실패: %w", err)
+		return 0, nil, fmt.Errorf("엑셀 파일 열기 실패: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 
 	sheet := f.GetSheetName(0)
 	if sheet == "" {
-		return 0, errors.New("시트가 비어 있습니다")
+		return 0, nil, errors.New("시트가 비어 있습니다")
 	}
 	grid, err := readSheetExpandedGrid(f, sheet)
 	if err != nil || len(grid) < 2 {
-		return 0, errors.New("데이터 행(헤더 제외 최소 1행)이 필요합니다")
+		return 0, nil, errors.New("데이터 행(헤더 제외 최소 1행)이 필요합니다")
 	}
 
 	// 컴시간 전체시간표.xlsx 가로 격자 양식(학년 | 반 | 월..금 + 교시 1..7) 자동 감지 시 전용 파서로 처리
@@ -94,17 +100,17 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 		period := normalizePeriod(rawPeriod)
 		tid, rErr := resolveTeacherSafe(teachers, teacherKey, subject)
 		if rErr != nil {
-			return 0, fmt.Errorf("%d행 오류: %w", rIdx+1, rErr)
+			return 0, nil, fmt.Errorf("%d행 오류: %w", rIdx+1, rErr)
 		}
 		if className == "" || day < 1 || day > 5 || period < 1 || period > 7 || subject == "" {
-			return 0, fmt.Errorf("%d행(%s %s)의 학급·요일·교시·과목 값이 유효하지 않습니다", rIdx+1, rawClass, subject)
+			return 0, nil, fmt.Errorf("%d행(%s %s)의 학급·요일·교시·과목 값이 유효하지 않습니다", rIdx+1, rawClass, subject)
 		}
 		teacher := tMap[tid]
 		if len(teacher.ItinerantDays) > 0 && !slices.Contains(teacher.ItinerantDays, day) {
-			return 0, fmt.Errorf("%d행 오류: 순회교사 %s 선생님은 해당 요일에 출강하지 않습니다", rIdx+1, teacher.Name)
+			return 0, nil, fmt.Errorf("%d행 오류: 순회교사 %s 선생님은 해당 요일에 출강하지 않습니다", rIdx+1, teacher.Name)
 		}
 		if hr := hardConstraintReason(tid, day, period, constraints, tMap); hr != "" {
-			return 0, fmt.Errorf("%d행 오류: %s", rIdx+1, hr)
+			return 0, nil, fmt.Errorf("%d행 오류: %s", rIdx+1, hr)
 		}
 		room := gridCell(row, defCol("room", 6))
 		if room == "" {
@@ -129,10 +135,10 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 			}
 			if other.DayOfWeek == cell.DayOfWeek && other.Period == cell.Period {
 				if other.TeacherID == cell.TeacherID || other.CoTeacherID == cell.TeacherID {
-					return 0, fmt.Errorf("%d행 오류: %s 선생님이 동시간대 %s반과 중복됩니다", rIdx+1, teacher.Name, other.ClassName)
+					return 0, nil, fmt.Errorf("%d행 오류: %s 선생님이 동시간대 %s반과 중복됩니다", rIdx+1, teacher.Name, other.ClassName)
 				}
 				if cell.Room != cell.ClassName+"교실" && other.Room == cell.Room {
-					return 0, fmt.Errorf("%d행 오류: 교과교실(%s)이 %s반과 중복됩니다", rIdx+1, cell.Room, other.ClassName)
+					return 0, nil, fmt.Errorf("%d행 오류: 교과교실(%s)이 %s반과 중복됩니다", rIdx+1, cell.Room, other.ClassName)
 				}
 			}
 		}
@@ -140,7 +146,7 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 		parsed = append(parsed, cell)
 	}
 	if len(parsed) == 0 {
-		return 0, errors.New("반영할 유효한 시간표 행이 없습니다")
+		return 0, nil, errors.New("반영할 유효한 시간표 행이 없습니다")
 	}
 
 	afterCells := make([]protocol.TimetableCell, 0, len(cellState))
@@ -158,7 +164,7 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 		}
 		return nil
 	}); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if s.bus != nil {
 		s.bus.Publish(protocol.DomainEvent{
@@ -168,5 +174,5 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 			Payload: map[string]int{"importedCount": len(parsed)},
 		})
 	}
-	return len(parsed), nil
+	return len(parsed), nil, nil
 }
