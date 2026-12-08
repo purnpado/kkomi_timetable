@@ -7,7 +7,7 @@ import AppTooltip from "../../components/ui/AppTooltip";
 // LoginView는 교무실 공용 서버 연결 및 [과목·성명 간편 선택 / 직접 입력(동명이인 구분)] 로그인을 제공합니다.
 export default function LoginView({ initialServerUrl, onLoginSuccess }) {
   const [serverUrl, setServerUrl] = useState(initialServerUrl || "http://127.0.0.1:18090");
-  const [loginMode, setLoginMode] = useState("select"); // "select" | "manual"
+  const [loginMode, setLoginMode] = useState(() => localStorage.getItem("kkomi_last_login_mode") || "select"); // "select" | "manual"
   const [directory, setDirectory] = useState([]);
   const [dirStatus, setDirStatus] = useState("");
   const [publicDemo, setPublicDemo] = useState(false);
@@ -15,11 +15,13 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
   const [selectedSubject, setSelectedSubject] = useState(() => localStorage.getItem("kkomi_last_subject") || "ALL");
   const [selectedUsername, setSelectedUsername] = useState(() => localStorage.getItem("kkomi_last_user") || "admin");
 
-  const [manualName, setManualName] = useState("");
-  const [manualSubject, setManualSubject] = useState("");
+  const [manualName, setManualName] = useState(() => localStorage.getItem("kkomi_last_name") || localStorage.getItem("kkomi_last_user") || "");
+  const [manualSubject, setManualSubject] = useState(() => localStorage.getItem("kkomi_last_subject_name") || "");
+  const [rememberLogin, setRememberLogin] = useState(() => localStorage.getItem("kkomi_auto_login") === "1");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const hasSavedProfile = Boolean(localStorage.getItem("kkomi_last_user"));
 
   const normalizedServer = (srv = serverUrl) => (srv.startsWith("http") ? srv : `http://${srv}`).replace(/\/+$/, "");
 
@@ -33,8 +35,17 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
       setDirectory(list || []);
       setPublicDemo(Boolean(health?.publicDemo));
       setDirStatus(`교사 ${list?.length || 0}명 연결됨`);
-      if (list && list.length > 0 && !list.some((t) => t.username === selectedUsername)) {
-        setSelectedUsername(list[0].username);
+      if (list && list.length > 0) {
+        const savedUser = localStorage.getItem("kkomi_last_user") || "";
+        const matched = list.find((t) => t.username === selectedUsername)
+          || list.find((t) => t.username === savedUser)
+          || list[0];
+        if (matched) {
+          setSelectedUsername(matched.username);
+          if (matched.subject) {
+            setSelectedSubject(matched.subject);
+          }
+        }
       }
     } catch {
       setDirectory([]);
@@ -72,11 +83,16 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      localStorage.setItem("kkomi_auto_login", rememberLogin ? "1" : "0");
       if (user?.token) {
-        setAuthToken(user.token);
+        setAuthToken(user.token, rememberLogin);
       }
+      const resolvedSubject = user.subject || (selectedSubject !== "ALL" ? selectedSubject : manualSubject.trim()) || "";
       localStorage.setItem("kkomi_last_user", user.username || "");
-      localStorage.setItem("kkomi_last_subject", selectedSubject);
+      localStorage.setItem("kkomi_last_name", user.name || user.username || "");
+      localStorage.setItem("kkomi_last_subject", resolvedSubject || "ALL");
+      localStorage.setItem("kkomi_last_subject_name", resolvedSubject);
+      localStorage.setItem("kkomi_last_login_mode", loginMode);
       await connectDesktopBridge(normalized, user.id, user.token || "");
       onLoginSuccess(normalized, user);
     } catch (err) {
@@ -280,9 +296,28 @@ export default function LoginView({ initialServerUrl, onLoginSuccess }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="비밀번호 입력"
+              autoFocus={hasSavedProfile}
               required
             />
           </div>
+
+          <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5, color: "#475569", cursor: "pointer", userSelect: "none", padding: "2px 2px" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontWeight: 700 }}>
+              <input
+                type="checkbox"
+                checked={rememberLogin}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRememberLogin(checked);
+                  localStorage.setItem("kkomi_auto_login", checked ? "1" : "0");
+                }}
+              />
+              자동 로그인 유지
+            </span>
+            <span className="badge badge-blue" style={{ fontSize: 11 }}>
+              {rememberLogin ? "개인 PC 권장 · 재실행 시 자동 접속" : "미체크 시 비밀번호만 다시 입력"}
+            </span>
+          </label>
 
           {error && <div className="badge badge-red" style={{ padding: "8px 12px", borderRadius: 8 }}>{error}</div>}
 

@@ -2,7 +2,13 @@ import { Call, Events } from "@wailsio/runtime";
 
 const BRIDGE_SERVICE = "kkomi-timetable/client/internal/bridge.AppBridge";
 
-let authToken = sessionStorage.getItem("kkomi_auth_token") || "";
+const AUTH_TOKEN_KEY = "kkomi_auth_token";
+const AUTO_LOGIN_KEY = "kkomi_auto_login";
+
+let authToken =
+  sessionStorage.getItem(AUTH_TOKEN_KEY) ||
+  (localStorage.getItem(AUTO_LOGIN_KEY) === "1" ? localStorage.getItem(AUTH_TOKEN_KEY) : "") ||
+  "";
 let desktopBridgeDetected = typeof window !== "undefined" && Boolean(window._wails);
 let unauthorizedHandler = null;
 
@@ -10,18 +16,28 @@ export function getAuthToken() {
   return authToken;
 }
 
-export function setAuthToken(token) {
+export function setAuthToken(token, remember) {
   authToken = token || "";
+  const shouldRemember = typeof remember === "boolean"
+    ? remember
+    : localStorage.getItem(AUTO_LOGIN_KEY) === "1";
   if (authToken) {
-    sessionStorage.setItem("kkomi_auth_token", authToken);
+    sessionStorage.setItem(AUTH_TOKEN_KEY, authToken);
+    if (shouldRemember) {
+      localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
   } else {
-    sessionStorage.removeItem("kkomi_auth_token");
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
   }
 }
 
 export function clearAuthToken() {
   authToken = "";
-  sessionStorage.removeItem("kkomi_auth_token");
+  sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(AUTH_TOKEN_KEY);
 }
 
 export function setUnauthorizedHandler(fn) {

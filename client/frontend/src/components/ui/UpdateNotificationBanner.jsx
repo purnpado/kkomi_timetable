@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
 import { apiFetch, applySelfUpdateBridge, emitUpdateProgress, getClientVersionBridge, hasRole, isWailsRuntime, waitServerRestartAndReload } from "../../events/eventStore";
 
@@ -49,6 +50,9 @@ export default function UpdateNotificationBanner({
   const [checkData, setCheckData] = useState(null);
   const [dismissedTag, setDismissedTag] = useState("");
   const [busy, setBusy] = useState(false);
+  const [autoPromptOpen, setAutoPromptOpen] = useState(false);
+  const [countdown, setCountdown] = useState(3);
+  const autoTriggeredRef = useRef(false);
 
   const isMaster = hasRole(user, "MASTER");
   const inDesktop = isWailsRuntime();
@@ -77,12 +81,36 @@ export default function UpdateNotificationBanner({
   const serverAheadOfClient = Boolean(
     inDesktop && clientVersion && checkData?.serverVersion && isVerNewer(checkData.serverVersion, clientVersion)
   );
+  const canAutoPatch = Boolean(
+    inDesktop && serverPatch?.version && clientVersion && isVerNewer(serverPatch.version, clientVersion)
+  );
   const hasPatchUpdate = Boolean(
     inDesktop && ((serverPatch?.version && localVer && isVerNewer(serverPatch.version, localVer)) || serverAheadOfClient)
   );
   const hasWsUpdate = Boolean(wsUpdateEvent);
 
   const targetTag = wsUpdateEvent?.tagName || wsUpdateEvent?.version || remote?.tagName || serverPatch?.version || (serverAheadOfClient ? checkData?.serverVersion : "") || "";
+
+  useEffect(() => {
+    if (!canAutoPatch || !targetTag || busy || autoTriggeredRef.current) return;
+    if (sessionStorage.getItem("kkomi_auto_update_prompted") === targetTag) return;
+    sessionStorage.setItem("kkomi_auto_update_prompted", targetTag);
+    autoTriggeredRef.current = true;
+    setCountdown(3);
+    setAutoPromptOpen(true);
+  }, [canAutoPatch, targetTag, busy]);
+
+  useEffect(() => {
+    if (!autoPromptOpen || busy) return;
+    if (countdown <= 0) {
+      setAutoPromptOpen(false);
+      handleOneClickUpdate();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [autoPromptOpen, countdown, busy]);
+
   if ((!hasRemoteUpdate && !hasPatchUpdate && !hasWsUpdate) || (targetTag && dismissedTag === targetTag)) {
     return null;
   }
@@ -166,9 +194,92 @@ export default function UpdateNotificationBanner({
     }
   };
 
+  const autoUpdateModal = autoPromptOpen && typeof document !== "undefined"
+    ? createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="클라이언트 자동 업데이트 안내"
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          background: "rgba(15, 23, 42, 0.48)",
+          display: "grid",
+          placeItems: "center",
+          padding: 16,
+        }}
+      >
+        <div
+          className="card"
+          style={{
+            width: "100%",
+            maxWidth: 420,
+            padding: 20,
+            borderRadius: 18,
+            boxShadow: "0 20px 50px rgba(15, 23, 42, 0.25)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 16, fontWeight: 900, color: "#0c855a" }}>
+              <Download size={18} /> 새 버전 자동 업데이트
+            </span>
+            <span className="badge badge-green">{countdown}초 후 시작</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            {localVer && <span className="badge">현재 v{localVer}</span>}
+            <span style={{ color: "#94a3b8", fontWeight: 700 }}>→</span>
+            <span className="badge badge-blue">최신 {displayVer}</span>
+          </div>
+          <div style={{ fontSize: 13.5, lineHeight: 1.55, color: "#334155" }}>
+            교무실 서버가 새 버전(<b>{displayVer}</b>)으로 업데이트되었습니다.
+            <br />
+            잠시 후 자동으로 최신 버전을 내려받아 다시 시작합니다.
+          </div>
+          <div style={{ height: 6, borderRadius: 999, background: "#e2e8f0", overflow: "hidden" }}>
+            <div
+              style={{
+                height: "100%",
+                width: `${Math.max(0, Math.min(100, ((3 - countdown) / 3) * 100))}%`,
+                background: "#10b981",
+                transition: "width 0.35s ease",
+              }}
+            />
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setAutoPromptOpen(false)}
+            >
+              나중에
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-green"
+              disabled={busy}
+              onClick={() => {
+                setAutoPromptOpen(false);
+                handleOneClickUpdate();
+              }}
+            >
+              <RefreshCw size={12} /> 지금 바로 업데이트
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    )
+    : null;
+
   if (variant === "sidebar") {
     return (
-      <div className="sidebar-update-pill no-print">
+      <>
+        {autoUpdateModal}
+        <div className="sidebar-update-pill no-print">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 800, color: "#0c855a" }}>
             <Download size={13} /> 새 버전 {displayVer}
@@ -213,10 +324,13 @@ export default function UpdateNotificationBanner({
           )}
         </div>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    {autoUpdateModal}
     <div className="admin-summary-bar no-print" style={{ background: "#e6fcf5", borderBottomColor: "#63e6be", gap: 10, flexWrap: "wrap" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Download size={15} color="#087f5b" />
@@ -247,5 +361,6 @@ export default function UpdateNotificationBanner({
         </button>
       </div>
     </div>
+    </>
   );
 }
