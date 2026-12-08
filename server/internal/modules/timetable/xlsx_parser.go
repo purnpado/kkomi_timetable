@@ -325,6 +325,14 @@ func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (strin
 			nameMatches = append(nameMatches, t)
 		}
 	}
+	// 컴시간 전체시간표는 성명 앞 2글자(예: "홍길동" -> "홍길")만 출력하므로 접두사 일치 보조 탐색
+	if len(nameMatches) == 0 && len([]rune(k)) >= 2 {
+		for _, t := range teachers {
+			if strings.HasPrefix(strings.TrimSpace(t.Name), k) {
+				nameMatches = append(nameMatches, t)
+			}
+		}
+	}
 	if len(nameMatches) == 0 {
 		return "", fmt.Errorf("교사 '%s'을(를) 명렬표에서 찾을 수 없습니다", k)
 	}
@@ -334,22 +342,38 @@ func resolveTeacherSafe(teachers []protocol.Teacher, key, subject string) (strin
 	if subj != "" {
 		var subjMatches []protocol.Teacher
 		for _, t := range nameMatches {
-			if strings.EqualFold(strings.TrimSpace(t.Subject), subj) {
+			if matchesTeacherSubject(t, subj) {
 				subjMatches = append(subjMatches, t)
-				continue
-			}
-			for _, sub := range t.SubSubjects {
-				if strings.EqualFold(strings.TrimSpace(sub), subj) {
-					subjMatches = append(subjMatches, t)
-					break
-				}
 			}
 		}
 		if len(subjMatches) == 1 {
 			return subjMatches[0].ID, nil
 		}
 	}
-	return "", fmt.Errorf("동명이인 교사 '%s'이(가) %d명 존재합니다. 과목을 정확히 맞추거나 교사 아이디/ID로 지정해 주세요", k, len(nameMatches))
+	return "", fmt.Errorf("동명이인(또는 앞 2글자 동일) 교사 '%s'이(가) %d명 존재합니다. 과목을 정확히 맞추거나 교사 아이디/ID로 지정해 주세요", k, len(nameMatches))
+}
+
+func matchesTeacherSubject(t protocol.Teacher, subj string) bool {
+	s := strings.TrimSpace(subj)
+	if s == "" {
+		return false
+	}
+	check := func(cand string) bool {
+		c := strings.TrimSpace(cand)
+		if c == "" {
+			return false
+		}
+		return strings.EqualFold(c, s) || strings.Contains(c, s) || strings.Contains(s, c)
+	}
+	if check(t.Subject) || check(t.ShortSubject) {
+		return true
+	}
+	for _, sub := range t.SubSubjects {
+		if check(sub) {
+			return true
+		}
+	}
+	return false
 }
 
 func gridCell(row []string, idx int) string {

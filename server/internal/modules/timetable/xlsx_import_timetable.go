@@ -31,6 +31,11 @@ func (s *Service) ImportTimetableXLSX(r io.Reader) (int, error) {
 		return 0, errors.New("데이터 행(헤더 제외 최소 1행)이 필요합니다")
 	}
 
+	// 컴시간 전체시간표.xlsx 가로 격자 양식(학년 | 반 | 월..금 + 교시 1..7) 자동 감지 시 전용 파서로 처리
+	if _, pRow, gCol, cCol, slotCols, isComcigan := detectComciganMatrixHeader(grid); isComcigan {
+		return s.importComciganMatrixGrid(grid, pRow, gCol, cCol, slotCols)
+	}
+
 	headerIdx := detectHeaderRow(grid, []string{"학급", "반", "요일", "교시", "과목", "교사"}, 3)
 	if headerIdx < 0 {
 		headerIdx = 0
