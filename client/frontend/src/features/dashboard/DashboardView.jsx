@@ -7,6 +7,7 @@ import PartnerAgreementBanner from "../../components/ui/PartnerAgreementBanner";
 import MealWidgetCard from "../../components/ui/MealWidgetCard";
 import ClassroomNoticeInline from "../classroom/ClassroomNoticeInline";
 import MoveRoomQuickCard from "./MoveRoomQuickCard";
+import LessonNoticeQuickCard from "./LessonNoticeQuickCard";
 
 const EVENT_LINK_META = {
   SIMPLE_NOTICE: { label: "단순 안내", tone: "gray" },
@@ -387,6 +388,7 @@ export default function DashboardView({ serverUrl, user, summary, teachers = [],
             </div>
           )}
           <MoveRoomQuickCard serverUrl={serverUrl} user={user} onNotify={onNotify} />
+          <LessonNoticeQuickCard serverUrl={serverUrl} user={user} onNotify={onNotify} />
         </div>
 
         <div className="card">

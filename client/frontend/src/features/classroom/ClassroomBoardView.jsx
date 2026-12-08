@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Maximize2, Moon, RefreshCw, Sun } from "lucide-react";
 import ClassroomRightColumn from "./ClassroomRightColumn";
+import ClassroomLessonGrid from "./ClassroomLessonGrid";
 import "./classroomBoard.css";
 import { RollingTimeDigits } from "../../components/ui/MotionPrimitives";
 
@@ -56,19 +57,25 @@ function resolveClassroomMood(data, now) {
           badge: `☕ ${b.period}교시 수업 없음 · ${rem}분 남음`,
           progress: Math.round(((nowMin - s) / Math.max(1, e - s)) * 100),
           mood: nextL
-            ? `지금 ${b.period}교시는 수업이 없어! 다음 ${nextL.period}교시 ${nextL.subject}(${nextL.room}) 준비하자!`
+            ? (nextL.teacherNotice
+              ? `지금 ${b.period}교시는 수업이 없어! 다음 ${nextL.period}교시 ${nextL.subject}(${nextL.teacher || "선생님"}) 전달: "${nextL.teacherNotice}"`
+              : `지금 ${b.period}교시는 수업이 없어! 다음 ${nextL.period}교시 ${nextL.subject}(${nextL.room}) 준비하자!`)
             : "오늘 남은 수업이 없어! 정리하고 하교 준비하자 🐾",
         };
       }
-      const nextHint = nextL
-        ? (nextL.isSpecialRoom ? ` 다음은 ${nextL.subject}(${nextL.room}) 이동수업이야!` : ` 다음 교시는 ${nextL.subject}이야!`)
-        : " 오늘 마지막 교시까지 화이팅!";
+      const noticeSuffix = curL.teacherNotice
+        ? ` 💬 ${curL.teacher || "선생님"} 전달: "${curL.teacherNotice}"`
+        : nextL?.teacherNotice
+          ? ` 다음 ${nextL.period}교시 ${nextL.subject} 전달: "${nextL.teacherNotice}"`
+          : nextL
+            ? (nextL.isSpecialRoom ? ` 다음은 ${nextL.subject}(${nextL.room}) 이동수업이야!` : ` 다음 교시는 ${nextL.subject}이야!`)
+            : " 오늘 마지막 교시까지 화이팅!";
       return {
         sprite: SPRITES.study,
         currentPeriod: b.period,
         badge: `📖 ${b.period}교시 진행 중 · ${rem}분 남음`,
         progress: Math.round(((nowMin - s) / Math.max(1, e - s)) * 100),
-        mood: `집중 모드 꼬미 🐾 지금 ${b.period}교시 ${curL.subject} 수업 중!${nextHint}`,
+        mood: `집중 모드 꼬미 🐾 지금 ${b.period}교시 ${curL.subject} 수업 중!${noticeSuffix}`,
       };
     }
   }
@@ -83,7 +90,9 @@ function resolveClassroomMood(data, now) {
       badge: `☕ 쉬는시간 · ${nextBell.period}교시 ${diff}분 전`,
       progress: 50,
       mood: nextL
-        ? `윙크~ 😉 쉬는시간이야! 곧 ${nextBell.period}교시 ${nextL.subject}(${nextL.room}) 시작하니까 준비하자!`
+        ? (nextL.teacherNotice
+          ? `쉬는시간이야! 곧 ${nextBell.period}교시 ${nextL.subject}(${nextL.teacher || "선생님"}) 전달 💬 "${nextL.teacherNotice}"`
+          : `윙크~ 😉 쉬는시간이야! 곧 ${nextBell.period}교시 ${nextL.subject}(${nextL.room}) 시작하니까 준비하자!`)
         : "윙크~ 😉 잠깐 쉬어가자! 물 한 모금 마시고 다음 교시 준비해!",
     };
   }
@@ -330,83 +339,45 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
                     )}
                   </div>
                   <div style={{ display: "inline-flex", borderRadius: 12, border: `1px solid ${borderSub}`, padding: 2, background: innerBg }}>
-                    <button type="button" onClick={() => setTtTab("today")} style={{ padding: "5px 12px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: ttTab === "today" ? "#f97316" : "transparent", color: ttTab === "today" ? "#fff" : subColor }}>오늘 시간표</button>
-                    <button type="button" onClick={() => setTtTab("week")} style={{ padding: "5px 12px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: ttTab === "week" ? "#f97316" : "transparent", color: ttTab === "week" ? "#fff" : subColor }}>이번 주 전체</button>
+                    <button type="button" onClick={() => setTtTab("today")} style={{ padding: "5px 11px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: ttTab === "today" ? "#f97316" : "transparent", color: ttTab === "today" ? "#fff" : subColor }}>오늘 시간표</button>
+                    <button type="button" onClick={() => setTtTab("tomorrow")} style={{ padding: "5px 11px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: ttTab === "tomorrow" ? "#f97316" : "transparent", color: ttTab === "tomorrow" ? "#fff" : subColor, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      {data.tomorrowLabel ? data.tomorrowLabel.split(" ")[0] : "내일"} 시간표
+                      {(data.tomorrowLessons?.filter((l) => l.teacherNotice).length || 0) > 0 && (
+                        <span style={{ padding: "1px 5px", borderRadius: 999, fontSize: 10, fontWeight: 900, background: ttTab === "tomorrow" ? "rgba(255,255,255,0.28)" : "#0284c7", color: "#fff" }}>
+                          {data.tomorrowLessons.filter((l) => l.teacherNotice).length}
+                        </span>
+                      )}
+                    </button>
+                    <button type="button" onClick={() => setTtTab("week")} style={{ padding: "5px 11px", borderRadius: 9, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: ttTab === "week" ? "#f97316" : "transparent", color: ttTab === "week" ? "#fff" : subColor }}>이번 주 전체</button>
                   </div>
                 </div>
 
                 {ttTab === "today" ? (
-                  data.todayLessons?.length === 0 ? (
-                    <div style={{ padding: "30px 18px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, borderRadius: 18, background: innerBg, border: `2px dashed ${borderSub}` }}>
-                      <img src={SPRITES.wink} alt="쉬는 꼬미" className="cb-pixel-img" style={{ width: 68, height: 68, borderRadius: 18, border: "3px solid #ffd4be" }} />
-                      <span className="cb-chip" style={{ background: dark ? "rgba(16,185,129,0.2)" : "#e6fbf2", color: dark ? "#6ee7b7" : "#0c855a" }}>
-                        오늘 수업 0교시
-                      </span>
-                      <div style={{ fontSize: 15.5, fontWeight: 900 }}>오늘 예정된 수업이 없어요 🐾</div>
-                      <button
-                        type="button"
-                        onClick={() => setTtTab("week")}
-                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: "#f97316", color: "#fff", fontSize: 12.5, fontWeight: 900, cursor: "pointer" }}
-                      >
-                        이번 주 전체 시간표 보기 →
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="cb-lesson-grid">
-                      {data.todayLessons.map((l) => {
-                        const isNow = l.period === mood.currentPeriod;
-                        return (
-                          <div
-                            key={l.period}
-                            style={{
-                              padding: 12,
-                              borderRadius: 14,
-                              border: `2px solid ${isNow ? "#f97316" : l.changed ? "#f43f5e" : borderSub}`,
-                              background: isNow ? (dark ? "rgba(249,115,22,0.16)" : "#fff5e6") : l.changed ? (dark ? "rgba(244,63,94,0.12)" : "#fff1f2") : innerBg,
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: 7,
-                            }}
-                          >
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                                <span className="cb-chip" style={{ background: isNow ? "#f97316" : (dark ? "#22304f" : "#f1f5f9"), color: isNow ? "#fff" : (dark ? "#e2e8f0" : "#334155"), fontSize: 11.5 }}>
-                                  {l.period}교시
-                                </span>
-                                {l.time && (
-                                  <span className="cb-chip" style={{ background: "transparent", borderColor: borderSub, color: subColor, fontSize: 11 }}>
-                                    {l.time}
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ display: "flex", gap: 4 }}>
-                                {isNow && <span className="cb-chip" style={{ background: "#f97316", color: "#fff", fontSize: 10.5 }}>지금 수업</span>}
-                                {l.changed && <span className="cb-chip" style={{ background: "#f43f5e", color: "#fff", fontSize: 10.5 }}>변경</span>}
-                              </div>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                              <span style={{ fontSize: 20, fontWeight: 900 }}>{l.subject}</span>
-                              {l.teacher && (
-                                <span className="cb-chip" style={{ background: dark ? "#1d2a44" : "#ffffff", borderColor: borderSub, color: dark ? "#cbd5e1" : "#475569", fontSize: 11.5 }}>
-                                  {l.teacher}
-                                </span>
-                              )}
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <span className="cb-chip" style={{ fontSize: 11.5, background: l.isSpecialRoom ? (dark ? "rgba(56,189,248,0.2)" : "#e0f2fe") : (dark ? "#22304f" : "#f1f5f9"), color: l.isSpecialRoom ? (dark ? "#7dd3fc" : "#0369a1") : subColor }}>
-                                {l.isSpecialRoom ? "📍 이동 · " : "🏫 "}{l.room}
-                              </span>
-                              {l.changeNote && (
-                                <span className="cb-chip" style={{ fontSize: 11, background: dark ? "rgba(244,63,94,0.2)" : "#ffe4e6", color: dark ? "#fda4af" : "#be123c" }}>
-                                  {l.changeNote}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
+                  <ClassroomLessonGrid
+                    lessons={data.todayLessons}
+                    currentPeriod={mood.currentPeriod}
+                    emptyBadge="오늘 수업 0교시"
+                    emptyLabel="오늘 예정된 수업이 없어요 🐾"
+                    winkSprite={SPRITES.wink}
+                    dark={dark}
+                    subColor={subColor}
+                    borderSub={borderSub}
+                    innerBg={innerBg}
+                    onShowWeek={() => setTtTab("week")}
+                  />
+                ) : ttTab === "tomorrow" ? (
+                  <ClassroomLessonGrid
+                    lessons={data.tomorrowLessons}
+                    currentPeriod={0}
+                    emptyBadge={`${data.tomorrowLabel || "내일"} 수업 0교시`}
+                    emptyLabel={`${data.tomorrowLabel || "내일"} 예정된 수업이 없어요 🐾`}
+                    winkSprite={SPRITES.wink}
+                    dark={dark}
+                    subColor={subColor}
+                    borderSub={borderSub}
+                    innerBg={innerBg}
+                    onShowWeek={() => setTtTab("week")}
+                  />
                 ) : (
                   <div style={{ overflowX: "auto" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "center", fontSize: 12.5 }}>

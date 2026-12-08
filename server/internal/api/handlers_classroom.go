@@ -190,18 +190,9 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	// 해당 학급 시간표 정리 (오늘 + 주간 5열)
-	type boardLesson struct {
-		Period        int    `json:"period"`
-		Time          string `json:"time"`
-		Subject       string `json:"subject"`
-		Teacher       string `json:"teacher"`
-		Room          string `json:"room"`
-		IsSpecialRoom bool   `json:"isSpecialRoom"`
-		Changed       bool   `json:"changed"`
-		ChangeNote    string `json:"changeNote,omitempty"`
-	}
-	todayLessons := make([]boardLesson, 0)
+	// 해당 학급 시간표 정리 (오늘 + 다음 등교일 + 주간 5열)
+	noticeIdx := loadLessonNoticeIndex(a.Store)
+	nextSchoolDate, nextSchoolWD, tomorrowLabel := nextSchoolDayInfo(now)
 	maxPeriod := 6
 	gridCells := make(map[string]map[string]interface{})
 	for _, c := range cells {
@@ -211,25 +202,13 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		if c.Period > maxPeriod {
 			maxPeriod = c.Period
 		}
-		// 평상시에는 학급 교실 수업 우선, 교과 교사가 이동수업 안내 스위치를 켠 경우에만 이동 장소로 표시
 		tc := teacherMap[c.TeacherID]
 		activeMoveRoom := tc.ActiveMoveRoom(todayStr)
-		room := className + " 교실"
-		isSpecialToday := false
 		isSpecialGrid := false
 		if activeMoveRoom != "" && !protocol.IsOwnClassroom(activeMoveRoom, className) {
-			if c.DayOfWeek == todayWD {
-				room = activeMoveRoom
-				isSpecialToday = true
-				isSpecialGrid = true
-			} else if strings.TrimSpace(tc.MoveRoomDate) == "" {
-				// "계속 유지" 모드인 경우 주간 시간표의 다른 요일에도 이동 표시
+			if c.DayOfWeek == todayWD || strings.TrimSpace(tc.MoveRoomDate) == "" {
 				isSpecialGrid = true
 			}
-		}
-		tName := teacherNameMap[c.TeacherID]
-		if tName != "" {
-			tName += "T"
 		}
 		key := fmt.Sprintf("%d|%d", c.DayOfWeek, c.Period)
 		chNote := changedCellKey[key]
@@ -238,20 +217,9 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 			"sp": isSpecialGrid,
 			"ch": chNote != "",
 		}
-		if c.DayOfWeek == todayWD {
-			todayLessons = append(todayLessons, boardLesson{
-				Period:        c.Period,
-				Time:          bellMap[c.Period],
-				Subject:       c.Subject,
-				Teacher:       tName,
-				Room:          room,
-				IsSpecialRoom: isSpecialToday,
-				Changed:       chNote != "",
-				ChangeNote:    chNote,
-			})
-		}
 	}
-	sort.Slice(todayLessons, func(i, j int) bool { return todayLessons[i].Period < todayLessons[j].Period })
+	todayLessons := buildBoardLessonsForDay(cells, className, todayStr, todayWD, teacherMap, teacherNameMap, bellMap, changedCellKey, noticeIdx)
+	tomorrowLessons := buildBoardLessonsForDay(cells, className, nextSchoolDate, nextSchoolWD, teacherMap, teacherNameMap, bellMap, changedCellKey, noticeIdx)
 
 	weeklyRows := make([][]map[string]interface{}, 0, maxPeriod)
 	for p := 1; p <= maxPeriod; p++ {
@@ -369,10 +337,12 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		"homeroomTeacher": homeroomMap[className],
 		"dateLabel":       dateLabel,
 		"todayDate":       todayStr,
-		"tomorrowDate":    tomorrowStr,
+		"tomorrowDate":    nextSchoolDate,
+		"tomorrowLabel":   tomorrowLabel,
 		"todayWeekday":    todayWD,
 		"bellSchedule":    bells,
 		"todayLessons":    todayLessons,
+		"tomorrowLessons": tomorrowLessons,
 		"weeklyGrid": map[string]interface{}{
 			"days":        []string{"월", "화", "수", "목", "금"},
 			"todayDayIdx": todayWD - 1,

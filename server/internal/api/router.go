@@ -119,6 +119,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/teachers/roles", a.handleUpdateRoles)
 	mux.HandleFunc("/api/teachers/handover", a.handleRoleHandover)
 	mux.HandleFunc("/api/teachers/move-room", a.handleTeacherMoveRoom)
+	mux.HandleFunc("/api/teachers/lesson-notices", a.handleTeacherLessonNotices)
 
 	// 대시보드 및 검색(Ctrl+K)
 	mux.HandleFunc("/api/dashboard", a.handleDashboard)
