@@ -1,7 +1,7 @@
 {
   "name": "꼬미 교실보드 — 학급 시간표·급식",
   "short_name": "꼬미 교실보드",
-  "start_url": "/?board=1-1",
+  "start_url": "/?board=",
   "display": "standalone",
   "background_color": "#fffcf5",
   "theme_color": "#f97316",
