@@ -14,7 +14,28 @@ import (
 	"kkomi-timetable/server/internal/modules/auth"
 )
 
-const colLessonNotices = "lesson_notices"
+const (
+	colLessonNotices       = "lesson_notices"
+	lessonNoticeRetainDays = 7
+	lessonNoticeMaxAhead   = 14
+)
+
+// pruneExpiredLessonNotices는 7일 넘게 지난 수업 한줄 전달 기록을 정리합니다.
+func pruneExpiredLessonNotices(store *database.Store, now time.Time) {
+	if store == nil {
+		return
+	}
+	cutoff := now.AddDate(0, 0, -lessonNoticeRetainDays).Format("2006-01-02")
+	recs, err := database.LoadCollection[LessonNoticeRec](store, colLessonNotices)
+	if err != nil || len(recs) == 0 {
+		return
+	}
+	for _, r := range recs {
+		if r.Date != "" && r.Date < cutoff && r.ID != "" {
+			_ = store.DeleteRecord(colLessonNotices, r.ID)
+		}
+	}
+}
 
 // LessonNoticeRec는 교과 교사가 오늘 또는 다음 등교일(내일)의 특정 학급·교시(또는 당일 본인 수업 전체)에 등록하는 교실보드 한줄 전달입니다.
 type LessonNoticeRec struct {
@@ -262,6 +283,11 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusBadRequest, "이미 지난 날짜에는 수업 전달을 등록할 수 없습니다")
 			return
 		}
+		maxDate := now.AddDate(0, 0, lessonNoticeMaxAhead).Format("2006-01-02")
+		if dateStr > maxDate {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("수업 한줄 전달은 오늘부터 최대 %d일 뒤(%s)까지만 등록할 수 있습니다", lessonNoticeMaxAhead, maxDate))
+			return
+		}
 		msg := strings.TrimSpace(body.Message)
 		if msg == "" {
 			writeError(w, http.StatusBadRequest, "전달할 내용을 입력해 주세요")
@@ -293,6 +319,7 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		pruneExpiredLessonNotices(a.Store, now)
 		writeJSON(w, http.StatusOK, rec)
 
 	case http.MethodDelete:

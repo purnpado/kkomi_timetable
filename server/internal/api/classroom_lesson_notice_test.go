@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"kkomi-timetable/pkg/protocol"
+	"kkomi-timetable/server/internal/api"
+	"kkomi-timetable/server/internal/database"
 )
 
 // TestTeacherLessonNoticeTodayAndTomorrow는 교과 교사의 오늘·내일(다음 등교일) 교실보드 한줄 전달 등록·우선순위·삭제·권한 차단을 검증합니다.
@@ -129,5 +131,53 @@ func TestTeacherLessonNoticeTodayAndTomorrow(t *testing.T) {
 	}
 	if code, rawDel := doRecorderReq(t, h, http.MethodDelete, delURL, tokTeacher, nil); code != http.StatusOK {
 		t.Fatalf("본인 전달 삭제 실패: %d %s", code, string(rawDel))
+	}
+}
+
+// TestTeacherLessonNoticeRetentionAndMaxAhead는 7일 넘게 지난 기록 자동 삭제와 14일 초과 미래 날짜 거부를 검증합니다.
+func TestTeacherLessonNoticeRetentionAndMaxAhead(t *testing.T) {
+	app, h := newTestServerApp(t)
+	tokTeacher := loginForToken(t, h, "t06", "1234")
+
+	now := time.Now()
+	oldDate := now.AddDate(0, 0, -8).Format("2006-01-02")
+	recentPastDate := now.AddDate(0, 0, -3).Format("2006-01-02")
+	todayStr := now.Format("2006-01-02")
+	farFutureDate := now.AddDate(0, 0, 15).Format("2006-01-02")
+	limitDate := now.AddDate(0, 0, 14).Format("2006-01-02")
+
+	oldID := oldDate + "|t06|ALL|0"
+	recentID := recentPastDate + "|t06|ALL|0"
+	_ = app.Store.SaveRecord("lesson_notices", oldID, api.LessonNoticeRec{
+		ID: oldID, Date: oldDate, TeacherID: "t06", Message: "8일 전 오래된 전달",
+	})
+	_ = app.Store.SaveRecord("lesson_notices", recentID, api.LessonNoticeRec{
+		ID: recentID, Date: recentPastDate, TeacherID: "t06", Message: "3일 전 최근 전달",
+	})
+
+	// 1) 15일 뒤 먼 미래 날짜는 400 거부되어야 함
+	code, rawFar := doRecorderReq(t, h, http.MethodPost, "/api/teachers/lesson-notices", tokTeacher, map[string]interface{}{
+		"date":    farFutureDate,
+		"message": "먼 미래 예약 시도",
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("14일 초과 미래 날짜가 거부되어야 합니다: got=%d body=%s", code, string(rawFar))
+	}
+
+	// 2) 14일 뒤 경계 날짜는 정상 등록되어야 하며, 저장 시 8일 전 기록은 삭제되고 3일 전 기록은 유지되어야 함
+	code, rawLimit := doRecorderReq(t, h, http.MethodPost, "/api/teachers/lesson-notices", tokTeacher, map[string]interface{}{
+		"date":    limitDate,
+		"message": "14일 뒤 경계 예약",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("14일 뒤 경계 날짜 등록 실패: got=%d body=%s", code, string(rawLimit))
+	}
+	_ = todayStr
+
+	if rec, _ := database.LoadRecord[api.LessonNoticeRec](app.Store, "lesson_notices", oldID); rec != nil {
+		t.Fatalf("7일 넘게 지난 기록(%s)이 자동 삭제되지 않았습니다: %+v", oldID, rec)
+	}
+	if rec, _ := database.LoadRecord[api.LessonNoticeRec](app.Store, "lesson_notices", recentID); rec == nil {
+		t.Fatalf("7일 이내 기록(%s)이 잘못 삭제되었습니다", recentID)
 	}
 }
