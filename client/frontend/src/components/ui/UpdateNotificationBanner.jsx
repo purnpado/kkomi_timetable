@@ -37,10 +37,23 @@ function isVerNewer(remoteVer, localVer) {
   return false;
 }
 
+const AUTO_UPDATE_SECONDS = 10;
+
+// isUiBusyForAutoUpdate는 다른 모달이 열려 있거나 시간표 캔버스를 드래그 중인지 확인합니다.
+function isUiBusyForAutoUpdate() {
+  if (typeof document === "undefined") return false;
+  if (document.body?.dataset?.kkomiCanvasDragging === "1") return true;
+  const activeModals = document.querySelectorAll(
+    '[role="dialog"]:not([data-kkomi-auto-update-modal="1"]), [role="alertdialog"], .dialog-overlay, .radix-dialog-overlay'
+  );
+  return activeModals.length > 0;
+}
+
 // UpdateNotificationBanner는 로그인 시 및 실시간 WebSocket 이벤트로 Gitea/GitHub 또는 서버 패치를 자동 감지해 알립니다.
 export default function UpdateNotificationBanner({
   serverUrl,
   user,
+  inClassStatus,
   wsUpdateEvent,
   onDismissWsEvent,
   onNotify,
@@ -51,11 +64,12 @@ export default function UpdateNotificationBanner({
   const [dismissedTag, setDismissedTag] = useState("");
   const [busy, setBusy] = useState(false);
   const [autoPromptOpen, setAutoPromptOpen] = useState(false);
-  const [countdown, setCountdown] = useState(3);
-  const autoTriggeredRef = useRef(false);
+  const [countdown, setCountdown] = useState(AUTO_UPDATE_SECONDS);
+  const autoDeferredRef = useRef(false);
 
   const isMaster = hasRole(user, "MASTER");
   const inDesktop = isWailsRuntime();
+  const isInClass = Boolean(inClassStatus?.inClass);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -90,26 +104,46 @@ export default function UpdateNotificationBanner({
   const hasWsUpdate = Boolean(wsUpdateEvent);
 
   const targetTag = wsUpdateEvent?.tagName || wsUpdateEvent?.version || remote?.tagName || serverPatch?.version || (serverAheadOfClient ? checkData?.serverVersion : "") || "";
+  const isDeferredByClass = Boolean(canAutoPatch && isInClass && !busy && !autoPromptOpen);
 
   useEffect(() => {
-    if (!canAutoPatch || !targetTag || busy || autoTriggeredRef.current) return;
+    if (!canAutoPatch || !targetTag || busy || autoPromptOpen) return;
     if (sessionStorage.getItem("kkomi_auto_update_prompted") === targetTag) return;
-    sessionStorage.setItem("kkomi_auto_update_prompted", targetTag);
-    autoTriggeredRef.current = true;
-    setCountdown(3);
-    setAutoPromptOpen(true);
-  }, [canAutoPatch, targetTag, busy]);
+    // 수업 중이면 쉬는 시간이 될 때까지 자동 업데이트 팝업을 유예하고 배너만 표시합니다.
+    if (isInClass) {
+      autoDeferredRef.current = true;
+      return;
+    }
+    const tryOpen = () => {
+      if (isUiBusyForAutoUpdate()) return false;
+      setCountdown(AUTO_UPDATE_SECONDS);
+      setAutoPromptOpen(true);
+      return true;
+    };
+    if (tryOpen()) return;
+    // 모달이 열려 있거나 시간표 캔버스를 드래그 중이면 작업이 끝난 뒤 안내창을 띄웁니다.
+    const poll = setInterval(() => {
+      if (tryOpen()) clearInterval(poll);
+    }, 1000);
+    return () => clearInterval(poll);
+  }, [canAutoPatch, targetTag, busy, isInClass, autoPromptOpen]);
 
   useEffect(() => {
     if (!autoPromptOpen || busy) return;
+    // 카운트다운 도중 수업이 시작되거나 다른 모달·드래그가 시작되면 자동 업데이트를 안전하게 유예합니다.
+    if (isInClass || isUiBusyForAutoUpdate()) {
+      setAutoPromptOpen(false);
+      return;
+    }
     if (countdown <= 0) {
+      sessionStorage.setItem("kkomi_auto_update_prompted", targetTag || "applied");
       setAutoPromptOpen(false);
       handleOneClickUpdate();
       return;
     }
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(timer);
-  }, [autoPromptOpen, countdown, busy]);
+  }, [autoPromptOpen, countdown, busy, isInClass, targetTag]);
 
   if ((!hasRemoteUpdate && !hasPatchUpdate && !hasWsUpdate) || (targetTag && dismissedTag === targetTag)) {
     return null;
@@ -200,6 +234,7 @@ export default function UpdateNotificationBanner({
         role="dialog"
         aria-modal="true"
         aria-label="클라이언트 자동 업데이트 안내"
+        data-kkomi-auto-update-modal="1"
         style={{
           position: "fixed",
           inset: 0,
@@ -243,7 +278,7 @@ export default function UpdateNotificationBanner({
             <div
               style={{
                 height: "100%",
-                width: `${Math.max(0, Math.min(100, ((3 - countdown) / 3) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, ((AUTO_UPDATE_SECONDS - countdown) / AUTO_UPDATE_SECONDS) * 100))}%`,
                 background: "#10b981",
                 transition: "width 0.35s ease",
               }}
@@ -253,7 +288,10 @@ export default function UpdateNotificationBanner({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => setAutoPromptOpen(false)}
+              onClick={() => {
+                if (targetTag) sessionStorage.setItem("kkomi_auto_update_prompted", targetTag);
+                setAutoPromptOpen(false);
+              }}
             >
               나중에
             </button>
@@ -262,6 +300,7 @@ export default function UpdateNotificationBanner({
               className="btn btn-sm btn-green"
               disabled={busy}
               onClick={() => {
+                if (targetTag) sessionStorage.setItem("kkomi_auto_update_prompted", targetTag);
                 setAutoPromptOpen(false);
                 handleOneClickUpdate();
               }}
@@ -299,6 +338,11 @@ export default function UpdateNotificationBanner({
         <div style={{ fontSize: 10.5, color: "#4a5568", fontWeight: 600 }}>
           {channelBadge}{localVer ? ` · 현재 v${localVer}` : ""}
         </div>
+        {isDeferredByClass && (
+          <div style={{ fontSize: 10.5, color: "#0369a1", fontWeight: 700, background: "#e0f2fe", borderRadius: 6, padding: "2px 6px" }}>
+            수업 중 유예 · 쉬는 시간에 자동 안내
+          </div>
+        )}
         <div style={{ display: "flex", gap: 5 }}>
           {(inDesktop || (isMaster && hasRemoteUpdate)) && (
             <button

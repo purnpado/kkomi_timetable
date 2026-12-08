@@ -76,6 +76,15 @@ export default function TimetableCanvas({
   const [canvasWidth, setCanvasWidth] = useState(860);
   const [hoverInfo, setHoverInfo] = useState(null);
   const [dragState, setDragState] = useState(null);
+  const isCanvasDragging = Boolean(dragState);
+  useEffect(() => {
+    if (isCanvasDragging) {
+      document.body.dataset.kkomiCanvasDragging = "1";
+    } else {
+      delete document.body.dataset.kkomiCanvasDragging;
+    }
+    return () => { delete document.body.dataset.kkomiCanvasDragging; };
+  }, [isCanvasDragging]);
   const [copyMsg, setCopyMsg] = useState("");
 
   useEffect(() => {

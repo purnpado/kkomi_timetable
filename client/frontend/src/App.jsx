@@ -319,7 +319,7 @@ export default function App() {
           pendingQueueCount={pendingQueue.length}
           pendingEventCount={pendingEventCount}
           updateSlot={!user?.mustChangePassword && (
-            <UpdateNotificationBanner variant="sidebar" serverUrl={serverUrl} user={user} wsUpdateEvent={updateBanner} onDismissWsEvent={() => setUpdateBanner(null)} onNotify={pushToast} />
+            <UpdateNotificationBanner variant="sidebar" serverUrl={serverUrl} user={user} inClassStatus={inClassStatus} wsUpdateEvent={updateBanner} onDismissWsEvent={() => setUpdateBanner(null)} onNotify={pushToast} />
           )}
           mobileOpen={mobileNavOpen}
           onOpenMobile={() => setMobileNavOpen(true)}
