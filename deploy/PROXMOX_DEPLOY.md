@@ -51,4 +51,5 @@ nano .env   # KKOMI_DB_DSN 비밀번호 입력
   3. `kkomi-timetable-client.exe` (Windows 교사 PC 클라이언트)
 * **`time.gguk.link` 웹서버 자동 업데이트:**
   * 관리자(`kim` / `1234`)로 로그인 → `[권한·백업·업데이트 > 업데이트·배포]`에서 Gitea 읽기 토큰을 1회 등록해 두면, 새 릴리즈 감지 시 **`[서버+클라이언트 전체 업데이트]`** 클릭만으로 `/app/live/kkomi-timetable-server`가 최신 Linux ELF 바이너리로 자동 교체·재기동되며 **웹 클라이언트까지 즉시 최신 버전**으로 갱신됩니다.
+  * **무인 자동 적용 옵션 (`KKOMI_AUTO_APPLY_UPDATE=1`, 공개 체험 서버 전용):** 기본값은 꺼짐(학교 서버는 관리자가 직접 눌러 적용)입니다. 공개 체험 서버처럼 새 릴리즈가 올라오면 사람 손 없이 자동 적용·재기동하고 싶을 때만 `.env` 또는 `docker-compose.yml`에 `KKOMI_AUTO_APPLY_UPDATE=1`을 설정하세요.
 * **리버스 프록시 신뢰 IP 설정 (`KKOMI_TRUSTED_PROXIES`):** Nginx Proxy Manager 등 프록시 뒤에서 실제 접속자 IP 기준으로 로그인 실패 잠금을 적용하려면 환경변수 `KKOMI_TRUSTED_PROXIES`(예: `172.18.0.0/16,192.168.0.10`)에 프록시 IP/CIDR을 지정하세요. (기본 신뢰: `127.0.0.1`, `::1`)

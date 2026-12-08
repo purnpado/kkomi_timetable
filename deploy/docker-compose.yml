@@ -21,6 +21,8 @@ services:
       - KKOMI_PUBLIC_DEMO=1
       - KKOMI_SEED_DEMO=1
       - KKOMI_DOCKER_EXIT_ON_UPDATE=1
+      # 공개 체험 서버에서 새 릴리즈 감지 시 무인 자동 적용을 켜려면 아래 주석을 해제하세요 (학교 서버 기본값: 꺼짐)
+      # - KKOMI_AUTO_APPLY_UPDATE=1
       - KKOMI_BASE_DIR=/app/data
       # Nginx Proxy Guard 등 리버스 프록시 신뢰 대역 (실제 프록시 서버 IP가 다르면 .env 또는 이 값을 수정하세요)
       - KKOMI_TRUSTED_PROXIES=${KKOMI_TRUSTED_PROXIES:-172.16.0.0/12,192.168.100.110}

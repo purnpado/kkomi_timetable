@@ -245,7 +245,7 @@ func (rt *ServerRuntime) Start() error {
 	rt.mu.Lock()
 	rt.monitorCancel = monCancel
 	rt.mu.Unlock()
-	ws.StartAutoUpdateMonitor(monCtx, openedStore, createdApp.Bus)
+	ws.StartAutoUpdateMonitorWithShutdown(monCtx, openedStore, createdApp.Bus, rt.Shutdown)
 
 	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 		rt.setError("HTTP/WebSocket 서버 실행 중 오류가 발생했습니다", err,

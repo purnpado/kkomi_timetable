@@ -2,14 +2,12 @@ package ws
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -369,44 +367,6 @@ func ApplyActiveChannelUpdate(target string, store *database.Store, bus *eventbu
 		return nil, err
 	}
 	return applyReleaseInfo(info, tok, cfg.GiteaBaseURL, target, store, bus, onShutdown)
-}
-
-// StartAutoUpdateMonitor는 서버 기동 후 백그라운드에서 주기적으로 새 릴리즈를 감지합니다.
-func StartAutoUpdateMonitor(ctx context.Context, store *database.Store, bus *eventbus.Bus) {
-	go func() {
-		timer := time.NewTimer(5 * time.Second)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return
-		case <-timer.C:
-		}
-		checkOnce := func() {
-			cfg := LoadUpdateSourceConfig(store)
-			if !cfg.AutoCheck {
-				return
-			}
-			info, err := CheckActiveChannelRelease(store, bus, true)
-			if err != nil {
-				log.Printf("[자동 업데이트] 확인 건너뜀: %v", err)
-				return
-			}
-			if info.HasUpdate {
-				log.Printf("[자동 업데이트] 새 버전 감지됨 (%s: %s -> %s)", info.Provider, info.CurrentVersion, info.TagName)
-			}
-		}
-		checkOnce()
-		ticker := time.NewTicker(30 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				checkOnce()
-			}
-		}
-	}()
 }
 
 func shortHashPrefix(h string) string {
