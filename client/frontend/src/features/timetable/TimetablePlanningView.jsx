@@ -26,8 +26,8 @@ const WORKFLOW_PHASES = [
 ];
 
 const PLANNING_STEPS = [
-  { key: "curriculum", step: 1, title: "1. 시수 배정", hint: "교사별·학급별 주당 시수를 배정한 뒤 다음 단계로 넘어가세요." },
-  { key: "workflow", step: 2, title: "2. 창체·협업", hint: "동아리·자치 등 전학년 창체 요일·교시를 정하고 [일괄 반영]을 누르세요." },
+  { key: "workflow", step: 1, title: "1. 창체·협업", hint: "먼저 동아리·자치·자유학기 등 전학년 창체 요일·교시를 정하고 [일괄 반영]을 누르세요." },
+  { key: "curriculum", step: 2, title: "2. 시수 배정", hint: "창체 시수를 반영해 교사별·학급별 주당 시수를 배정한 뒤 다음 단계로 넘어가세요." },
   { key: "constraints", step: 3, title: "3. 공강 제약", hint: "회의·순회·기피 교시 등 고정 공강을 설정합니다. 특별한 제약이 없으면 바로 다음으로 넘어가도 됩니다." },
   { key: "builder", step: 4, title: "4. 자동 편성", hint: "자동 편성 실행 또는 수동 드래그 편성으로 기초 시간표를 완성하세요." },
   { key: "scenarios", step: 5, title: "5. A/B/C안·확정", hint: "완성된 시간표를 비교·채택하고 [최종 확정 잠금]하면 편성이 완료됩니다." },
@@ -49,7 +49,7 @@ export default function TimetablePlanningView({
   onNotify,
 }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
-  const defaultTab = isAdmin ? "curriculum" : "workflow";
+  const defaultTab = "workflow";
   const [subTab, setSubTab] = useState(requestedSubTab || defaultTab);
   const [workflowState, setWorkflowState] = useState({ phase: "COLLECTING" });
   const [unlockConfirmOpen, setUnlockConfirmOpen] = useState(false);
@@ -139,11 +139,11 @@ export default function TimetablePlanningView({
             <Tabs.List className="radix-tabs-list" aria-label="시간표 편성 세부 메뉴">
               {isAdmin ? (
                 <>
-                  <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
-                    <BookOpenCheck size={14} /> 1. 시수 배정
-                  </Tabs.Trigger>
                   <Tabs.Trigger value="workflow" className="radix-tabs-trigger">
-                    <Workflow size={14} /> 2. 창체·협업
+                    <Workflow size={14} /> 1. 창체·협업
+                  </Tabs.Trigger>
+                  <Tabs.Trigger value="curriculum" className="radix-tabs-trigger">
+                    <BookOpenCheck size={14} /> 2. 시수 배정
                   </Tabs.Trigger>
                   <Tabs.Trigger value="constraints" className="radix-tabs-trigger">
                     <Sliders size={14} /> 3. 공강 제약
@@ -172,7 +172,7 @@ export default function TimetablePlanningView({
           </span>
           <HelpTip
             label="시간표 편성 진행 순서"
-            text="1단계 시수 배정 → 2단계 전학년 창체·협업 → 3단계 교사 공강 제약 → 4단계 자동 편성·기초 편집 → 5단계 A/B/C안 비교 순으로 진행한 뒤 확정 잠금하면 학기 중 실수를 방지할 수 있습니다."
+            text="1단계 전학년 창체·협업 → 2단계 시수 배정 → 3단계 교사 공강 제약 → 4단계 자동 편성·기초 편집 → 5단계 A/B/C안 비교 순으로 진행한 뒤 확정 잠금하면 학기 중 실수를 방지할 수 있습니다."
           />
         </div>
 
@@ -211,11 +211,11 @@ export default function TimetablePlanningView({
               {activeStep.step}/5 단계
             </span>
             <span style={{ color: "#334155", fontWeight: 600 }}>{activeStep.hint}</span>
-            <span className={`badge ${planCounts.loads > 0 ? "badge-green" : "badge-gray"}`}>
-              {planCounts.loads > 0 && <CheckCircle2 size={11} />} 시수 {planCounts.loads}건
-            </span>
             <span className={`badge ${planCounts.creative > 0 ? "badge-green" : "badge-gray"}`}>
               {planCounts.creative > 0 && <CheckCircle2 size={11} />} 창체 {planCounts.creative}슬롯
+            </span>
+            <span className={`badge ${planCounts.loads > 0 ? "badge-green" : "badge-gray"}`}>
+              {planCounts.loads > 0 && <CheckCircle2 size={11} />} 시수 {planCounts.loads}건
             </span>
             <span className={`badge ${placedCellCount > 0 ? "badge-green" : "badge-gray"}`}>
               {placedCellCount > 0 && <CheckCircle2 size={11} />} 편성 {placedCellCount}교시

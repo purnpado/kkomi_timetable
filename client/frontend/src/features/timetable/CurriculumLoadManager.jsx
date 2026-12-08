@@ -188,7 +188,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
             <button type="button" className="btn btn-sm" onClick={() => onOpenSetup(3)}>편제표·학급 설정</button>
           )}
           {isAdmin && onOpenWorkflow && (
-            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>2. 창체·협업 고정</button>
+            <button type="button" className="btn btn-sm" onClick={onOpenWorkflow}>1. 창체·협업 고정</button>
           )}
         </div>
       </div>

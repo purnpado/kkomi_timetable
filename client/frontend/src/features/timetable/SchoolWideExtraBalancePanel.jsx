@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Plus, Save, Scale, Sparkles, Trash2 } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
-import { computeSchoolWideBalance } from "./schoolWideLoadBalancer";
+import { computeSchoolWideBalance, isExtraCurriculumSubject } from "./schoolWideLoadBalancer";
 
 const EXTRA_PRESETS = ["창체(자율)", "창체(진로)", "동아리", "학교스포츠클럽", "자유학기(주제선택)", "자유학기(예술체육)", "자유학기(진로탐색)"];
+const CUSTOM_OPTION_VALUE = "__CUSTOM__";
 
 // SchoolWideExtraBalancePanel은 전교 평균 시수 비교와 함께
 // 비교과(창체·자유학기·스포츠클럽 등)의 [자동 균등 배분] 및 [일과계 수동 배정·저장]을 제공합니다.
@@ -19,9 +20,33 @@ export default function SchoolWideExtraBalancePanel({
   onNotify,
 }) {
   const balance = useMemo(() => computeSchoolWideBalance(config, teachers), [config, teachers]);
+  // 우리 학교 창체·협업 슬롯 과목 + 편제표 비교과 과목 + 기본 프리셋을 모두 모아 드롭다운에 표시합니다.
+  const extraOptions = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    const add = (raw) => {
+      const s = String(raw || "").trim();
+      if (!s || seen.has(s)) return;
+      seen.add(s);
+      list.push(s);
+    };
+    (config?.creativeActivities || []).forEach((ca) => {
+      add(ca?.title);
+      add(ca?.subject);
+    });
+    (config?.curriculumSubjects || []).forEach((item) => {
+      if (isExtraCurriculumSubject(item?.subject, item?.group)) {
+        add(item?.subject);
+      }
+    });
+    EXTRA_PRESETS.forEach(add);
+    return list;
+  }, [config?.creativeActivities, config?.curriculumSubjects]);
+
   const [draftMap, setDraftMap] = useState(() => ({ ...(config?.deptDistributedExtras || {}) }));
   const [addingSubj, setAddingSubj] = useState("");
-  const [addTitle, setAddTitle] = useState("자유학기(주제선택)");
+  const [addSelect, setAddSelect] = useState("");
+  const [customTitle, setCustomTitle] = useState("");
   const [addGrade, setAddGrade] = useState(1);
   const [addHours, setAddHours] = useState(2);
   const [saving, setSaving] = useState(false);
@@ -49,15 +74,26 @@ export default function SchoolWideExtraBalancePanel({
     onNotify?.("비교과 자동 배분 채우기 완료", "부족 교과에 비교과 시수가 자동 채워졌습니다. 필요 시 수동 수정 후 [저장]해 주세요.");
   };
 
+  const openManualAdd = (subj) => {
+    setAddingSubj(subj);
+    setAddSelect(extraOptions[0] || CUSTOM_OPTION_VALUE);
+    setCustomTitle("");
+  };
+
   const handleAddManual = (subj) => {
-    const cleanTitle = String(addTitle || "").trim();
+    const rawTitle = addSelect === CUSTOM_OPTION_VALUE ? customTitle : addSelect;
+    const cleanTitle = String(rawTitle || "").trim();
     const hrs = Math.max(1, Number(addHours) || 1);
-    if (!cleanTitle) return;
+    if (!cleanTitle) {
+      onNotify?.("비교과명 입력 필요", "추가할 비교과 과목을 선택하거나 직접 입력해 주세요.", true);
+      return;
+    }
     setDraftMap((prev) => ({
       ...prev,
       [subj]: [...(prev[subj] || []), { title: cleanTitle, grade: Number(addGrade) || 1, hours: hrs }],
     }));
     setAddingSubj("");
+    setCustomTitle("");
   };
 
   const handleRemoveExtra = (subj, idx) => {
@@ -172,7 +208,27 @@ export default function SchoolWideExtraBalancePanel({
                         ))}
                         {addingSubj === row.subject ? (
                           <div style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
-                            <input list="extra-preset-list" className="input" style={{ width: 120, padding: "2px 6px", fontSize: 11 }} value={addTitle} onChange={(e) => setAddTitle(e.target.value)} placeholder="비교과명" />
+                            <select
+                              className="select"
+                              style={{ minWidth: 132, maxWidth: 180, padding: "2px 6px", fontSize: 11 }}
+                              value={addSelect}
+                              onChange={(e) => setAddSelect(e.target.value)}
+                            >
+                              {extraOptions.map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                              <option value={CUSTOM_OPTION_VALUE}>✏️ 직접 입력...</option>
+                            </select>
+                            {addSelect === CUSTOM_OPTION_VALUE && (
+                              <input
+                                className="input"
+                                style={{ width: 124, padding: "2px 6px", fontSize: 11 }}
+                                value={customTitle}
+                                onChange={(e) => setCustomTitle(e.target.value)}
+                                placeholder="비교과명 직접 입력"
+                                autoFocus
+                              />
+                            )}
                             <select className="select" style={{ width: 58, padding: "2px 4px", fontSize: 11 }} value={addGrade} onChange={(e) => setAddGrade(Number(e.target.value))}>
                               {[1, 2, 3].map((g) => <option key={g} value={g}>{g}학</option>)}
                             </select>
@@ -181,7 +237,7 @@ export default function SchoolWideExtraBalancePanel({
                             <button type="button" className="btn btn-sm" style={{ padding: "2px 6px", fontSize: 11 }} onClick={() => setAddingSubj("")}>취소</button>
                           </div>
                         ) : (
-                          <button type="button" className="btn btn-sm" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => setAddingSubj(row.subject)}>
+                          <button type="button" className="btn btn-sm" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => openManualAdd(row.subject)}>
                             <Plus size={11} /> 수동 추가
                           </button>
                         )}
@@ -206,9 +262,6 @@ export default function SchoolWideExtraBalancePanel({
               })}
             </tbody>
           </table>
-          <datalist id="extra-preset-list">
-            {EXTRA_PRESETS.map((p) => <option key={p} value={p} />)}
-          </datalist>
         </div>
       </div>
     </FoldCard>
