@@ -76,9 +76,11 @@
   border-radius: 999px;
   background: #60a5fa;
   transform-origin: left center;
-  animation-name: mp-toast-life;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+  will-change: transform;
+  animation: mp-toast-life 6000ms linear forwards;
+}
+.toast-root:hover .mp-toast-bar {
+  animation-play-state: paused;
 }
 .toast-root.urgent .mp-toast-bar {
   background: #fca5a5;
@@ -274,7 +276,6 @@
   .dialog-overlay,
   .dialog-content,
   .toast-root,
-  .mp-toast-bar,
   .mp-badge-pop,
   .mp-badge-pop::after,
   .mp-digit-old,
