@@ -39,13 +39,27 @@ function resolveClassroomMood(data, now) {
     }
   }
 
-  for (const b of periods) {
+  const maxLessonPeriod = lessons.reduce((mx, l) => Math.max(mx, Number(l.period || 0)), 0);
+  const activePeriods = maxLessonPeriod > 0 ? periods.filter((b) => b.period <= maxLessonPeriod) : periods;
+
+  for (const b of activePeriods) {
     const s = toMin(b.startTime);
     const e = toMin(b.endTime);
     if (nowMin >= s && nowMin < e) {
       const rem = e - nowMin;
       const curL = lessons.find((l) => l.period === b.period);
-      const nextL = lessons.find((l) => l.period === b.period + 1);
+      const nextL = lessons.find((l) => l.period > b.period);
+      if (!curL) {
+        return {
+          sprite: SPRITES.wink,
+          currentPeriod: 0,
+          badge: `☕ ${b.period}교시 수업 없음 · ${rem}분 남음`,
+          progress: Math.round(((nowMin - s) / Math.max(1, e - s)) * 100),
+          mood: nextL
+            ? `지금 ${b.period}교시는 수업이 없어! 다음 ${nextL.period}교시 ${nextL.subject}(${nextL.room}) 준비하자!`
+            : "오늘 남은 수업이 없어! 정리하고 하교 준비하자 🐾",
+        };
+      }
       const nextHint = nextL
         ? (nextL.isSpecialRoom ? ` 다음은 ${nextL.subject}(${nextL.room}) 이동수업이야!` : ` 다음 교시는 ${nextL.subject}이야!`)
         : " 오늘 마지막 교시까지 화이팅!";
@@ -54,12 +68,12 @@ function resolveClassroomMood(data, now) {
         currentPeriod: b.period,
         badge: `📖 ${b.period}교시 진행 중 · ${rem}분 남음`,
         progress: Math.round(((nowMin - s) / Math.max(1, e - s)) * 100),
-        mood: `집중 모드 꼬미 🐾 지금 ${b.period}교시 ${curL ? `${curL.subject} ` : ""}수업 중!${nextHint}`,
+        mood: `집중 모드 꼬미 🐾 지금 ${b.period}교시 ${curL.subject} 수업 중!${nextHint}`,
       };
     }
   }
 
-  const nextBell = periods.find((b) => toMin(b.startTime) > nowMin);
+  const nextBell = activePeriods.find((b) => toMin(b.startTime) > nowMin);
   if (nextBell) {
     const diff = toMin(nextBell.startTime) - nowMin;
     const nextL = lessons.find((l) => l.period === nextBell.period);

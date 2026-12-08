@@ -140,3 +140,53 @@ func TestTeacherMoveRoomAndClassroomBoard(t *testing.T) {
 		}
 	}
 }
+
+// TestClassroomBoardEventGradeFilter는 교실보드 주간 행사가 해당 학년·학급 대상 행사만 표시하고
+// 타 학년 전용 행사는 숨기는지 검증합니다.
+func TestClassroomBoardEventGradeFilter(t *testing.T) {
+	app, h := newTestServerApp(t)
+	today := time.Now().Format("2006-01-02")
+
+	_ = app.Store.SaveRecord("school_events", "ev-grade1-only", protocol.SchoolEvent{
+		ID: "ev-grade1-only", Title: "1학년 수련활동", EventDate: today,
+		TargetGrades: []int{1}, Status: protocol.StatusApproved, StudentVisible: protocol.BoolPtr(true),
+	})
+	_ = app.Store.SaveRecord("school_events", "ev-all-school", protocol.SchoolEvent{
+		ID: "ev-all-school", Title: "전교 체육대회", EventDate: today,
+		TargetGrades: []int{1, 2, 3}, Status: protocol.StatusApproved, StudentVisible: protocol.BoolPtr(true),
+	})
+	_ = app.Store.SaveRecord("school_events", "ev-class21-only", protocol.SchoolEvent{
+		ID: "ev-class21-only", Title: "2-1반 현장체험", EventDate: today,
+		TargetClasses: []string{"2-1"}, Status: protocol.StatusApproved, StudentVisible: protocol.BoolPtr(true),
+	})
+
+	fetchTitles := func(cls string) map[string]bool {
+		t.Helper()
+		code, raw := doRecorderReq(t, h, http.MethodGet, "/api/public/classroom?class="+cls, "", nil)
+		if code != http.StatusOK {
+			t.Fatalf("교실보드 조회 실패(%s): status=%d", cls, code)
+		}
+		var out struct {
+			Events []struct {
+				Title string `json:"title"`
+			} `json:"events"`
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("응답 파싱 실패: %v", err)
+		}
+		m := make(map[string]bool)
+		for _, e := range out.Events {
+			m[e.Title] = true
+		}
+		return m
+	}
+
+	ev11 := fetchTitles("1-1")
+	if !ev11["1학년 수련활동"] || !ev11["전교 체육대회"] || ev11["2-1반 현장체험"] {
+		t.Fatalf("1-1반 행사 필터링 오류: %+v", ev11)
+	}
+	ev21 := fetchTitles("2-1")
+	if ev21["1학년 수련활동"] || !ev21["전교 체육대회"] || !ev21["2-1반 현장체험"] {
+		t.Fatalf("2-1반 행사 필터링 오류: %+v", ev21)
+	}
+}

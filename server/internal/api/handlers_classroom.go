@@ -278,7 +278,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		return allEvents[i].StartPeriod < allEvents[j].StartPeriod
 	})
 	for _, ev := range allEvents {
-		if ev.Status != protocol.StatusApproved || !ev.IsStudentVisible() {
+		if ev.Status != protocol.StatusApproved || !ev.IsStudentVisible() || !eventAppliesToClass(ev, className) {
 			continue
 		}
 		evEnd := strings.TrimSpace(ev.EndDate)
@@ -441,4 +441,47 @@ func (a *ServerApp) handleClassroomNotice(w http.ResponseWriter, r *http.Request
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
 	}
+}
+
+// eventAppliesToClass는 학사일정(SchoolEvent)이 특정 학급(예: "1-1")의 교실보드에 표시되어야 하는지 판별합니다.
+// TargetClasses/TargetGrades가 모두 비어 있으면 전교 행사로 간주해 모든 학급에 표시합니다.
+func eventAppliesToClass(ev protocol.SchoolEvent, className string) bool {
+	cls := strings.TrimSpace(className)
+	if cls == "" {
+		return true
+	}
+	hasTargetClasses := false
+	for _, tc := range ev.TargetClasses {
+		t := strings.TrimSpace(tc)
+		if t == "" {
+			continue
+		}
+		hasTargetClasses = true
+		if t == cls || strings.TrimSuffix(t, "반") == strings.TrimSuffix(cls, "반") {
+			return true
+		}
+	}
+	if hasTargetClasses {
+		return false
+	}
+	if len(ev.TargetGrades) == 0 {
+		return true
+	}
+	grade := 0
+	if parts := strings.Split(cls, "-"); len(parts) > 0 {
+		for _, ch := range parts[0] {
+			if ch >= '0' && ch <= '9' {
+				grade = grade*10 + int(ch-'0')
+			}
+		}
+	}
+	if grade == 0 {
+		return true
+	}
+	for _, g := range ev.TargetGrades {
+		if g == 0 || g == grade {
+			return true
+		}
+	}
+	return false
 }
