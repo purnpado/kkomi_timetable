@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.23_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.23.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.24_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.24.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -125,8 +125,8 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.23_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.23.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.23` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.24_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.24.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.24` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -193,7 +193,8 @@ go test -v ./...
   * [x] **클라이언트 접속 시 자동 업데이트 · 자동 로그인 유지 · 최근 접속자 자동 복원 (`v0.2.21` 정식):** 서버 패치 감지 시 데스크톱 클라이언트 자동 업데이트 안내 팝업(`UpdateNotificationBanner.jsx`), `자동 로그인 유지 (개인 PC 권장)` 체크박스(`eventStore.js`) 및 최근 접속 교사의 과목·성명·로그인 방식 자동 복원(`LoginView.jsx`) 완료
   * [x] **교과 교사 교실보드 수업 한줄 전달(오늘·내일 예약) 및 상단 꼬미 말풍선 연동 (`v0.2.22` 정식):** 교사 대시보드에서 오늘·내일(다음 등교일) 수업에 대한 한줄 전달 등록·삭제(`LessonNoticeQuickCard.jsx`, `handlers_lesson_notice.go`) 및 교실보드 시간표 교시 행(`ClassroomLessonGrid.jsx`)·상단 꼬미 말풍선 실시간 연동 완료
   * [x] **3차 정밀 점검 안정화 · 수업 중 자동 업데이트 유예(10초) · `VERSION` 단일 관리 (`v0.2.23` 정식):** 토스트 남은 시간 바 동작 줄이기 환경 정상화·호버 일시정지(`motion-prompt.css`), `VERSION` 단일 원본 체계 및 `TestVersionConsistency` 도입, 수업 중·모달·드래그 중 자동 업데이트 유예 및 10초 카운트다운(`UpdateNotificationBanner.jsx`), 수업 한줄 전달 7일 초과 자동 정리·14일 예약 제한(`handlers_lesson_notice.go`), 자동 업데이트 감시 중복 로그 제거·무인 적용 옵션(`KKOMI_AUTO_APPLY_UPDATE`), 컴시간 과목 3단계 정밀 매칭 및 과목 불일치 경고(`xlsx_parser.go`) 완료
-* **🔄 운영 및 현장 검증 (`v0.2.23` 정식 릴리즈):**
+  * [x] **시간표 편성 순서 개편(`1. 창체·협업 → 2. 시수 배정`) 및 비교과 수동배분 전체 드롭다운·직접입력 지원 (`v0.2.24` 정식):** 시간표 편성 5단계를 창체·협업 우선 흐름으로 개편(`TimetablePlanningView.jsx`, `CurriculumLoadManager.jsx`)하고, 비교과 수동 추가를 우리 학교 창체·협업 슬롯 + 편제표 비교과 + 기본 프리셋 전체 드롭다운 및 `직접 입력...` 방식으로 개선(`SchoolWideExtraBalancePanel.jsx`) 완료
+* **🔄 운영 및 현장 검증 (`v0.2.24` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
   * **알려진 사항:** `gorilla/websocket v1.5.3`의 `GO-2026-6278`은 아직 업스트림 패치 버전이 없으며, 공개 체험 모드에서는 `KKOMI_ALLOWED_ORIGINS`로 허용 출처를 제한해 운영합니다. 리버스 프록시 뒤에서 실제 클라이언트 IP 기반 로그인 잠금을 쓰려면 환경변수 `KKOMI_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR)를 설정하세요.
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
