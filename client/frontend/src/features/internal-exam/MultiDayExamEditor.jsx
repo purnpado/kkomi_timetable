@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, CalendarRange, Clock } from "lucide-react";
 import ExamScheduleMatrix from "./ExamScheduleMatrix";
+import CalendarExamPeriodBanner from "./CalendarExamPeriodBanner";
 
 function parseHHMM(hhmm) {
   const [h, m] = String(hhmm || "").split(":").map(Number);
@@ -57,7 +58,7 @@ const FALLBACK_EXAM_SUBJECTS = {
 };
 
 // MultiDayExamEditor는 단일일 또는 3~5일 연속 지필고사 시간표·과목·고사실·자습실·출제교사·연강 방지 옵션을 편집합니다.
-export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs, roomCatalog, stats = [] }) {
+export default function MultiDayExamEditor({ serverUrl, user, config, setConfig, specs, setSpecs, roomCatalog, stats = [], onNotify }) {
   const [gradeModeOpen, setGradeModeOpen] = useState(false);
   const [matrixDate, setMatrixDate] = useState("");
 
@@ -70,10 +71,8 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
     return Array.from(set).filter(Boolean).sort();
   }, [config?.examDate, config?.examDates, specs]);
 
-  const applyPeriodPreset = (daysCount) => {
-    const startISO = config?.examDate || new Date().toISOString().slice(0, 10);
-    const dates = buildWeekdayDates(startISO, daysCount);
-    if (dates.length === 0) return;
+  const applyDatesList = (dates, nextTitle = "") => {
+    if (!Array.isArray(dates) || dates.length === 0) return;
 
     const periodTimes = [
       { period: 1, startTime: "08:50", endTime: "09:35", durationMinutes: 45 },
@@ -123,12 +122,19 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
 
     setConfig((prev) => ({
       ...prev,
+      title: nextTitle ? nextTitle : prev.title,
       examDate: dates[0],
       examDates: dates,
-      avoidConsecutive: daysCount > 1 ? true : prev.avoidConsecutive,
+      avoidConsecutive: dates.length > 1 ? true : prev.avoidConsecutive,
     }));
     setSpecs(nextSpecs);
     setMatrixDate(dates[0]);
+  };
+
+  const applyPeriodPreset = (daysCount) => {
+    const startISO = config?.examDate || new Date().toISOString().slice(0, 10);
+    const dates = buildWeekdayDates(startISO, daysCount);
+    applyDatesList(dates);
   };
 
   const handleAddExamDay = () => {
@@ -158,8 +164,16 @@ export default function MultiDayExamEditor({ config, setConfig, specs, setSpecs,
   const nonExamGradeCount = [1, 2, 3].filter((g) => (config?.gradeModes?.[g] || "EXAM") !== "EXAM").length;
 
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
+      <CalendarExamPeriodBanner
+        serverUrl={serverUrl}
+        user={user}
+        currentDates={uniqueDates}
+        isSealed={Boolean(config?.isSealed)}
+        onApplyPeriod={(dates, title) => applyDatesList(dates, title)}
+        onNotify={onNotify}
+      />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <b style={{ fontSize: 13 }}><Clock size={14} style={{ verticalAlign: "middle" }} /> 요일·학년별 지필고사 시간표 편성 ({specs.length}건)</b>
           <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }}>

@@ -349,7 +349,7 @@ export default function InternalExamView({ serverUrl, user, onNotify }) {
                   </label>
                 </div>
               )}
-              <MultiDayExamEditor config={config} setConfig={setConfig} specs={specs} setSpecs={setSpecs} roomCatalog={roomCatalog} stats={fairness?.stats || []} />
+              <MultiDayExamEditor serverUrl={serverUrl} user={user} config={config} setConfig={setConfig} specs={specs} setSpecs={setSpecs} roomCatalog={roomCatalog} stats={fairness?.stats || []} onNotify={onNotify} />
             </>
           )}
         </div>

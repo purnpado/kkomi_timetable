@@ -86,8 +86,12 @@ function resolveClassroomMood(data, now) {
 // ClassroomBoardView는 전자칠판·태블릿·스마트폰 완전 반응형 학생용 공개 교실보드입니다.
 export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
   const [className, setClassName] = useState(() => {
-    if (initialClass) return initialClass;
-    try { return localStorage.getItem("kkomi_board_class") || ""; } catch { return ""; }
+    let saved = "";
+    try { saved = localStorage.getItem("kkomi_board_class") || ""; } catch {}
+    const isStandalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator?.standalone);
+    // 설치된 교실보드 앱(PWA)이나 기존 start_url(/?board=1-1)로 재실행될 때는 이 교실 PC에 저장된 학급을 최우선 복원
+    if (saved && (isStandalone || !initialClass || initialClass === "1-1")) return saved;
+    return initialClass || saved || "";
   });
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem("kkomi_board_theme") || "light"; } catch { return "light"; }
@@ -111,6 +115,14 @@ export default function ClassroomBoardView({ serverUrl, initialClass = "" }) {
       setErrMsg("");
       if (!cls && json.className) {
         setClassName(json.className);
+      }
+      if (cls) {
+        try { localStorage.setItem("kkomi_board_class", cls); } catch {}
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("board") !== cls) {
+          url.searchParams.set("board", cls);
+          window.history.replaceState({}, "", url.toString());
+        }
       }
     } catch (err) {
       setErrMsg(err.message || "교실보드 데이터를 불러오지 못했습니다.");
