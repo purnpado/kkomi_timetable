@@ -4,13 +4,13 @@ import { ArrowLeft, ArrowRight, BookOpenCheck, CheckCircle2, History, Lock, Redo
 import { apiFetch, hasRole } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
-import { StepProgressTrack } from "../../components/ui/MotionPrimitives";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import CurriculumLoadManager from "./CurriculumLoadManager";
 import ConstraintManager from "./ConstraintManager";
 import TimetableWorkflowPanel from "./TimetableWorkflowPanel";
 import BaseTimetableBuilder from "./BaseTimetableBuilder";
 import ScenarioComparePanel from "./ScenarioComparePanel";
+import DraftFeedbackCard from "./DraftFeedbackCard";
 import { useTimetableHistory } from "./useTimetableHistory";
 
 const PHASE_META = {
@@ -176,7 +176,7 @@ export default function TimetablePlanningView({
           />
         </div>
 
-        {isAdmin && (
+        {isAdmin && (subTab === "builder" || subTab === "scenarios") && (
           <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
             <AppTooltip content={historyStatus.lastUndo ? `Ctrl+Z: ${historyStatus.lastUndo}` : "실행취소 (Ctrl+Z)"}>
               <button type="button" className="btn btn-sm" disabled={!historyStatus.canUndo} onClick={handleUndo} aria-label="실행취소">
@@ -196,16 +196,16 @@ export default function TimetablePlanningView({
         <div
           className="card"
           style={{
-            padding: "10px 14px",
+            padding: "9px 14px",
             display: "flex",
-            flexDirection: "column",
-            gap: 8,
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 10,
             background: "linear-gradient(90deg, #fffaf4 0%, #f8fafc 100%)",
             borderColor: "#fed7aa",
           }}
         >
-          <StepProgressTrack steps={PLANNING_STEPS} activeKey={subTab} onSelect={setSubTab} />
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
             <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
               {activeStep.step}/5 단계
@@ -236,7 +236,6 @@ export default function TimetablePlanningView({
                 결보강 · 시간표 운영으로 <ArrowRight size={13} />
               </button>
             )}
-          </div>
           </div>
         </div>
       )}
@@ -296,6 +295,7 @@ export default function TimetablePlanningView({
           schoolConfig={schoolConfig}
           teachers={teachers}
           cells={cells}
+          onOpenSubjectBoard={() => setSubTab("curriculum")}
           onRefresh={() => {
             loadWorkflow();
             onRefresh?.();
@@ -334,6 +334,7 @@ export default function TimetablePlanningView({
             onHistoryRefresh={loadHistory}
             onNotify={onNotify}
           />
+          <DraftFeedbackCard serverUrl={serverUrl} user={user} onNotify={onNotify} />
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
               <div>

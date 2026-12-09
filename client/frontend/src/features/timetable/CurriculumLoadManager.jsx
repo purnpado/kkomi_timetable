@@ -8,6 +8,7 @@ import { SegmentedControl } from "../../components/ui/MotionPrimitives";
 import { getAllSubjects } from "../../constants/curriculum2022";
 import CurriculumDiagnosticsBox from "./CurriculumDiagnosticsBox";
 import DeptLoadExcelToolbar from "./DeptLoadExcelToolbar";
+import DeptSubmissionReviewCard from "./DeptSubmissionReviewCard";
 import ExpertLoadSimulator from "./ExpertLoadSimulator";
 import SchoolWideExtraBalancePanel from "./SchoolWideExtraBalancePanel";
 import TeacherTotalHoursCard from "./TeacherTotalHoursCard";
@@ -29,6 +30,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
   const [clearBeforeGen, setClearBeforeGen] = useState(true);
   const [autoGenReport, setAutoGenReport] = useState(null);
   const [handedDept, setHandedDept] = useState(null); // { subject, extras, nonce }
+  const [submissions, setSubmissions] = useState([]);
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const regularTeachers = useMemo(() => {
@@ -53,10 +55,14 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
 
   const fetchCurriculum = async () => {
     try {
-      const data = await apiFetch(serverUrl, "/api/timetable/loads", user.id);
+      const [data, subs] = await Promise.all([
+        apiFetch(serverUrl, "/api/timetable/loads", user.id),
+        apiFetch(serverUrl, "/api/timetable/dept-submissions", user.id).catch(() => []),
+      ]);
       setLoads(data.loads || []);
       setSummary(data.summary || null);
       setConfig(data.config || null);
+      setSubmissions(Array.isArray(subs) ? subs : []);
     } catch (err) {
       onNotify("시수표 조회 실패", err.message, true);
     }
@@ -143,6 +149,17 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
     }
   };
 
+  const handleClearAllLoads = async () => {
+    if (!window.confirm(`등록된 교사별 시수표 ${loads.length}건을 모두 삭제(초기화)하시겠습니까?`)) return;
+    try {
+      for (const ld of loads) await apiFetch(serverUrl, `/api/timetable/loads?id=${encodeURIComponent(ld.id)}`, user.id, { method: "DELETE" });
+      onNotify("시수표 초기화 완료", `등록된 시수표 ${loads.length}건이 모두 비워졌습니다.`);
+      await fetchCurriculum();
+    } catch (err) {
+      onNotify("시수표 초기화 실패", err.message, true);
+    }
+  };
+
   const handleGenerateFromLoads = async () => {
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/auto-generate", user.id, {
@@ -160,6 +177,14 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
     }
   };
 
+  const pendingSubCount = useMemo(() => (submissions || []).filter((s) => s.status !== "APPROVED").length, [submissions]);
+  const openSubjectBoard = (subject) => {
+    const clean = String(subject || "").trim();
+    if (!clean) return;
+    setHandedDept({ subject: clean, extras: config?.deptDistributedExtras?.[clean] || [], nonce: Date.now() });
+    setSubMode("EXPERT");
+  };
+
   if (!config) return <div className="card">학교 기본사항 및 시수표 데이터를 불러오는 중입니다...</div>;
 
   return (
@@ -174,7 +199,8 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
               options={[
                 { value: "EXTRA_BALANCE", label: "① 비교과 선배정" },
                 { value: "EXPERT", label: "② 교과별 배정·제출", icon: <Sparkles size={13} /> },
-                { value: "SIMPLE", label: `③ 전체 시수표 (${loads.length}건)` },
+                { value: "SUBMISSIONS", label: `③ 제출 취합 (${pendingSubCount > 0 ? `미확인 ${pendingSubCount}` : `${submissions.length}건`})` },
+                { value: "SIMPLE", label: `④ 전체 시수표 (${loads.length}건)` },
               ]}
             />
           ) : (
@@ -207,6 +233,17 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
             setSubMode("EXPERT");
             onNotify("교과 외 시수 전달 완료", `[${subject}] 교과 배정에 비교과 시수 ${extras.reduce((s, x) => s + Number(x.hours || 0), 0)}시간이 반영되었습니다.`);
           }}
+        />
+      ) : isAdmin && subMode === "SUBMISSIONS" ? (
+        <DeptSubmissionReviewCard
+          serverUrl={serverUrl}
+          user={user}
+          schoolConfig={config}
+          submissions={submissions}
+          onOpenSubjectBoard={openSubjectBoard}
+          onReload={fetchCurriculum}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
         />
       ) : subMode === "EXPERT" || !isAdmin ? (
         <ExpertLoadSimulator serverUrl={serverUrl} user={user} config={config} teachers={regularTeachers} isAdmin={isAdmin} handedDept={handedDept} externalLoads={loads} onLoadsApplied={fetchCurriculum} onNotify={onNotify} />
@@ -312,14 +349,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                   <CheckCircle2 size={15} style={{ verticalAlign: "middle", color: "#087f5b" }} /> 학급별 기준 시수 vs 시수표 배당 일치성 검사 (전체 {summary.totalAssigned} / {summary.totalRequired}시간)
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=loads", "교사별시수표.xlsx")
-                        .catch((err) => onNotify("시수표 다운로드 실패", err.message, true))
-                    }
-                  >
+                  <button type="button" className="btn btn-sm" onClick={() => downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=loads", "교사별시수표.xlsx").catch((err) => onNotify("시수표 다운로드 실패", err.message, true))}>
                     <Download size={13} /> 교사별 시수표 엑셀 (.xlsx)
                   </button>
                   <label className="btn btn-sm" style={{ cursor: "pointer" }}>
@@ -335,22 +365,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                     <Sparkles size={13} /> 시수표 기반 자동 시간표 편성
                   </button>
                   {isAdmin && loads.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={async () => {
-                        if (!window.confirm(`등록된 교사별 시수표 ${loads.length}건을 모두 삭제(초기화)하시겠습니까?`)) return;
-                        try {
-                          for (const ld of loads) {
-                            await apiFetch(serverUrl, `/api/timetable/loads?id=${encodeURIComponent(ld.id)}`, user.id, { method: "DELETE" });
-                          }
-                          onNotify("시수표 초기화 완료", `등록된 시수표 ${loads.length}건이 모두 비워졌습니다.`);
-                          await fetchCurriculum();
-                        } catch (err) {
-                          onNotify("시수표 초기화 실패", err.message, true);
-                        }
-                      }}
-                    >
+                    <button type="button" className="btn btn-sm btn-danger" onClick={handleClearAllLoads}>
                       <Trash2 size={13} /> 시수표 비우기
                     </button>
                   )}
@@ -437,15 +452,7 @@ export default function CurriculumLoadManager({ serverUrl, user, teachers, onOpe
                 {gradeClasses.map((cls) => (
                   <label key={cls} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
                     {cls}:
-                    <input
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={10}
-                      style={{ width: 52, padding: "4px 6px" }}
-                      value={formClassHours[cls] || ""}
-                      onChange={(e) => setFormClassHours({ ...formClassHours, [cls]: e.target.value })}
-                    />
+                    <input className="input" type="number" min={0} max={10} style={{ width: 52, padding: "4px 6px" }} value={formClassHours[cls] || ""} onChange={(e) => setFormClassHours({ ...formClassHours, [cls]: e.target.value })} />
                   </label>
                 ))}
                 <button type="submit" className="btn btn-sm btn-primary" style={{ marginLeft: "auto" }}>

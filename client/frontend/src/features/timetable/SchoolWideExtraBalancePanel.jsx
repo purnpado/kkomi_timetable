@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Plus, Save, Scale, Sparkles, Trash2 } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
-import { FoldCard } from "../../components/ui/SmartVisualKit";
+import { FoldCard, HelpTip } from "../../components/ui/SmartVisualKit";
 import { computeSchoolWideBalance, isExtraCurriculumSubject } from "./schoolWideLoadBalancer";
 
 const EXTRA_PRESETS = ["창체(자율)", "창체(진로)", "동아리", "학교스포츠클럽", "자유학기(주제선택)", "자유학기(예술체육)", "자유학기(진로탐색)"];
@@ -135,8 +135,21 @@ export default function SchoolWideExtraBalancePanel({
               <Scale size={12} /> 전교 총 {balance.totalSchoolHours}h (교과 {balance.totalRegularHours} + 비교과 {balance.totalExtraHours})
             </span>
             <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
-              1인당 평균 {balance.schoolAvgHours.toFixed(1)}h ({balance.totalTeachers}명)
+              1인당 평균 {balance.schoolAvgHours.toFixed(1)}h (본교 {balance.totalTeachers}명)
             </span>
+            {balance.excludedIncomingCount > 0 && (
+              <span
+                className="badge badge-gray"
+                style={{ fontVariantNumeric: "tabular-nums" }}
+                title={`평균 산출 제외(순회오심): ${(balance.excludedIncomingNames || []).join(", ")}`}
+              >
+                순회오심 {balance.excludedIncomingCount}명{balance.totalIncomingHours > 0 ? `(-${balance.totalIncomingHours}h)` : ""} 제외
+              </span>
+            )}
+            <HelpTip
+              label="평균 시수 산출 기준"
+              text="타교에서 본교로 순회 오는 교사(순회오심)는 본교 1인당 평균 분모에서 제외합니다. 주담당 없이 겸임교사가 맡는 교과 시수는 해당 겸임교사의 주담당 교과 시수에 자동 합산됩니다."
+            />
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" className="btn btn-sm" onClick={handleAutoFill}>
@@ -170,22 +183,51 @@ export default function SchoolWideExtraBalancePanel({
                 const isSurplus = row.teacherCount > 0 && row.gapFromSchoolAvg > 0.8;
                 const assignedList = draftMap[row.subject] || [];
                 const extraSum = assignedList.reduce((s, ex) => s + Number(ex.hours || 0), 0);
-                const finalAvg = row.teacherCount > 0 ? (row.deptHours + extraSum) / row.teacherCount : 0;
+                const baseEffectiveHours = row.effectiveDeptHours ?? row.deptHours;
+                const finalAvg = row.teacherCount > 0 ? (baseEffectiveHours + extraSum) / row.teacherCount : 0;
                 return (
                   <tr key={row.subject}>
-                    <td><b>{row.subject}</b></td>
+                    <td>
+                      <b>{row.subject}</b>
+                      {row.concurrentAddedHours > 0 && (
+                        <div style={{ marginTop: 2 }}>
+                          <span
+                            className="badge badge-blue"
+                            style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}
+                            title={(row.concurrentDetails || []).map((d) => `${d.fromSubject} ${d.hours}h (${d.teacherNames.join("·")})`).join(", ")}
+                          >
+                            겸임 +{row.concurrentAddedHours}h 합산
+                          </span>
+                        </div>
+                      )}
+                    </td>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {row.teacherCount > 0 ? `${row.teacherCount}명` : row.subTeacherCount > 0 ? "0명" : "0명"}
+                      {row.teacherCount > 0 ? `${row.teacherCount}명` : "0명"}
+                      {row.incomingTeacherCount > 0 && (
+                        <span className="badge badge-gray" style={{ marginLeft: 4, fontSize: 10.5 }} title={`순회오심(평균 제외): ${(row.incomingTeacherNames || []).join(", ")}`}>
+                          순회오심 {row.incomingTeacherCount}명
+                        </span>
+                      )}
                       {row.subTeacherCount > 0 && (
                         <span className="badge badge-blue" style={{ marginLeft: 4, fontSize: 10.5 }} title={`겸임: ${(row.subTeacherNames || []).join(", ")}`}>
                           겸임 {row.subTeacherCount}명
                         </span>
                       )}
                     </td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{row.teacherCount > 0 ? `${row.deptAvg.toFixed(1)}h` : "-"}</td>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {row.teacherCount > 0 ? `${row.deptAvg.toFixed(1)}h` : row.incomingHours > 0 ? `${row.incomingHours}h (순회)` : "-"}
+                    </td>
                     <td>
                       {row.teacherCount === 0 ? (
-                        row.subTeacherCount > 0 ? (
+                        row.mergedIntoDepts?.length > 0 ? (
+                          <span className="badge badge-blue" title={`겸임 시수 합산됨: ${row.mergedIntoDepts.join(", ")}`}>
+                            겸임 합산 → {row.mergedIntoDepts.join(", ")}
+                          </span>
+                        ) : row.incomingTeacherCount > 0 ? (
+                          <span className="badge badge-gray" title={`순회오심: ${(row.incomingTeacherNames || []).join(", ")}`}>
+                            순회오심 전담 (평균 제외)
+                          </span>
+                        ) : row.subTeacherCount > 0 ? (
                           <span className="badge badge-blue" title={`겸임 담당: ${(row.subTeacherNames || []).join(", ")}`}>
                             겸임 운영 ({(row.subTeacherNames || []).join(", ")})
                           </span>
@@ -251,7 +293,7 @@ export default function SchoolWideExtraBalancePanel({
                         type="button"
                         className="btn btn-sm"
                         style={{ fontSize: 11, padding: "3px 8px" }}
-                        disabled={row.teacherCount === 0}
+                        disabled={row.teacherCount === 0 && row.subTeacherCount === 0 && row.incomingTeacherCount === 0}
                         onClick={() => onHandOffDept?.(row.subject, assignedList)}
                       >
                         열기 <ArrowRight size={11} />

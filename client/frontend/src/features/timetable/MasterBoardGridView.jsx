@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, Grid3x3, Keyboard, Printer, Search, Users } from "lucide-react";
+import { FileSpreadsheet, Grid3x3, Printer, Search, Users } from "lucide-react";
 import { hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
@@ -208,12 +209,13 @@ export default function MasterBoardGridView({
           </div>
           {pickedSource ? (
             <span className="badge badge-amber">
-              선택됨: {pickedSource.cell.className}반 {DAYS[pickedSource.cell.dayOfWeek]}{pickedSource.cell.period}교시 ({pickedSource.cell.subject}) → 목표 칸에서 Enter/클릭 (Esc 취소)
+              선택됨: {pickedSource.cell.className}반 {DAYS[pickedSource.cell.dayOfWeek]}{pickedSource.cell.period}교시 ({pickedSource.cell.subject}) → 목표 칸 Enter/클릭 (Esc 취소)
             </span>
           ) : (
-            <span className="badge badge-gray" style={{ gap: 4 }}>
-              <Keyboard size={11} /> 방향키(↑↓←→) 이동 · Enter 선택/맞교환 · Esc 취소
-            </span>
+            <HelpTip
+              label="키보드 조작법"
+              text="방향키(↑↓←→)로 칸을 이동하고 Enter로 수업을 선택·맞교환할 수 있습니다. Esc를 누르면 선택이 취소됩니다."
+            />
           )}
         </div>
 
