@@ -1,9 +1,13 @@
+/* Motion Prompt #007 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#007 */
 /* Motion Prompt #049 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#049 */
 /* Motion Prompt #056 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#056 */
 /* Motion Prompt #060 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#060 */
 /* Motion Prompt #068 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#068 */
 /* Motion Prompt #071 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#071 */
 /* Motion Prompt #164 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#164 */
+/* Motion Prompt #227 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#227 */
+/* Motion Prompt #229 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#229 */
+/* Motion Prompt #232 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#232 */
 
 :root {
   --mp-ease-out: cubic-bezier(0.33, 1, 0.68, 1);
@@ -270,6 +274,53 @@
   animation: mp-digit-in 320ms var(--mp-ease-in-out) forwards;
 }
 
+/* #227 Heatmap 대각선 웨이브 + #232 100% 누적 막대 + 설문 차트 성장 모션 */
+@keyframes mp-bar-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes mp-col-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes mp-stacked-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes mp-heat-wave {
+  from { opacity: 0.15; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes mp-donut-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.mp-bar-grow {
+  transform-origin: left center;
+  animation: mp-bar-grow-x 600ms var(--mp-ease-out) both;
+}
+.mp-col-grow {
+  transform-origin: bottom center;
+  animation: mp-col-grow-y 600ms var(--mp-ease-out) both;
+}
+.mp-stacked-row {
+  animation: mp-stacked-reveal 700ms var(--mp-ease-in-out) both;
+}
+.mp-heat-cell {
+  animation: mp-heat-wave 320ms var(--mp-ease-out) both;
+}
+.mp-donut-slice {
+  animation: mp-donut-fade 480ms var(--mp-ease-out) both;
+}
+
+@media print {
+  .mp-bar-grow, .mp-col-grow, .mp-stacked-row, .mp-heat-cell, .mp-donut-slice {
+    animation: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .radix-dialog-overlay,
   .radix-dialog-content,
@@ -279,7 +330,12 @@
   .mp-badge-pop,
   .mp-badge-pop::after,
   .mp-digit-old,
-  .mp-digit-new {
+  .mp-digit-new,
+  .mp-bar-grow,
+  .mp-col-grow,
+  .mp-stacked-row,
+  .mp-heat-cell,
+  .mp-donut-slice {
     animation: none !important;
   }
   .mp-segmented-thumb,
