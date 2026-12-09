@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  BarChart3, CalendarDays, DoorOpen, Globe, KeyRound, LayoutDashboard,
+  BarChart3, CalendarDays, ClipboardCheck, DoorOpen, Globe, KeyRound, LayoutDashboard,
   LogOut, Menu, Rocket, ServerCog, ShieldAlert, ShieldCheck, SlidersHorizontal, TableProperties, X,
 } from "lucide-react";
 import { formatUserDisplayName, hasRole, ROLE_LABELS } from "../../events/eventStore";
@@ -25,6 +25,7 @@ const NAV_GROUPS = [
       { id: "external-exam", label: "외부 시험감독", icon: Globe },
       { id: "calendar", label: "주중·월중 행사", icon: CalendarDays },
       { id: "room-booking", label: "특별실 예약", icon: DoorOpen },
+      { id: "surveys", label: "교직원 설문조사", icon: ClipboardCheck },
       { id: "duty", label: "생활·안전지도", icon: ShieldAlert, dutyModuleOnly: true },
     ],
   },

@@ -21,6 +21,7 @@ import (
 	"kkomi-timetable/server/internal/modules/neis"
 	"kkomi-timetable/server/internal/modules/room_booking"
 	"kkomi-timetable/server/internal/modules/stats"
+	"kkomi-timetable/server/internal/modules/survey"
 	"kkomi-timetable/server/internal/modules/timetable"
 	"kkomi-timetable/server/internal/ws"
 )
@@ -44,6 +45,7 @@ type ServerApp struct {
 	Duty         *duty.Service
 	Neis         *neis.Service
 	Stats        *stats.Service
+	Survey       *survey.Service
 	OnShutdown   func()
 	loginLimiter *loginRateLimiter
 }
@@ -90,6 +92,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		Duty:         duty.NewService(store, bus),
 		Neis:         neis.NewService(),
 		Stats:        stats.NewService(store),
+		Survey:       survey.NewService(store, bus),
 		OnShutdown:   onShutdown,
 		loginLimiter: newLoginRateLimiter(),
 	}
@@ -212,6 +215,15 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	// 나이스(NEIS) 교육정보 개방 포털 연동 (학교 검색 · 오늘/내일 급식)
 	mux.HandleFunc("/api/neis/schools", a.handleNeisSchools)
 	mux.HandleFunc("/api/neis/meals", a.handleNeisMeals)
+
+	// 교직원 설문조사 · 통계 폼빌더
+	mux.HandleFunc("/api/surveys", a.handleSurveys)
+	mux.HandleFunc("/api/surveys/status", a.handleSurveyStatus)
+	mux.HandleFunc("/api/surveys/respond", a.handleSurveyRespond)
+	mux.HandleFunc("/api/surveys/stats", a.handleSurveyStats)
+	mux.HandleFunc("/api/surveys/export-xlsx", a.handleSurveyExportXLSX)
+	mux.HandleFunc("/api/surveys/assets", a.handleSurveyAssets)
+	mux.HandleFunc("/api/surveys/assets/", a.handleSurveyAssets)
 
 	// 교실 학생용 공개 보드 (전자칠판·태블릿·스마트폰 무로그인 읽기전용) & 담임 한 줄 알림장
 	mux.HandleFunc("/api/public/classroom", a.handlePublicClassroomBoard)

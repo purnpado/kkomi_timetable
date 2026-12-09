@@ -33,6 +33,7 @@ const InternalExamView = lazyWithRetry(() => import("./features/internal-exam/In
 const ExternalExamView = lazyWithRetry(() => import("./features/external-exam/ExternalExamView"));
 const CalendarView = lazyWithRetry(() => import("./features/calendar/CalendarView"));
 const RoomBookingView = lazyWithRetry(() => import("./features/room-booking/RoomBookingView"));
+const SurveyView = lazyWithRetry(() => import("./features/survey/SurveyView"));
 const DutyScheduleView = lazyWithRetry(() => import("./features/duty/DutyScheduleView"));
 const ClassroomBoardView = lazyWithRetry(() => import("./features/classroom/ClassroomBoardView"));
 const ReportsSettlementView = lazyWithRetry(() => import("./features/reports/ReportsSettlementView"));
@@ -430,6 +431,7 @@ export default function App() {
             )}
             {activeTab === "internal-exam" && <InternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} />}
             {activeTab === "room-booking" && <RoomBookingView serverUrl={serverUrl} user={user} onNotify={pushToast} />}
+            {activeTab === "surveys" && <SurveyView serverUrl={serverUrl} user={user} schoolConfig={summary?.schoolConfig} onNotify={pushToast} />}
             {activeTab === "external-exam" && <ExternalExamView serverUrl={serverUrl} user={user} onNotify={pushToast} onRefresh={() => refreshAll()} />}
             {activeTab === "calendar" && <CalendarView serverUrl={serverUrl} user={user} events={events} teachers={teachers} schoolConfig={summary?.schoolConfig} onRefresh={() => refreshAll()} onNotify={pushToast} />}
             {activeTab === "duty" && summary?.schoolConfig?.enableDutyModule && <DutyScheduleView serverUrl={serverUrl} user={user} teachers={teachers} onNotify={pushToast} />}
