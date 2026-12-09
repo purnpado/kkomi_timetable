@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, FileText, Printer, Sparkles, Upload, UserPlus, X } from "lucide-react";
+import { ArrowLeftRight, Download, FileText, Printer, Sparkles, Upload, UserPlus, X } from "lucide-react";
 import {
   apiFetch,
   effectiveTeacherType,
@@ -20,6 +20,7 @@ import {
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
 import TeacherQuickBatchPanel from "./TeacherQuickBatchPanel";
 import TeacherDirectoryTable from "./TeacherDirectoryTable";
+import TeacherReplaceModal from "./TeacherReplaceModal";
 import { effectiveItinerantType, TeacherItinerantSelector } from "./TeacherItinerantField";
 
 const DEFAULT_POSITIONS = new Set(TEACHER_TYPES.map((m) => m.defaultPosition));
@@ -57,6 +58,7 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL"); // ALL | SUBJECT | NON_SUBJECT
   const [confirmTarget, setConfirmTarget] = useState(null);
+  const [replaceModal, setReplaceModal] = useState({ open: false, teacher: null });
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const systemAdmin = useMemo(() => (teachers || []).find(isSystemAdminAccount), [teachers]);
@@ -296,6 +298,13 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
           <button
             type="button"
             className="btn btn-sm"
+            onClick={() => setReplaceModal({ open: true, teacher: null })}
+          >
+            <ArrowLeftRight size={13} /> 교사 교체·인수인계
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
             onClick={() =>
               downloadAuthenticatedFile(serverUrl, "/api/export/xlsx?kind=teachers", "교사명렬표.xlsx")
                 .catch((err) => onNotify("명렬표 다운로드 실패", err.message, true))
@@ -449,9 +458,20 @@ export default function TeacherManagerCard({ serverUrl, user, teachers, onRefres
         confirmTarget={confirmTarget}
         setConfirmTarget={setConfirmTarget}
         onStartEdit={handleStartEdit}
+        onStartReplace={(t) => setReplaceModal({ open: true, teacher: t })}
         onDeleteTeacher={handleDeleteTeacher}
         onBatchDeleteTeachers={handleBatchDeleteTeachers}
         onResetPassword={handleResetPassword}
+      />
+      <TeacherReplaceModal
+        open={replaceModal.open}
+        onOpenChange={(o) => setReplaceModal((prev) => ({ ...prev, open: o }))}
+        serverUrl={serverUrl}
+        user={user}
+        teachers={teachers}
+        initialFromTeacher={replaceModal.teacher}
+        onCompleted={onRefresh}
+        onNotify={onNotify}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { KeyRound, Pencil, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowLeftRight, KeyRound, Pencil, Search, ShieldAlert, Trash2 } from "lucide-react";
 import {
   effectiveTeacherType,
   getTeacherTypeMeta,
@@ -25,6 +25,7 @@ export default function TeacherDirectoryTable({
   confirmTarget,
   setConfirmTarget,
   onStartEdit,
+  onStartReplace,
   onDeleteTeacher,
   onBatchDeleteTeachers,
   onResetPassword,
@@ -109,7 +110,7 @@ export default function TeacherDirectoryTable({
               const subEx = isSubstituteExcluded(t);
               const canDelete = isMaster && t.id !== user?.id;
               return (
-                <tr key={t.id}>
+                <tr key={t.id} style={t.inactive ? { opacity: 0.62, background: "#f8fafc" } : undefined}>
                   {isMaster && (
                     <td style={{ textAlign: "center" }}>
                       <input
@@ -121,7 +122,14 @@ export default function TeacherDirectoryTable({
                       />
                     </td>
                   )}
-                  <td><TeacherNameTrigger teacher={t} /> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span></td>
+                  <td>
+                    <TeacherNameTrigger teacher={t} /> <span style={{ fontSize: 11.5, color: "#64748b" }}>({t.username})</span>
+                    {t.inactive && (
+                      <span className="badge badge-gray" style={{ marginLeft: 5, fontSize: 10.5 }}>
+                        비활성 · {t.inactiveReason || "휴직/전출"}
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <span className={`badge ${effType === "SUBJECT" ? "badge-blue" : effType === "SPECIAL" ? "badge-amber" : "badge-gray"}`} style={{ marginRight: 5 }}>
                       {meta.shortLabel}
@@ -150,6 +158,13 @@ export default function TeacherDirectoryTable({
                     <button type="button" className="btn btn-sm" onClick={() => onStartEdit(t)}>
                       <Pencil size={12} /> 수정
                     </button>
+                    {onStartReplace && !t.inactive && (
+                      <AppTooltip content="휴직·전출 시 후임 교사로 시간표·담임·예정 감독을 원클릭 이관합니다">
+                        <button type="button" className="btn btn-sm" onClick={() => onStartReplace(t)}>
+                          <ArrowLeftRight size={12} /> 교체
+                        </button>
+                      </AppTooltip>
+                    )}
                     {hasRole(user, "MASTER") && (
                       <AppTooltip content="비밀번호를 초기값(1234)으로 재설정합니다">
                         <button type="button" className="btn btn-sm" onClick={() => setConfirmTarget({ type: "reset-pw", id: t.id, name: t.name })}>

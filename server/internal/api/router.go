@@ -121,6 +121,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/teachers/import-xlsx", a.handleImportTeachersXLSX)
 	mux.HandleFunc("/api/teachers/roles", a.handleUpdateRoles)
 	mux.HandleFunc("/api/teachers/handover", a.handleRoleHandover)
+	mux.HandleFunc("/api/teachers/replace", a.handleTeacherReplace)
 	mux.HandleFunc("/api/teachers/move-room", a.handleTeacherMoveRoom)
 	mux.HandleFunc("/api/teachers/lesson-notices", a.handleTeacherLessonNotices)
 

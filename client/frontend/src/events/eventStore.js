@@ -281,14 +281,14 @@ export function effectiveTeacherType(t) {
 }
 
 export function hasRegularClasses(t) {
-  if (!isFacultyTeacher(t)) return false;
+  if (!isFacultyTeacher(t) || t.inactive) return false;
   if (typeof t.hasClasses === "boolean") return t.hasClasses;
   const typ = effectiveTeacherType(t);
   return typ === "SUBJECT" || typ === "PART_TIME";
 }
 
 export function isSubstituteExcluded(t) {
-  if (!isFacultyTeacher(t)) return true;
+  if (!isFacultyTeacher(t) || t.inactive) return true;
   if (typeof t.substituteExempt === "boolean") return t.substituteExempt;
   return effectiveTeacherType(t) !== "SUBJECT";
 }

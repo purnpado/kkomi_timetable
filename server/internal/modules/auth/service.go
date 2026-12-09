@@ -95,6 +95,9 @@ func (s *Service) VerifySessionToken(token string) (*protocol.Teacher, error) {
 	if err != nil {
 		return nil, errors.New("해당 교사 계정이 존재하지 않습니다")
 	}
+	if t.Inactive {
+		return nil, errors.New("비활성화(휴직/전출) 처리된 계정입니다. 관리자에게 문의해 주세요")
+	}
 	t.PasswordHash = ""
 	return t, nil
 }
@@ -134,6 +137,9 @@ func (s *Service) AuthenticateLogin(username, name, subject, password string) (*
 				if err := bcrypt.CompareHashAndPassword([]byte(teachers[i].PasswordHash), []byte(password)); err != nil {
 					return nil, errors.New("비밀번호가 일치하지 않습니다")
 				}
+				if teachers[i].Inactive {
+					return nil, errors.New("비활성화(휴직/전출) 처리된 계정입니다. 관리자에게 문의해 주세요")
+				}
 				t := teachers[i]
 				t.PasswordHash = ""
 				return &t, nil
@@ -157,6 +163,9 @@ func (s *Service) AuthenticateLogin(username, name, subject, password string) (*
 		if len(matches) == 1 {
 			if err := bcrypt.CompareHashAndPassword([]byte(matches[0].PasswordHash), []byte(password)); err != nil {
 				return nil, errors.New("비밀번호가 일치하지 않습니다")
+			}
+			if matches[0].Inactive {
+				return nil, errors.New("비활성화(휴직/전출) 처리된 계정입니다. 관리자에게 문의해 주세요")
 			}
 			t := matches[0]
 			t.PasswordHash = ""

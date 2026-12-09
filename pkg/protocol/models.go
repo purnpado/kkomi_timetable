@@ -91,6 +91,8 @@ type Teacher struct {
 	AnnualMainCount          int      `json:"annualMainCount"`                    // 1년 기실시 정감독 누적 횟수
 	AnnualSubCount           int      `json:"annualSubCount"`                     // 1년 기실시 부감독 누적 횟수
 	AnnualCorridorCount      int      `json:"annualCorridorCount"`                // 1년 기실시 복도감독 누적 횟수
+	Inactive                 bool     `json:"inactive,omitempty"`                 // 휴직·전출 비활성 여부 (로그인 차단·대타 제외·과거 정산 보존)
+	InactiveReason           string   `json:"inactiveReason,omitempty"`           // 비활성 사유 (예: 휴직, 전출, 기간제 만료)
 }
 
 // TimetableCell은 주간 정규/일일 시간표의 단일 수업 셀을 나타냅니다.
@@ -475,25 +477,4 @@ func BellRecordID(b BellPeriod) string {
 		return "break-" + label
 	}
 	return "break-lunch"
-}
-
-// RoomBooking은 특별실·공용공간(시청각실·컴퓨터실·회의실·과학실 등)의 날짜·교시별 예약 레코드입니다.
-type RoomBooking struct {
-	ID          string `json:"id"`
-	RoomName    string `json:"roomName"`             // 특별실명
-	BookingDate string `json:"bookingDate"`          // YYYY-MM-DD
-	Period      int    `json:"period"`               // 1~7(정규 교시), 8(점심시간), 9(방과후)
-	Purpose     string `json:"purpose"`              // 협의회 | 행사 | 수업·보충 | 분리고사실 | 동아리 | 기타
-	Title       string `json:"title"`                // 예약 제목 (예: 국어과 교과협의회)
-	TeacherID   string `json:"teacherId"`            // 예약 교사 ID
-	TeacherName string `json:"teacherName"`          // 예약 교사명
-	Department  string `json:"department,omitempty"` // 부서/교과
-	Note        string `json:"note,omitempty"`       // 비고
-	Status      string `json:"status,omitempty"`     // APPROVED(확정) | PENDING(승인대기) | REJECTED(거절)
-	ManagerID   string `json:"managerId,omitempty"`  // 담당교사 ID
-	ManagerName string `json:"managerName,omitempty"`
-	ReviewedBy  string `json:"reviewedBy,omitempty"`
-	ReviewedAt  string `json:"reviewedAt,omitempty"`
-	ReviewNote  string `json:"reviewNote,omitempty"`
-	CreatedAt   string `json:"createdAt"`
 }
