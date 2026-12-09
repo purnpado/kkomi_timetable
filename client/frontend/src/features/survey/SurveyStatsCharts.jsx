@@ -40,31 +40,52 @@ export function MotionCountUp({ value = 0, decimals = 0, suffix = "", durationMs
   return <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatted}{suffix}</span>;
 }
 
-// #229 Gauge chart: 반원 다이얼 + 10% 눈금 + 오버슈트 후 안착하는 바늘 애니메이션
+// #229 Gauge chart (계기판 풀스윕 변형): 모달 등장 직후 0% -> 100% 끝까지 스윕한 뒤 실제 응답률로 부드럽게 되돌아와 안착
 export function ResponseGaugeChart({ pct = 0, label = "응답률", subLabel = "" }) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-  const [animPct, setAnimPct] = useState(() => (prefersReducedMotion() ? clamped : 0));
+  const [animPct, setAnimPct] = useState(0);
+  const [replayNonce, setReplayNonce] = useState(0);
 
   useEffect(() => {
-    if (prefersReducedMotion()) {
-      setAnimPct(clamped);
-      return;
-    }
     let raf = 0;
+    const delayMs = 220; // 모달 열림(320ms)과 자연스럽게 이어지도록 시작 지연
+    const sweepUpMs = 560; // 0% -> 100% 풀스윕
+    const settleMs = 880; // 100% -> 실제 값으로 부드럽게 되돌아와 스프링 안착
+    const totalMs = delayMs + sweepUpMs + settleMs;
     const start = performance.now();
-    const duration = 1100;
+
     const tick = (now) => {
-      const t = (now - start) / 1000;
-      const p = Math.min(1, (now - start) / duration);
-      // #229 공식 스프링 오버슈트 곡선: 1 - e^(-4.2t) * cos(7.5t)
-      const spring = p >= 1 ? 1 : 1 - Math.exp(-4.2 * t) * Math.cos(7.5 * t);
-      setAnimPct(Math.max(0, Math.min(104, clamped * spring)));
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else setAnimPct(clamped);
+      const elapsed = now - start;
+      if (elapsed < delayMs) {
+        setAnimPct(0);
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const t = elapsed - delayMs;
+      if (t < sweepUpMs) {
+        // 1단계: 0% -> 100% (easeOutCubic)
+        const p = t / sweepUpMs;
+        const eased = 1 - Math.pow(1 - p, 3);
+        setAnimPct(100 * eased);
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const st = (t - sweepUpMs) / settleMs;
+      if (st < 1) {
+        // 2단계: 100% -> clamped (감쇠 스프링 오버슈트 안착)
+        const sec = (t - sweepUpMs) / 1000;
+        const spring = 1 - Math.exp(-5.0 * sec) * Math.cos(8.5 * sec);
+        const val = 100 + (clamped - 100) * spring;
+        setAnimPct(Math.max(0, Math.min(100, val)));
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      setAnimPct(clamped);
     };
-    raf = requestAnimationFrame(tick);
+
+    if (totalMs > 0) raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [clamped]);
+  }, [clamped, replayNonce]);
 
   const cx = 92;
   const cy = 84;
@@ -78,7 +99,11 @@ export function ResponseGaugeChart({ pct = 0, label = "응답률", subLabel = ""
   const dashOffset = arcLen * (1 - ratio);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
+      title="클릭하면 게이지 애니메이션을 다시 재생합니다"
+      onClick={() => setReplayNonce((n) => n + 1)}
+    >
       <svg width="184" height="104" viewBox="0 0 184 104" role="img" aria-label={`${label} ${clamped}%`}>
         <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="#e2e8f0" strokeWidth="14" strokeLinecap="butt" />
         <path
@@ -110,7 +135,7 @@ export function ResponseGaugeChart({ pct = 0, label = "응답률", subLabel = ""
         <circle cx={cx} cy={cy} r="6" fill="#0f172a" />
         <circle cx={cx} cy={cy} r="2.5" fill="#ffffff" />
         <text x={cx} y={cy + 18} textAnchor="middle" fontSize="14" fontWeight="900" fill="#0f172a" style={{ fontVariantNumeric: "tabular-nums" }}>
-          {clamped.toFixed(1)}%
+          {animPct.toFixed(1)}%
         </text>
       </svg>
       {subLabel && (
