@@ -27,7 +27,9 @@ export default function ClassroomRightColumn({
   borderSub,
   innerBg,
 }) {
-  const noticeItems = splitNoticeItems(data?.homeroomNotice);
+  const structuredItems = Array.isArray(data?.homeroomNoticeItems) ? data.homeroomNoticeItems : [];
+  const legacyItems = splitNoticeItems(data?.homeroomNotice).map((msg, i) => ({ id: `legacy-${i}`, message: msg, important: false, expireDate: "", expireTime: "" }));
+  const noticeItems = [...structuredItems, ...legacyItems];
   const chipBg = dark ? "#1d2a44" : "#f1f5f9";
   const chipText = dark ? "#cbd5e1" : "#334155";
   const chipBorder = dark ? "#334466" : "#e2e8f0";
@@ -78,15 +80,15 @@ export default function ClassroomRightColumn({
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {noticeItems.map((item, idx) => (
               <div
-                key={idx}
+                key={item.id || idx}
                 style={{
                   display: "flex",
                   alignItems: "flex-start",
                   gap: 9,
                   padding: "9px 12px",
                   borderRadius: 13,
-                  background: dark ? "#151d33" : "#ffffff",
-                  border: `1.5px solid ${dark ? "#524124" : "#f5d796"}`,
+                  background: item.important ? (dark ? "#2c161b" : "#fef2f2") : (dark ? "#151d33" : "#ffffff"),
+                  border: `1.5px solid ${item.important ? (dark ? "#e11d48" : "#fca5a5") : (dark ? "#524124" : "#f5d796")}`,
                 }}
               >
                 <span
@@ -94,7 +96,7 @@ export default function ClassroomRightColumn({
                     minWidth: 22,
                     height: 22,
                     borderRadius: 999,
-                    background: "#f59e0b",
+                    background: item.important ? "#e11d48" : "#f59e0b",
                     color: "#fff",
                     fontSize: 11.5,
                     fontWeight: 900,
@@ -105,9 +107,16 @@ export default function ClassroomRightColumn({
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
-                  {idx + 1}
+                  {item.important ? "!" : idx + 1}
                 </span>
-                <span style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.45 }}>{item}</span>
+                <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.45 }}>{item.message}</span>
+                  {item.expireDate && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: subColor }}>
+                      ⏰ {item.expireDate === data?.todayDate ? "오늘" : item.expireDate.slice(5)} {item.expireTime || "23:59"}까지
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -43,6 +43,9 @@ func TestTeacherLessonNoticeTodayAndTomorrow(t *testing.T) {
 	}
 	nextWD := int(nextDT.Weekday())
 
+	// 현재 시각과 무관하게 오늘 1·2교시가 종료 전 상태가 되도록 시종시간표 세팅
+	_ = app.Store.SaveRecord("bell_schedule", "period-1", protocol.BellPeriod{Period: 1, Label: "1교시", StartTime: "23:56", EndTime: "23:58"})
+	_ = app.Store.SaveRecord("bell_schedule", "period-2", protocol.BellPeriod{Period: 2, Label: "2교시", StartTime: "23:58", EndTime: "23:59"})
 	// 1-1반 오늘 1·2교시, 내일(다음 등교일) 3교시에 t06 수업 세팅
 	_ = app.Store.SaveRecord("timetable_cells", "ln-cell-1", protocol.TimetableCell{
 		ID: "ln-cell-1", DayOfWeek: todayWD, Period: 1,
@@ -179,5 +182,109 @@ func TestTeacherLessonNoticeRetentionAndMaxAhead(t *testing.T) {
 	}
 	if rec, _ := database.LoadRecord[api.LessonNoticeRec](app.Store, "lesson_notices", recentID); rec == nil {
 		t.Fatalf("7일 이내 기록(%s)이 잘못 삭제되었습니다", recentID)
+	}
+}
+
+// TestLessonNoticeBellExpiryAndRange는 시종시간표 종료 시각 경과 시 오늘 교시 전달 자동 숨김 및 기간 지정 전달 유지를 검증합니다.
+func TestLessonNoticeBellExpiryAndRange(t *testing.T) {
+	app, h := newTestServerApp(t)
+	tokTeacher := loginForToken(t, h, "t06", "1234")
+
+	now := time.Now()
+	todayStr := now.Format("2006-01-02")
+	todayWD := int(now.Weekday())
+	if todayWD == 0 || todayWD == 6 {
+		todayWD = 1
+	}
+
+	// 1교시는 이미 지난 시각(00:01~00:02), 2교시는 아직 끝나지 않은 시각(23:58~23:59)으로 세팅
+	_ = app.Store.SaveRecord("bell_schedule", "period-1", protocol.BellPeriod{Period: 1, Label: "1교시", StartTime: "00:01", EndTime: "00:02"})
+	_ = app.Store.SaveRecord("bell_schedule", "period-2", protocol.BellPeriod{Period: 2, Label: "2교시", StartTime: "23:58", EndTime: "23:59"})
+	_ = app.Store.SaveRecord("timetable_cells", "exp-cell-1", protocol.TimetableCell{ID: "exp-cell-1", DayOfWeek: todayWD, Period: 1, ClassName: "1-1", Grade: 1, Subject: "국어", TeacherID: "t06"})
+	_ = app.Store.SaveRecord("timetable_cells", "exp-cell-2", protocol.TimetableCell{ID: "exp-cell-2", DayOfWeek: todayWD, Period: 2, ClassName: "1-1", Grade: 1, Subject: "국어", TeacherID: "t06"})
+
+	endDate := now.AddDate(0, 0, 3).Format("2006-01-02")
+	code, raw := doRecorderReq(t, h, http.MethodPost, "/api/teachers/lesson-notices", tokTeacher, map[string]interface{}{
+		"date":    todayStr,
+		"endDate": endDate,
+		"message": "3일간 국어 도서관 이동",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("기간 지정 전달 등록 실패: %d %s", code, string(raw))
+	}
+
+	var board struct {
+		TodayLessons []struct {
+			Period        int    `json:"period"`
+			TeacherNotice string `json:"teacherNotice"`
+		} `json:"todayLessons"`
+	}
+	code, rawBoard := doRecorderReq(t, h, http.MethodGet, "/api/public/classroom?class=1-1", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("교실보드 조회 실패: %d %s", code, string(rawBoard))
+	}
+	_ = json.Unmarshal(rawBoard, &board)
+	m := make(map[int]string)
+	for _, l := range board.TodayLessons {
+		m[l.Period] = l.TeacherNotice
+	}
+	if m[1] != "" {
+		t.Fatalf("종료된 1교시(00:02 종료)의 전달이 자동 숨김되지 않았습니다: got=%q", m[1])
+	}
+	if m[2] != "3일간 국어 도서관 이동" {
+		t.Fatalf("아직 종료 전인 2교시(23:59 종료)의 기간 지정 전달이 노출되어야 합니다: got=%q", m[2])
+	}
+}
+
+// TestHomeroomNoticeItemsExpiryAndPinning은 담임 전달 항목의 만료 시각 자동 숨김, 계속 고정, 7일 자동 정리를 검증합니다.
+func TestHomeroomNoticeItemsExpiryAndPinning(t *testing.T) {
+	app, h := newTestServerApp(t)
+	tokAdmin := loginForToken(t, h, "kim", "1234")
+
+	now := time.Now()
+	todayStr := now.Format("2006-01-02")
+	oldDate := now.AddDate(0, 0, -8).Format("2006-01-02")
+	tomorrowStr := now.AddDate(0, 0, 1).Format("2006-01-02")
+
+	// 만료된 항목(어제) + 8일 전 정리 대상 항목 사전 주입
+	_ = app.Store.SaveRecord("homeroom_notice_items", "hn-expired", api.HomeroomNoticeItem{
+		ID: "hn-expired", ClassName: "1-1", Message: "어제 만료된 공지", ExpireDate: now.AddDate(0, 0, -1).Format("2006-01-02"), ExpireTime: "16:30",
+	})
+	_ = app.Store.SaveRecord("homeroom_notice_items", "hn-old", api.HomeroomNoticeItem{
+		ID: "hn-old", ClassName: "1-1", Message: "8일 전 오래된 공지", ExpireDate: oldDate, ExpireTime: "16:30",
+	})
+
+	// 1) 계속 고정(중요) + 내일 16:30 만료 항목 등록
+	if code, raw := doRecorderReq(t, h, http.MethodPost, "/api/classroom/notice-items", tokAdmin, map[string]interface{}{
+		"className": "1-1", "message": "학급 상시 규칙", "important": true, "expireDate": "",
+	}); code != http.StatusOK {
+		t.Fatalf("계속 고정 담임 전달 등록 실패: %d %s", code, string(raw))
+	}
+	if code, raw := doRecorderReq(t, h, http.MethodPost, "/api/classroom/notice-items", tokAdmin, map[string]interface{}{
+		"className": "1-1", "message": "내일 가정통신문 제출", "expireDate": tomorrowStr, "expireTime": "16:30",
+	}); code != http.StatusOK {
+		t.Fatalf("내일 만료 담임 전달 등록 실패: %d %s", code, string(raw))
+	}
+	_ = todayStr
+
+	// 2) 8일 전 항목 자동 정리 확인
+	if rec, _ := database.LoadRecord[api.HomeroomNoticeItem](app.Store, "homeroom_notice_items", "hn-old"); rec != nil {
+		t.Fatalf("7일 넘게 지난 담임 전달(%s)이 자동 삭제되지 않았습니다", "hn-old")
+	}
+
+	// 3) 교실보드에서 활성 2건만(중요 상단) 노출되고 만료 항목은 숨김 확인
+	var board struct {
+		HomeroomNoticeItems []api.HomeroomNoticeItem `json:"homeroomNoticeItems"`
+	}
+	code, rawBoard := doRecorderReq(t, h, http.MethodGet, "/api/public/classroom?class=1-1", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("교실보드 조회 실패: %d %s", code, string(rawBoard))
+	}
+	_ = json.Unmarshal(rawBoard, &board)
+	if len(board.HomeroomNoticeItems) != 2 {
+		t.Fatalf("활성 담임 전달 건수가 2여야 합니다: got=%d (%+v)", len(board.HomeroomNoticeItems), board.HomeroomNoticeItems)
+	}
+	if !board.HomeroomNoticeItems[0].Important || board.HomeroomNoticeItems[0].Message != "학급 상시 규칙" {
+		t.Fatalf("중요 담임 전달이 최상단에 와야 합니다: got=%+v", board.HomeroomNoticeItems[0])
 	}
 }

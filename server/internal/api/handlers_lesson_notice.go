@@ -31,23 +31,34 @@ func pruneExpiredLessonNotices(store *database.Store, now time.Time) {
 		return
 	}
 	for _, r := range recs {
-		if r.Date != "" && r.Date < cutoff && r.ID != "" {
+		endD := lessonNoticeEndDate(r)
+		if endD != "" && endD < cutoff && r.ID != "" {
 			_ = store.DeleteRecord(colLessonNotices, r.ID)
 		}
 	}
 }
 
-// LessonNoticeRec는 교과 교사가 오늘 또는 다음 등교일(내일)의 특정 학급·교시(또는 당일 본인 수업 전체)에 등록하는 교실보드 한줄 전달입니다.
+// LessonNoticeRec는 교과 교사가 오늘·내일 또는 지정 기간의 특정 학급·교시(또는 본인 수업 전체)에 등록하는 교실보드 한줄 전달입니다.
 type LessonNoticeRec struct {
 	ID          string `json:"id"`
 	Date        string `json:"date"`
+	EndDate     string `json:"endDate,omitempty"`    // 기간 지정 시 종료일(YYYY-MM-DD), 비어 있으면 Date와 동일
+	ExpireTime  string `json:"expireTime,omitempty"` // 선택적 종료 시각(HH:MM), 비어 있으면 시종시간표 종료 시각 적용
 	TeacherID   string `json:"teacherId"`
 	TeacherName string `json:"teacherName"`
 	Subject     string `json:"subject"`
-	ClassName   string `json:"className"` // 빈 문자열이면 해당 날짜 본인 수업 전체
-	Period      int    `json:"period"`    // 0이면 해당 날짜 본인 수업 전체
+	ClassName   string `json:"className"` // 빈 문자열이면 해당 기간 본인 수업 전체
+	Period      int    `json:"period"`    // 0이면 해당 기간 본인 수업 전체
 	Message     string `json:"message"`
 	UpdatedAt   string `json:"updatedAt"`
+}
+
+func lessonNoticeEndDate(r LessonNoticeRec) string {
+	endD := strings.TrimSpace(r.EndDate)
+	if endD == "" || endD < r.Date {
+		return strings.TrimSpace(r.Date)
+	}
+	return endD
 }
 
 // boardLesson은 학생용 교실보드의 교시별 수업 카드 데이터입니다.
@@ -101,29 +112,59 @@ func lessonNoticeKey(dateStr, teacherID, className string, period int) string {
 	return fmt.Sprintf("%s|%s|%s|%d", dateStr, teacherID, cls, period)
 }
 
-func loadLessonNoticeIndex(store *database.Store) map[string]LessonNoticeRec {
+func loadLessonNoticesAll(store *database.Store) []LessonNoticeRec {
 	recs, _ := database.LoadCollection[LessonNoticeRec](store, colLessonNotices)
-	idx := make(map[string]LessonNoticeRec, len(recs))
+	out := make([]LessonNoticeRec, 0, len(recs))
 	for _, r := range recs {
-		if strings.TrimSpace(r.Message) == "" {
-			continue
+		if strings.TrimSpace(r.Message) != "" {
+			out = append(out, r)
 		}
-		idx[lessonNoticeKey(r.Date, r.TeacherID, r.ClassName, r.Period)] = r
 	}
-	return idx
+	return out
 }
 
-func resolveLessonNotice(idx map[string]LessonNoticeRec, dateStr, teacherID, className string, period int) string {
-	if len(idx) == 0 || dateStr == "" || teacherID == "" {
+// isLessonNoticeActiveForSlot은 특정 날짜·교시에서 해당 교과 전달이 유효(만료 전)한지 판별합니다.
+// 오늘 수업은 시종시간표의 교시 종료 시각이 지나면 자동 숨김되며, 기간 지정 전달은 종료일·시각까지 유지됩니다.
+func isLessonNoticeActiveForSlot(rec LessonNoticeRec, targetDate string, period int, bellEndMap map[int]string, now time.Time) bool {
+	endD := lessonNoticeEndDate(rec)
+	if targetDate < rec.Date || targetDate > endD {
+		return false
+	}
+	todayStr := now.Format("2006-01-02")
+	if targetDate != todayStr {
+		return true
+	}
+	nowHHMM := now.Format("15:04")
+	expTime := strings.TrimSpace(rec.ExpireTime)
+	if expTime != "" && isValidHHMM(expTime) && targetDate == endD && nowHHMM >= expTime {
+		return false
+	}
+	if bellEnd := strings.TrimSpace(bellEndMap[period]); bellEnd != "" && isValidHHMM(bellEnd) && nowHHMM >= bellEnd {
+		return false
+	}
+	return true
+}
+
+func resolveLessonNotice(recs []LessonNoticeRec, dateStr, teacherID, className string, period int, bellEndMap map[int]string, now time.Time) string {
+	if len(recs) == 0 || dateStr == "" || teacherID == "" {
 		return ""
 	}
-	if rec, ok := idx[lessonNoticeKey(dateStr, teacherID, className, period)]; ok {
-		return rec.Message
+	fallback := ""
+	for _, rec := range recs {
+		if rec.TeacherID != teacherID {
+			continue
+		}
+		if !isLessonNoticeActiveForSlot(rec, dateStr, period, bellEndMap, now) {
+			continue
+		}
+		if strings.TrimSpace(rec.ClassName) == className && rec.Period == period {
+			return rec.Message
+		}
+		if strings.TrimSpace(rec.ClassName) == "" && rec.Period == 0 && fallback == "" {
+			fallback = rec.Message
+		}
 	}
-	if rec, ok := idx[lessonNoticeKey(dateStr, teacherID, "", 0)]; ok {
-		return rec.Message
-	}
-	return ""
+	return fallback
 }
 
 // buildBoardLessonsForDay는 특정 날짜·요일에 대한 학급 교실보드 수업 목록을 생성합니다.
@@ -135,8 +176,10 @@ func buildBoardLessonsForDay(
 	teacherMap map[string]protocol.Teacher,
 	teacherNameMap map[string]string,
 	bellMap map[int]string,
+	bellEndMap map[int]string,
 	changedCellKey map[string]string,
-	noticeIdx map[string]LessonNoticeRec,
+	notices []LessonNoticeRec,
+	now time.Time,
 ) []boardLesson {
 	lessons := make([]boardLesson, 0)
 	for _, c := range cells {
@@ -168,7 +211,7 @@ func buildBoardLessonsForDay(
 			IsSpecialRoom: isSpecial,
 			Changed:       chNote != "",
 			ChangeNote:    chNote,
-			TeacherNotice: resolveLessonNotice(noticeIdx, targetDate, c.TeacherID, className, c.Period),
+			TeacherNotice: resolveLessonNotice(notices, targetDate, c.TeacherID, className, c.Period, bellEndMap, now),
 		})
 	}
 	sort.Slice(lessons, func(i, j int) bool { return lessons[i].Period < lessons[j].Period })
@@ -236,7 +279,7 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 			if rec.TeacherID != actor.ID {
 				continue
 			}
-			if rec.Date < todayStr {
+			if lessonNoticeEndDate(rec) < todayStr {
 				continue
 			}
 			mine = append(mine, rec)
@@ -262,10 +305,12 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 
 	case http.MethodPost:
 		var body struct {
-			Date      string `json:"date"`
-			ClassName string `json:"className"`
-			Period    int    `json:"period"`
-			Message   string `json:"message"`
+			Date       string `json:"date"`
+			EndDate    string `json:"endDate"`
+			ExpireTime string `json:"expireTime"`
+			ClassName  string `json:"className"`
+			Period     int    `json:"period"`
+			Message    string `json:"message"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -288,6 +333,26 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("수업 한줄 전달은 오늘부터 최대 %d일 뒤(%s)까지만 등록할 수 있습니다", lessonNoticeMaxAhead, maxDate))
 			return
 		}
+		endDateStr := strings.TrimSpace(body.EndDate)
+		if endDateStr != "" {
+			if _, err := time.Parse("2006-01-02", endDateStr); err != nil {
+				writeError(w, http.StatusBadRequest, "종료 날짜 형식은 YYYY-MM-DD여야 합니다")
+				return
+			}
+			if endDateStr < dateStr {
+				writeError(w, http.StatusBadRequest, "종료 날짜는 시작 날짜보다 빠를 수 없습니다")
+				return
+			}
+			if endDateStr > maxDate {
+				writeError(w, http.StatusBadRequest, fmt.Sprintf("기간 지정 종료 날짜는 오늘부터 최대 %d일 뒤(%s)까지만 가능합니다", lessonNoticeMaxAhead, maxDate))
+				return
+			}
+		}
+		expTime := strings.TrimSpace(body.ExpireTime)
+		if expTime != "" && !isValidHHMM(expTime) {
+			writeError(w, http.StatusBadRequest, "종료 시각 형식은 HH:MM(예: 16:30)이어야 합니다")
+			return
+		}
 		msg := strings.TrimSpace(body.Message)
 		if msg == "" {
 			writeError(w, http.StatusBadRequest, "전달할 내용을 입력해 주세요")
@@ -307,6 +372,8 @@ func (a *ServerApp) handleTeacherLessonNotices(w http.ResponseWriter, r *http.Re
 		rec := LessonNoticeRec{
 			ID:          id,
 			Date:        dateStr,
+			EndDate:     endDateStr,
+			ExpireTime:  expTime,
 			TeacherID:   actor.ID,
 			TeacherName: actor.Name,
 			Subject:     actor.Subject,

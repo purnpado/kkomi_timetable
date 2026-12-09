@@ -15,7 +15,10 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState(null);
-  const [dayTab, setDayTab] = useState("today"); // "today" | "tomorrow"
+  const [dayTab, setDayTab] = useState("today"); // "today" | "tomorrow" | "range"
+  const [rangeStart, setRangeStart] = useState("");
+  const [rangeEnd, setRangeEnd] = useState("");
+  const [expireTime, setExpireTime] = useState("");
   const [selectedSlotKey, setSelectedSlotKey] = useState("ALL"); // "ALL" | "className|period"
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -26,6 +29,8 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
       const res = await apiFetch(serverUrl, "/api/teachers/lesson-notices", user.id);
       if (res) {
         setInfo(res);
+        setRangeStart((prev) => prev || res.todayDate || "");
+        setRangeEnd((prev) => prev || res.tomorrowDate || res.todayDate || "");
       }
     } catch {
       // 로드 실패 시 조용히 대기
@@ -40,7 +45,7 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
 
   if (!user?.id || !loaded || !info) return null;
 
-  const activeDate = dayTab === "tomorrow" ? info.tomorrowDate : info.todayDate;
+  const activeDate = dayTab === "tomorrow" ? info.tomorrowDate : dayTab === "range" ? (rangeStart || info.todayDate) : info.todayDate;
   const activeSlots = dayTab === "tomorrow" ? (info.tomorrowSlots || []) : (info.todaySlots || []);
   const notices = info.notices || [];
 
@@ -53,7 +58,7 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
     }
     let className = "";
     let period = 0;
-    if (selectedSlotKey !== "ALL") {
+    if (dayTab !== "range" && selectedSlotKey !== "ALL") {
       const [cn, p] = selectedSlotKey.split("|");
       className = cn || "";
       period = Number(p) || 0;
@@ -64,6 +69,8 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
         method: "POST",
         body: JSON.stringify({
           date: activeDate,
+          endDate: dayTab === "range" ? (rangeEnd || activeDate) : "",
+          expireTime: dayTab === "range" ? expireTime : "",
           className,
           period,
           message: trimmed,
@@ -71,8 +78,9 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
       });
       setMessage("");
       await loadData();
-      const targetDesc = className ? `${className}반 ${period}교시` : "해당 날짜 내 수업 전체";
-      onNotify?.("교실보드 수업 전달 등록", `${dayTab === "tomorrow" ? info.tomorrowLabel : info.todayLabel} · ${targetDesc}에 반영되었습니다.`);
+      const targetDesc = className ? `${className}반 ${period}교시` : "내 수업 전체";
+      const whenDesc = dayTab === "range" ? `${activeDate}~${rangeEnd || activeDate}` : (dayTab === "tomorrow" ? info.tomorrowLabel : info.todayLabel);
+      onNotify?.("교실보드 수업 전달 등록", `${whenDesc} · ${targetDesc}에 반영되었습니다.`);
     } catch (err) {
       onNotify?.("수업 전달 등록 실패", err.message, true);
     } finally {
@@ -146,9 +154,28 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
               >
                 {info.tomorrowLabel} (예약)
               </button>
+              <button
+                type="button"
+                onClick={() => { setDayTab("range"); setSelectedSlotKey("ALL"); }}
+                style={{ padding: "4px 9px", fontSize: 11.5, fontWeight: 700, border: 0, cursor: "pointer", background: dayTab === "range" ? "#0284c7" : "#fff", color: dayTab === "range" ? "#fff" : "#475569" }}
+              >
+                기간 지정 (장기)
+              </button>
             </div>
-            <span style={{ fontSize: 11, color: "#64748b" }}>날짜가 지나면 자동 숨김</span>
+            <span style={{ fontSize: 11, color: "#64748b" }}>
+              {dayTab === "range" ? "종료일·시각까지 유지 후 자동 숨김" : "해당 교시 종료 시각에 자동 숨김"}
+            </span>
           </div>
+
+          {dayTab === "range" && (
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 11.5 }}>
+              <input type="date" className="input" style={{ width: 136, padding: "3px 6px", fontSize: 11.5, background: "#fff" }} min={info.todayDate} value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} />
+              <span>~</span>
+              <input type="date" className="input" style={{ width: 136, padding: "3px 6px", fontSize: 11.5, background: "#fff" }} min={rangeStart || info.todayDate} value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} />
+              <input type="time" className="input" style={{ width: 102, padding: "3px 6px", fontSize: 11.5, background: "#fff" }} value={expireTime} onChange={(e) => setExpireTime(e.target.value)} title="종료일 만료 시각(선택)" />
+              <span style={{ color: "#64748b" }}>종료 시각(선택)</span>
+            </div>
+          )}
 
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             <button
@@ -224,8 +251,12 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
       {notices.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
           {notices.map((n) => {
-            const isToday = n.date === info.todayDate;
+            const isToday = n.date === info.todayDate && (!n.endDate || n.endDate === n.date);
+            const hasRange = Boolean(n.endDate && n.endDate > n.date);
             const targetTxt = n.className ? `${n.className}반 ${n.period}교시` : "내 수업 전체";
+            const dateBadge = hasRange
+              ? `${n.date.slice(5)}~${n.endDate.slice(5)}${n.expireTime ? ` ${n.expireTime}` : ""}`
+              : (isToday ? "오늘 (수업종료 시 숨김)" : `${n.date.slice(5)} 예약`);
             return (
               <div
                 key={n.id}
@@ -233,7 +264,7 @@ export default function LessonNoticeQuickCard({ serverUrl, user, onNotify }) {
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
                   <span className={`badge ${isToday ? "badge-green" : "badge-amber"}`} style={{ fontSize: 10.5 }}>
-                    {isToday ? "오늘" : `${n.date.slice(5)} 예약`}
+                    {dateBadge}
                   </span>
                   <span className="badge badge-blue" style={{ fontSize: 10.5 }}>{targetTxt}</span>
                   <span style={{ color: "#1e293b", fontWeight: 600 }}>{n.message}</span>

@@ -92,9 +92,13 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	bells, _ := database.LoadCollection[protocol.BellPeriod](a.Store, "bell_schedule")
 	sort.Slice(bells, func(i, j int) bool { return bells[i].Period < bells[j].Period })
 	bellMap := make(map[int]string)
+	bellEndMap := make(map[int]string)
 	for _, b := range bells {
 		if b.Period > 0 {
 			bellMap[b.Period] = fmt.Sprintf("%s~%s", b.StartTime, b.EndTime)
+			if !b.IsBreak {
+				bellEndMap[b.Period] = strings.TrimSpace(b.EndTime)
+			}
 		}
 	}
 
@@ -191,7 +195,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	}
 
 	// 해당 학급 시간표 정리 (오늘 + 다음 등교일 + 주간 5열)
-	noticeIdx := loadLessonNoticeIndex(a.Store)
+	allLessonNotices := loadLessonNoticesAll(a.Store)
 	nextSchoolDate, nextSchoolWD, tomorrowLabel := nextSchoolDayInfo(now)
 	maxPeriod := 6
 	gridCells := make(map[string]map[string]interface{})
@@ -218,8 +222,8 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 			"ch": chNote != "",
 		}
 	}
-	todayLessons := buildBoardLessonsForDay(cells, className, todayStr, todayWD, teacherMap, teacherNameMap, bellMap, changedCellKey, noticeIdx)
-	tomorrowLessons := buildBoardLessonsForDay(cells, className, nextSchoolDate, nextSchoolWD, teacherMap, teacherNameMap, bellMap, changedCellKey, noticeIdx)
+	todayLessons := buildBoardLessonsForDay(cells, className, todayStr, todayWD, teacherMap, teacherNameMap, bellMap, bellEndMap, changedCellKey, allLessonNotices, now)
+	tomorrowLessons := buildBoardLessonsForDay(cells, className, nextSchoolDate, nextSchoolWD, teacherMap, teacherNameMap, bellMap, bellEndMap, changedCellKey, allLessonNotices, now)
 
 	weeklyRows := make([][]map[string]interface{}, 0, maxPeriod)
 	for p := 1; p <= maxPeriod; p++ {
@@ -319,11 +323,12 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	// 담임 한 줄 알림장
+	// 담임 한 줄 알림장 (기존 단일 텍스트 + 신규 만료 일시 지정 항목 목록)
 	homeroomNotice := ""
 	if nr, err := database.LoadRecord[classroomNoticeRec](a.Store, colClassroomNotices, className); err == nil && nr != nil {
 		homeroomNotice = nr.Message
 	}
+	homeroomNoticeItems := loadActiveHomeroomNoticeItems(a.Store, className, now)
 
 	schoolName := "꼬미학교"
 	if sc != nil && strings.TrimSpace(sc.SchoolName) != "" {
@@ -352,9 +357,10 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 		"mealEnabled":    mealConfigured,
 		"todayMeals":     todayMeals,
 		"tomorrowMeals":  tomorrowMeals,
-		"events":         publicEvents,
-		"ddays":          ddays,
-		"homeroomNotice": homeroomNotice,
+		"events":              publicEvents,
+		"ddays":               ddays,
+		"homeroomNotice":      homeroomNotice,
+		"homeroomNoticeItems": homeroomNoticeItems,
 	})
 }
 

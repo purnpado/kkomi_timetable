@@ -216,6 +216,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	// 교실 학생용 공개 보드 (전자칠판·태블릿·스마트폰 무로그인 읽기전용) & 담임 한 줄 알림장
 	mux.HandleFunc("/api/public/classroom", a.handlePublicClassroomBoard)
 	mux.HandleFunc("/api/classroom/notice", a.handleClassroomNotice)
+	mux.HandleFunc("/api/classroom/notice-items", a.handleHomeroomNoticeItems)
 
 	// 다음 학년도 준비실 (병행 작업 공간)
 	mux.HandleFunc("/api/workspace/draft", a.handleDraftWorkspace)
