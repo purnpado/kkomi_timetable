@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.26_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.26.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.27_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.27.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -125,8 +125,8 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.26_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.26.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.26` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.27_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.27.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.27` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -196,7 +196,8 @@ go test -v ./...
   * [x] **시간표 편성 순서 개편(`1. 창체·협업 → 2. 시수 배정`) 및 비교과 수동배분 전체 드롭다운·직접입력 지원 (`v0.2.24` 정식):** 시간표 편성 5단계를 창체·협업 우선 흐름으로 개편(`TimetablePlanningView.jsx`, `CurriculumLoadManager.jsx`)하고, 비교과 수동 추가를 우리 학교 창체·협업 슬롯 + 편제표 비교과 + 기본 프리셋 전체 드롭다운 및 `직접 입력...` 방식으로 개선(`SchoolWideExtraBalancePanel.jsx`) 완료
   * [x] **주중·월중 행사 3종 개선, 교실보드 담임·교과 전달 자동 만료, 교직원 설문조사·통계 폼빌더 및 시간표 편성 5단계 UI/UX 통합 개편 (`v0.2.25` 정식):** 교직원 대상 행사·모달 입력·교과수업 이수 인정 기본 ON(`CalendarView.jsx`, `ledger.go`), 담임·교과 전달 시종시간표 종료/만료일시 자동 숨김(`handlers_homeroom_notice.go`, `handlers_lesson_notice.go`), 전 교사 생성·7종 문항·이미지/표 첨부·익명 분리·엑셀 출력 지원 교직원 설문조사(`survey/`, `SurveyView.jsx`), 겸임교사 총 시수 합산·순회오심 평균 제외(`schoolWideLoadBalancer.js`), 되돌리기 버튼 4·5단계 한정·편성 5단계 카드 재배치·과목 클릭 시 반 배정표 직행(`TimetablePlanningView.jsx`, `DeptSubmissionReviewCard.jsx`, `DraftFeedbackCard.jsx`) 및 결보강 장판지 툴바 1줄 정렬 완료
   * [x] **설문조사 응답자 화면 미리보기 및 원클릭 교사 교체·인수인계(휴직·전출입) (`v0.2.26` 정식):** 설문 폼빌더·목록 카드 즉시 미리보기(`SurveyRespondModal.jsx`, `SurveyBuilderModal.jsx`), 학기 중 휴직·기간제 교체 및 다음 학년도 전출→전입 시 시간표·시수표·담임·공강 제약·예정 시험감독·권한 일괄 이관 및 과거 정산 이력 보존·전임 교사 비활성(로그인 차단·대타 제외) 처리(`handlers_teacher_replace.go`, `TeacherReplaceModal.jsx`) 완료
-* **🔄 운영 및 현장 검증 (`v0.2.26` 정식 릴리즈):**
+  * [x] **설문 통계 인터랙티브 차트·Motion Prompt 풀스윕 게이지·인쇄/PDF 업그레이드 (`v0.2.27` 정식):** 응답률 풀스윕(`0%→100%→실제값`) 게이지 차트(`#229`)·숫자 카운트업(`#007`)·도넛 차트·5점 척도 세로 히스토그램·100% 누적 가로 막대(`#232`) ↔ 대각선 웨이브 히트맵(`#227`) 전환 및 통계 한 장 인쇄/PDF 출력(`SurveyStatsCharts.jsx`, `SurveyStatsModal.jsx`, `motion-prompt.css`) 완료
+* **🔄 운영 및 현장 검증 (`v0.2.27` 정식 릴리즈):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
   * **알려진 사항:** `gorilla/websocket v1.5.3`의 `GO-2026-6278`은 아직 업스트림 패치 버전이 없으며, 공개 체험 모드에서는 `KKOMI_ALLOWED_ORIGINS`로 허용 출처를 제한해 운영합니다. 리버스 프록시 뒤에서 실제 클라이언트 IP 기반 로그인 잠금을 쓰려면 환경변수 `KKOMI_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR)를 설정하세요.
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
