@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Lock, Send, X } from "lucide-react";
+import { Eye, Lock, Send, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
-// SurveyRespondModal은 7종 문항(단일·복수·5점척도·표형그리드·드롭다운·단답·서술)과 첨부 이미지/표를 렌더링하는 응답 모달입니다.
-export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user, survey, onSubmitted, onNotify }) {
+// SurveyRespondModal은 7종 문항(단일·복수·5점척도·표형그리드·드롭다운·단답·서술)과 첨부 이미지/표를 렌더링하는 응답·미리보기 모달입니다.
+export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user, survey, previewMode = false, onSubmitted, onNotify }) {
   const [answers, setAnswers] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,6 +33,10 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (previewMode) {
+      onNotify?.("미리보기 안내", "미리보기 모드에서는 실제 응답이 저장되지 않습니다.");
+      return;
+    }
     setSubmitting(true);
     try {
       await apiFetch(serverUrl, "/api/surveys/respond", user.id, {
@@ -56,13 +60,22 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
         <Dialog.Content className="radix-dialog-content" style={{ width: "min(760px, 96vw)", maxHeight: "90vh", overflowY: "auto", padding: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
             <div>
-              <Dialog.Title style={{ margin: 0, fontSize: 17, fontWeight: 900 }}>{survey.title}</Dialog.Title>
+              <Dialog.Title style={{ margin: 0, fontSize: 17, fontWeight: 900, display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                {previewMode && <span className="badge badge-amber"><Eye size={11} /> 미리보기</span>}
+                {survey.title?.trim() || "제목 없는 설문"}
+              </Dialog.Title>
               <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-                작성: {survey.creatorName}{survey.deadline ? ` · 마감: ${survey.deadline}` : ""}
+                작성: {survey.creatorName || user?.name || "작성자"}{survey.deadline ? ` · 마감: ${survey.deadline}` : ""}
               </div>
             </div>
             <button type="button" className="btn btn-sm" onClick={() => onOpenChange(false)}><X size={14} /></button>
           </div>
+
+          {previewMode && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderRadius: 8, background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1e40af", fontSize: 12, fontWeight: 700, marginBottom: 10 }}>
+              <Eye size={13} /> 응답자 화면 미리보기입니다. 선택지를 직접 눌러보며 점검할 수 있으며, 실제 응답은 저장되지 않습니다.
+            </div>
+          )}
 
           {survey.anonymous && (
             <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 10px", borderRadius: 8, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534", fontSize: 12, fontWeight: 700, marginBottom: 10 }}>
@@ -91,7 +104,7 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
               <div key={q.id} className="card" style={{ padding: 13, display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 800 }}>
                   <span className="badge badge-blue" style={{ marginRight: 6 }}>Q{idx + 1}</span>
-                  {q.title}
+                  {q.title?.trim() || "(질문 내용 미입력)"}
                   {q.required && <span style={{ color: "#e11d48", marginLeft: 4 }}>*</span>}
                   {q.type === "MULTI" && q.maxSelect > 0 && <span className="badge badge-gray" style={{ marginLeft: 6, fontSize: 10.5 }}>최대 {q.maxSelect}개</span>}
                 </div>
@@ -195,10 +208,18 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
             ))}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn" onClick={() => onOpenChange(false)}>취소</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                <Send size={14} /> {submitting ? "제출 중..." : "설문 제출하기"}
-              </button>
+              {previewMode ? (
+                <button type="button" className="btn btn-primary" onClick={() => onOpenChange(false)}>
+                  미리보기 닫기
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn" onClick={() => onOpenChange(false)}>취소</button>
+                  <button type="submit" className="btn btn-primary" disabled={submitting}>
+                    <Send size={14} /> {submitting ? "제출 중..." : "설문 제출하기"}
+                  </button>
+                </>
+              )}
             </div>
           </form>
         </Dialog.Content>

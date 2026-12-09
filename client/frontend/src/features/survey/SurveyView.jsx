@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ClipboardCheck, Edit3, Lock, PlusCircle, Trash2, Users } from "lucide-react";
+import { BarChart3, CheckCircle2, ClipboardCheck, Edit3, Eye, Lock, PlusCircle, Trash2, Users } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import SurveyBuilderModal from "./SurveyBuilderModal";
@@ -13,6 +13,7 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingSurvey, setEditingSurvey] = useState(null);
   const [respondTarget, setRespondTarget] = useState(null);
+  const [previewTarget, setPreviewTarget] = useState(null);
   const [statsSurveyId, setStatsSurveyId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -158,6 +159,9 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
                       <ClipboardCheck size={12} /> {sv.respondedByMe ? "응답 수정" : "설문 참여하기"}
                     </button>
                   )}
+                  <button type="button" className="btn btn-sm" onClick={() => setPreviewTarget(sv)}>
+                    <Eye size={12} /> 미리보기
+                  </button>
                   {sv.canViewStats && (
                     <button type="button" className="btn btn-sm" onClick={() => setStatsSurveyId(sv.id)}>
                       <BarChart3 size={12} /> 결과·통계
@@ -200,6 +204,15 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
         user={user}
         survey={respondTarget}
         onSubmitted={loadSurveys}
+        onNotify={onNotify}
+      />
+      <SurveyRespondModal
+        open={Boolean(previewTarget)}
+        onOpenChange={(o) => { if (!o) setPreviewTarget(null); }}
+        serverUrl={serverUrl}
+        user={user}
+        survey={previewTarget}
+        previewMode
         onNotify={onNotify}
       />
       <SurveyStatsModal

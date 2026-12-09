@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowDown, ArrowUp, Copy, ImagePlus, Plus, Save, Sparkles, Table, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, ImagePlus, Plus, Save, Sparkles, Table, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import SurveyRespondModal from "./SurveyRespondModal";
 
 const QUESTION_TYPES = [
   { value: "SINGLE", label: "단일 선택 (객관식)" },
@@ -83,6 +84,7 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
     questions: [makeBlankQuestion("SINGLE")],
   });
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -169,15 +171,21 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
   };
 
   return (
+    <>
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="radix-dialog-overlay" />
         <Dialog.Content className="radix-dialog-content" style={{ width: "min(860px, 96vw)", maxHeight: "90vh", overflowY: "auto", padding: 18 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 12 }}>
             <Dialog.Title style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
               {form.id ? "설문조사 수정" : "새 교직원 설문 만들기 (폼빌더)"}
             </Dialog.Title>
-            <button type="button" className="btn btn-sm" onClick={() => onOpenChange(false)}><X size={14} /> 닫기</button>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <button type="button" className="btn btn-sm" onClick={() => setPreviewOpen(true)}>
+                <Eye size={13} /> 미리보기
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onOpenChange(false)}><X size={14} /> 닫기</button>
+            </div>
           </div>
 
           {!form.id && (
@@ -353,6 +361,9 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
                 <Plus size={14} /> 문항 추가
               </button>
               <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>
+                  <Eye size={14} /> 미리보기
+                </button>
                 <button type="button" className="btn" onClick={() => onOpenChange(false)}>취소</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   <Save size={14} /> {saving ? "저장 중..." : form.id ? "수정 저장" : "설문 게시하기"}
@@ -363,5 +374,15 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    <SurveyRespondModal
+      open={previewOpen}
+      onOpenChange={setPreviewOpen}
+      serverUrl={serverUrl}
+      user={user}
+      survey={{ ...form, creatorName: user?.name || "작성자" }}
+      previewMode
+      onNotify={onNotify}
+    />
+    </>
   );
 }
