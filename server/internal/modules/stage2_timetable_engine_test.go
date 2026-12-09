@@ -377,6 +377,7 @@ func TestStage2CreativeActivitiesWorkflowLockAndSemesterLedger(t *testing.T) {
 		ID: "evt-ldg-exact", Title: "진로특강", Department: "진로부",
 		EventDate: wdDate, StartPeriod: c1.Period, EndPeriod: c1.Period,
 		TargetClasses: []string{c1.ClassName}, LinkType: protocol.EventLinkClassBlock,
+		CountsAsClass: protocol.BoolPtr(false),
 	})
 	_, _ = calSvc.CommitEvent(ev2.ID, "행사담당", true)
 

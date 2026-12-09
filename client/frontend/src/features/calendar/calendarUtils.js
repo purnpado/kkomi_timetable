@@ -111,6 +111,7 @@ export function formatEventPeriods(ev) {
 }
 
 export function formatEventTargets(ev) {
+  if (ev?.targetAudience === "FACULTY") return "교직원(회의·연수)";
   const grades = Array.isArray(ev?.targetGrades) ? ev.targetGrades.filter((g) => g > 0) : [];
   const classes = Array.isArray(ev?.targetClasses) ? ev.targetClasses.filter(Boolean) : [];
   const parts = [];

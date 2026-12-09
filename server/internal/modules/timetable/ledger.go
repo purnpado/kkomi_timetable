@@ -180,6 +180,10 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 					holidayDeductedHours++
 					continue
 				}
+				if ev.IsCountsAsClass() {
+					// 교과수업 이수로 인정되는 학교 행사는 결손 시수 및 교사 미보충 부채를 생성하지 않음
+					continue
+				}
 				debtID := fmt.Sprintf("debt-evt-%s-%s", ev.ID, c.ID)
 				if multiDay {
 					debtID = fmt.Sprintf("debt-evt-%s-%s-%s", ev.ID, dateStr, c.ID)

@@ -52,6 +52,8 @@ const BLANK_FORM = (user, initialDate, teachers, schoolConfig) => {
     bellOverride: [],
     targetGrades: [1],
     targetClassesText: "",
+    targetAudience: "STUDENT",
+    countsAsClass: true,
     leadTeachers: preferred ? [preferred.id] : [],
     recurrence: "NONE",
     recurrenceEnd: "",
@@ -69,6 +71,7 @@ export default function CalendarEventForm({
   bellPresets,
   editingEvent,
   initialDate,
+  inModal = false,
   onSaved,
   onCancel,
   onNotify,
@@ -106,6 +109,8 @@ export default function CalendarEventForm({
         bellOverride: Array.isArray(editingEvent.bellOverride) ? editingEvent.bellOverride : [],
         targetGrades: Array.isArray(editingEvent.targetGrades) ? editingEvent.targetGrades : [],
         targetClassesText: (editingEvent.targetClasses || []).join(", "),
+        targetAudience: editingEvent.targetAudience === "FACULTY" ? "FACULTY" : "STUDENT",
+        countsAsClass: editingEvent.countsAsClass !== false,
         leadTeachers: Array.isArray(editingEvent.leadTeachers) ? editingEvent.leadTeachers : [],
         recurrence: editingEvent.recurrence || "NONE",
         recurrenceEnd: editingEvent.recurrenceEnd || "",
@@ -207,12 +212,14 @@ export default function CalendarEventForm({
         location: form.location.trim(),
         bellPreset: form.linkType === "BELL_CHANGE" ? form.bellPreset : "",
         bellOverride: form.linkType === "BELL_CHANGE" ? form.bellOverride : [],
-        targetGrades: (form.linkType === "HOLIDAY" || form.linkType === "DAY_SWAP") && form.targetGrades.length === 0 && parsedClasses.length === 0 ? [1, 2, 3] : form.targetGrades,
-        targetClasses: parsedClasses,
+        targetGrades: form.targetAudience === "FACULTY" ? [] : ((form.linkType === "HOLIDAY" || form.linkType === "DAY_SWAP") && form.targetGrades.length === 0 && parsedClasses.length === 0 ? [1, 2, 3] : form.targetGrades),
+        targetClasses: form.targetAudience === "FACULTY" ? [] : parsedClasses,
+        targetAudience: form.targetAudience || "STUDENT",
+        countsAsClass: form.linkType === "CLASS_BLOCK" ? Boolean(form.countsAsClass) : true,
         leadTeachers: form.leadTeachers,
         recurrence: isEdit ? "NONE" : form.recurrence,
         recurrenceEnd: isEdit || form.recurrence === "NONE" ? "" : form.recurrenceEnd,
-        studentVisible: form.linkType === "TEACHER_TRIP" ? false : Boolean(form.studentVisible),
+        studentVisible: (form.linkType === "TEACHER_TRIP" || form.targetAudience === "FACULTY") ? false : Boolean(form.studentVisible),
         description: form.description.trim() || `${form.department.trim() || "교무기획부"} 등록 행사`,
       };
       await apiFetch(serverUrl, "/api/calendar/events", user.id, {
@@ -229,9 +236,9 @@ export default function CalendarEventForm({
   };
 
   return (
-    <div className="card no-print">
+    <div className={inModal ? "no-print" : "card no-print"}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 15 }}>{form.id ? "학사 행사 수정" : "새 학사 행사 · 휴업일 등록"}</h3>
+        <h3 style={{ margin: 0, fontSize: 15.5 }}>{form.id ? "학사 행사 수정" : "새 학사 행사 · 회의 · 휴업일 등록"}</h3>
         <button type="button" className="btn btn-sm" onClick={onCancel}><X size={14} /> 닫기</button>
       </div>
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -321,11 +328,22 @@ export default function CalendarEventForm({
         <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", fontSize: 12.5 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span className="badge badge-gray">대상</span>
-            <button type="button" className={`btn btn-sm ${form.targetGrades.length === 3 ? "btn-primary" : ""}`} onClick={() => setForm((p) => ({ ...p, targetGrades: p.targetGrades.length === 3 ? [] : [1, 2, 3] }))}>전교(1·2·3학년)</button>
+            <button
+              type="button"
+              className={`btn btn-sm ${form.targetAudience === "FACULTY" ? "btn-primary" : ""}`}
+              onClick={() => setForm((p) => (p.targetAudience === "FACULTY"
+                ? { ...p, targetAudience: "STUDENT", targetGrades: [1, 2, 3], studentVisible: true }
+                : { ...p, targetAudience: "FACULTY", targetGrades: [], targetClassesText: "", studentVisible: false, linkType: p.linkType === "CLASS_BLOCK" ? "SIMPLE_NOTICE" : p.linkType }))}
+            >
+              교직원(회의·연수)
+            </button>
+            <button type="button" className={`btn btn-sm ${form.targetAudience !== "FACULTY" && form.targetGrades.length === 3 ? "btn-primary" : ""}`} onClick={() => setForm((p) => ({ ...p, targetAudience: "STUDENT", targetGrades: p.targetGrades.length === 3 ? [] : [1, 2, 3] }))}>전교(1·2·3학년)</button>
             {[1, 2, 3].map((g) => (
-              <button key={g} type="button" className={`btn btn-sm ${form.targetGrades.includes(g) ? "btn-primary" : ""}`} onClick={() => toggleGrade(g)}>{g}학년</button>
+              <button key={g} type="button" className={`btn btn-sm ${form.targetAudience !== "FACULTY" && form.targetGrades.includes(g) ? "btn-primary" : ""}`} onClick={() => { setForm((p) => ({ ...p, targetAudience: "STUDENT" })); toggleGrade(g); }}>{g}학년</button>
             ))}
-            <input className="input" style={{ width: 150 }} value={form.targetClassesText} onChange={(e) => setForm({ ...form, targetClassesText: e.target.value })} placeholder="특정 반 (예: 1-1, 1-2)" />
+            {form.targetAudience !== "FACULTY" && (
+              <input className="input" style={{ width: 150 }} value={form.targetClassesText} onChange={(e) => setForm({ ...form, targetAudience: "STUDENT", targetClassesText: e.target.value })} placeholder="특정 반 (예: 1-1, 1-2)" />
+            )}
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span className="badge badge-gray"><MapPin size={12} /> 장소</span>
@@ -349,6 +367,16 @@ export default function CalendarEventForm({
             })}
           </div>
         </div>
+
+        {form.linkType === "CLASS_BLOCK" && (
+          <label className="surface-flat" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", fontSize: 12.5, cursor: "pointer" }}>
+            <input type="checkbox" checked={Boolean(form.countsAsClass)} onChange={(e) => setForm({ ...form, countsAsClass: e.target.checked })} />
+            <b>교과수업 이수 인정 (결손·보충 제외)</b>
+            <span style={{ fontSize: 11.5, color: "#64748b" }}>
+              {form.countsAsClass ? "정규 행사 시간을 수업 이수로 인정해 미보충 부채를 만들지 않습니다." : "체크 해제 시 해당 교시가 결손·미보충 부채로 추적됩니다."}
+            </span>
+          </label>
+        )}
 
         {form.linkType === "HOLIDAY" && (
           <div style={{ padding: "8px 12px", borderRadius: 8, background: "var(--red-soft)", color: "#991b1b", fontSize: 12.5 }}>
@@ -436,26 +464,16 @@ export default function CalendarEventForm({
         )}
 
         <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12.5,
-              fontWeight: 700,
-              color: form.linkType === "TEACHER_TRIP" ? "#94a3b8" : "#1e293b",
-              cursor: form.linkType === "TEACHER_TRIP" ? "not-allowed" : "pointer",
-            }}
-          >
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: (form.linkType === "TEACHER_TRIP" || form.targetAudience === "FACULTY") ? "#94a3b8" : "#1e293b", cursor: (form.linkType === "TEACHER_TRIP" || form.targetAudience === "FACULTY") ? "not-allowed" : "pointer" }}>
             <input
               type="checkbox"
-              disabled={form.linkType === "TEACHER_TRIP"}
-              checked={form.linkType !== "TEACHER_TRIP" && Boolean(form.studentVisible)}
+              disabled={form.linkType === "TEACHER_TRIP" || form.targetAudience === "FACULTY"}
+              checked={form.linkType !== "TEACHER_TRIP" && form.targetAudience !== "FACULTY" && Boolean(form.studentVisible)}
               onChange={(e) => setForm({ ...form, studentVisible: e.target.checked })}
             />
             학생 교실보드에 공개
             <span style={{ fontSize: 11.5, fontWeight: 400, color: "#64748b" }}>
-              {form.linkType === "TEACHER_TRIP" ? "(교사 근무상황은 자동 비공개)" : "(교직원회의 등 내부 행사는 체크 해제)"}
+              {form.targetAudience === "FACULTY" ? "(교직원 행사는 자동 비공개)" : form.linkType === "TEACHER_TRIP" ? "(교사 근무상황은 자동 비공개)" : "(내부 행사는 체크 해제)"}
             </span>
           </label>
           <div style={{ display: "flex", gap: 8, flex: 1, minWidth: 260, justifyContent: "flex-end" }}>

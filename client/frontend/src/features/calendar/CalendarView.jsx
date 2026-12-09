@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
 import { CalendarDays, CalendarRange, Download, FileSpreadsheet, FileText, Inbox, PlusCircle, Printer, Trash2, Upload } from "lucide-react";
 import { apiFetch, getAuthToken, hasRole, printDesktopWindow } from "../../events/eventStore";
@@ -334,26 +335,11 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
               </button>
             )}
             <ActionMenu triggerLabel="출력·양식" triggerIcon={FileText} items={exportMenuItems} />
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => (showForm ? setShowForm(false) : openCreateForm())}>
-              <PlusCircle size={14} /> {showForm ? "입력 닫기" : "새 행사 등록"}
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => openCreateForm()}>
+              <PlusCircle size={14} /> 새 행사 등록
             </button>
           </div>
         </div>
-
-        {showForm && (
-          <CalendarEventForm
-            serverUrl={serverUrl}
-            user={user}
-            teachers={teachers}
-            schoolConfig={schoolConfig}
-            bellPresets={bellPresets}
-            editingEvent={editingEvent}
-            initialDate={quickDate}
-            onSaved={() => { setShowForm(false); setEditingEvent(null); onRefresh(); }}
-            onCancel={() => { setShowForm(false); setEditingEvent(null); }}
-            onNotify={onNotify}
-          />
-        )}
 
         <Tabs.Content value="month">
           <MonthlyCalendarGrid
@@ -392,6 +378,33 @@ export default function CalendarView({ serverUrl, user, events, teachers, school
           />
         </Tabs.Content>
       </Tabs.Root>
+
+      <Dialog.Root open={showForm} onOpenChange={(open) => { if (!open) { setShowForm(false); setEditingEvent(null); } }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="radix-dialog-overlay" />
+          <Dialog.Content
+            className="radix-dialog-content"
+            style={{ width: "min(820px, 95vw)", maxHeight: "90vh", overflowY: "auto", padding: 18 }}
+          >
+            <Dialog.Title style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+              {editingEvent ? "학사 행사 수정" : "새 학사 행사 등록"}
+            </Dialog.Title>
+            <CalendarEventForm
+              serverUrl={serverUrl}
+              user={user}
+              teachers={teachers}
+              schoolConfig={schoolConfig}
+              bellPresets={bellPresets}
+              editingEvent={editingEvent}
+              initialDate={quickDate}
+              inModal
+              onSaved={() => { setShowForm(false); setEditingEvent(null); onRefresh(); }}
+              onCancel={() => { setShowForm(false); setEditingEvent(null); }}
+              onNotify={onNotify}
+            />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

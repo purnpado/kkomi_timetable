@@ -416,6 +416,8 @@ type SchoolEvent struct {
 	EndPeriod                int            `json:"endPeriod"`
 	TargetGrades             []int          `json:"targetGrades"`                       // 대상 학년 (예: [1,2] 또는 [1,2,3])
 	TargetClasses            []string       `json:"targetClasses"`                      // 특정 학급 지정 시
+	TargetAudience           string         `json:"targetAudience,omitempty"`           // STUDENT(기본) | FACULTY(교직원 회의·연수)
+	CountsAsClass            *bool          `json:"countsAsClass,omitempty"`            // CLASS_BLOCK 시 교과수업 이수 인정 여부(기본 true)
 	LeadTeachers             []string       `json:"leadTeachers"`                       // 인솔/담당 교사 ID 목록
 	LinkType                 EventLinkType  `json:"linkType"`                           // 6종 연동 속성
 	SubstituteWeekday        int            `json:"substituteWeekday,omitempty"`        // DAY_SWAP 시 적용할 대체 요일 (1=월~5=금)
@@ -437,11 +439,19 @@ type SchoolEvent struct {
 
 // IsStudentVisible은 해당 행사가 학생용 교실보드에 공개 가능한 행사인지 반환합니다.
 func (e SchoolEvent) IsStudentVisible() bool {
-	if e.LinkType == EventLinkTeacherTrip {
+	if e.LinkType == EventLinkTeacherTrip || strings.EqualFold(strings.TrimSpace(e.TargetAudience), "FACULTY") {
 		return false
 	}
 	if e.StudentVisible != nil {
 		return *e.StudentVisible
+	}
+	return true
+}
+
+// IsCountsAsClass는 수업블록 행사 시간을 교과수업 이수로 인정할지(결손·미보충 부채 제외) 반환합니다.
+func (e SchoolEvent) IsCountsAsClass() bool {
+	if e.CountsAsClass != nil {
+		return *e.CountsAsClass
 	}
 	return true
 }
