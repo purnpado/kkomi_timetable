@@ -1,25 +1,37 @@
 package survey
 
-// Survey는 교직원 대상 설문조사 정의(폼빌더 문항·이미지·표·익명/기명 설정)입니다.
+// SurveyAttachment는 설문에 첨부하는 참고 문서·파일(한글·PDF·엑셀 등) 메타데이터입니다.
+type SurveyAttachment struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	Size int64  `json:"size,omitempty"`
+}
+
+// Survey는 교직원 대상 설문조사 정의(폼빌더 문항·이미지·표·첨부파일·기간·익명/기명·외부링크 설정)입니다.
 type Survey struct {
-	ID              string           `json:"id"`
-	Title           string           `json:"title"`
-	Description     string           `json:"description,omitempty"`
-	CreatorID       string           `json:"creatorId"`
-	CreatorName     string           `json:"creatorName"`
-	Department      string           `json:"department,omitempty"`
-	Anonymous       bool             `json:"anonymous"`                 // true면 참여자와 응답 내용 DB 완전 분리
-	AllowEdit       bool             `json:"allowEdit"`                 // 기명 시 마감 전 응답 수정 허용
-	ShowResultToAll bool             `json:"showResultToAll"`           // 전교직원 결과 열람 허용
-	TargetScope     string           `json:"targetScope,omitempty"`     // ALL(전교직원) | DEPT(특정 부서)
-	TargetDept      string           `json:"targetDept,omitempty"`      // TargetScope == DEPT일 때 부서명
-	Deadline        string           `json:"deadline,omitempty"`        // "YYYY-MM-DD HH:MM" 또는 빈 값
-	Status          string           `json:"status"`                    // OPEN | CLOSED
-	BannerImage     string           `json:"bannerImage,omitempty"`     // 상단 안내 이미지 URL
-	BannerTable     [][]string       `json:"bannerTable,omitempty"`     // 상단 안내 표(행×열)
-	Questions       []SurveyQuestion `json:"questions"`
-	CreatedAt       string           `json:"createdAt"`
-	UpdatedAt       string           `json:"updatedAt"`
+	ID              string             `json:"id"`
+	Title           string             `json:"title"`
+	Description     string             `json:"description,omitempty"`
+	CreatorID       string             `json:"creatorId"`
+	CreatorName     string             `json:"creatorName"`
+	Department      string             `json:"department,omitempty"`
+	Anonymous       bool               `json:"anonymous"`                 // true면 참여자와 응답 내용 DB 완전 분리
+	AllowEdit       bool               `json:"allowEdit"`                 // 기명 시 마감 전 응답 수정 허용
+	ShowResultToAll bool               `json:"showResultToAll"`           // 전교직원 결과 열람 허용
+	AllowPublicLink bool               `json:"allowPublicLink,omitempty"` // 교육메신저 등 무로그인 외부 링크 응답 허용
+	ShareToken      string             `json:"shareToken,omitempty"`      // 추측 불가 16자 보안 공유 토큰
+	PublicNameMode  string             `json:"publicNameMode,omitempty"`  // BOTH(기본: 드롭다운+수기) | DROPDOWN | MANUAL
+	TargetScope     string             `json:"targetScope,omitempty"`     // ALL(전교직원) | DEPT(특정 부서)
+	TargetDept      string             `json:"targetDept,omitempty"`      // TargetScope == DEPT일 때 부서명
+	StartAt         string             `json:"startAt,omitempty"`         // 설문 시작일시 ("YYYY-MM-DD HH:MM", 비우면 즉시 시작)
+	Deadline        string             `json:"deadline,omitempty"`        // 설문 마감일시 ("YYYY-MM-DD HH:MM" 또는 빈 값)
+	Status          string             `json:"status"`                    // OPEN | CLOSED
+	BannerImage     string             `json:"bannerImage,omitempty"`     // 상단 안내 이미지 URL
+	BannerTable     [][]string         `json:"bannerTable,omitempty"`     // 상단 안내 표(행×열)
+	Attachments     []SurveyAttachment `json:"attachments,omitempty"`     // 참고 문서·파일 첨부 목록
+	Questions       []SurveyQuestion   `json:"questions"`
+	CreatedAt       string             `json:"createdAt"`
+	UpdatedAt       string             `json:"updatedAt"`
 }
 
 // SurveyQuestion은 구글폼/네이버설문 형태의 7종 문항 모델입니다.
@@ -76,8 +88,9 @@ type SurveyListItem struct {
 	Survey
 	ResponseCount   int  `json:"responseCount"`
 	TargetCount     int  `json:"targetCount"`
-	RespondedByMe   bool `json:"respondedByMe"`
-	EffectiveClosed bool `json:"effectiveClosed"`
+	RespondedByMe    bool `json:"respondedByMe"`
+	EffectivePending bool `json:"effectivePending,omitempty"`
+	EffectiveClosed  bool `json:"effectiveClosed"`
 	CanManage       bool `json:"canManage"`
 	CanViewStats    bool `json:"canViewStats"`
 }

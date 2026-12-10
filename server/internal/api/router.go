@@ -225,6 +225,8 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/surveys/export-xlsx", a.handleSurveyExportXLSX)
 	mux.HandleFunc("/api/surveys/assets", a.handleSurveyAssets)
 	mux.HandleFunc("/api/surveys/assets/", a.handleSurveyAssets)
+	mux.HandleFunc("/api/surveys/public", a.handleSurveyPublic)
+	mux.HandleFunc("/api/surveys/public/respond", a.handleSurveyPublicRespond)
 
 	// 교실 학생용 공개 보드 (전자칠판·태블릿·스마트폰 무로그인 읽기전용) & 담임 한 줄 알림장
 	mux.HandleFunc("/api/public/classroom", a.handlePublicClassroomBoard)

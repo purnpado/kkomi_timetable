@@ -56,11 +56,30 @@ func isFacultyEligible(t protocol.Teacher, scope, dept string) bool {
 	return true
 }
 
+func normalizeDateTimeStr(raw string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "T", " "))
+	if len(s) > 16 {
+		s = s[:16]
+	}
+	return s
+}
+
+func isSurveyNotStarted(s Survey, now time.Time) bool {
+	st := normalizeDateTimeStr(s.StartAt)
+	if st == "" {
+		return false
+	}
+	if len(st) == 10 {
+		st += " 00:00"
+	}
+	return now.Format("2006-01-02 15:04") < st
+}
+
 func isSurveyClosed(s Survey, now time.Time) bool {
 	if strings.EqualFold(strings.TrimSpace(s.Status), "CLOSED") {
 		return true
 	}
-	dl := strings.TrimSpace(s.Deadline)
+	dl := normalizeDateTimeStr(s.Deadline)
 	if dl == "" {
 		return false
 	}
@@ -84,6 +103,16 @@ func normalizeSurveyInput(in Survey) (Survey, error) {
 	if strings.TrimSpace(in.Status) == "" {
 		in.Status = "OPEN"
 	}
+	in.StartAt = normalizeDateTimeStr(in.StartAt)
+	in.Deadline = normalizeDateTimeStr(in.Deadline)
+	if in.StartAt != "" && in.Deadline != "" && in.StartAt > in.Deadline {
+		return in, errors.New("설문 시작일시가 마감일시보다 늦을 수 없습니다")
+	}
+	mode := strings.ToUpper(strings.TrimSpace(in.PublicNameMode))
+	if mode != "BOTH" && mode != "DROPDOWN" && mode != "MANUAL" {
+		mode = "BOTH"
+	}
+	in.PublicNameMode = mode
 	for i := range in.Questions {
 		q := &in.Questions[i]
 		if strings.TrimSpace(q.ID) == "" {
@@ -153,6 +182,9 @@ func (s *Service) CreateSurvey(actor protocol.Teacher, in Survey) (Survey, error
 		norm.Department = strings.TrimSpace(actor.Department)
 	}
 	norm.Status = "OPEN"
+	if norm.AllowPublicLink && strings.TrimSpace(norm.ShareToken) == "" {
+		norm.ShareToken = randomHex(8)
+	}
 	norm.CreatedAt = now
 	norm.UpdatedAt = now
 	if err := s.store.SaveRecord(colSurveys, norm.ID, norm); err != nil {
@@ -181,6 +213,11 @@ func (s *Service) UpdateSurvey(actor protocol.Teacher, in Survey) (Survey, error
 	norm.CreatorID = existing.CreatorID
 	norm.CreatorName = existing.CreatorName
 	norm.CreatedAt = existing.CreatedAt
+	if strings.TrimSpace(existing.ShareToken) != "" {
+		norm.ShareToken = existing.ShareToken
+	} else if norm.AllowPublicLink {
+		norm.ShareToken = randomHex(8)
+	}
 	norm.UpdatedAt = time.Now().Format(time.RFC3339)
 	if err := s.store.SaveRecord(colSurveys, norm.ID, norm); err != nil {
 		return Survey{}, err
@@ -260,14 +297,16 @@ func (s *Service) ListSurveys(actor protocol.Teacher, teachers []protocol.Teache
 		}
 		canManage := sv.CreatorID == actor.ID || isMaster
 		closed := isSurveyClosed(sv, now)
+		pending := !closed && isSurveyNotStarted(sv, now)
 		items = append(items, SurveyListItem{
-			Survey:          sv,
-			ResponseCount:   countBySurvey[sv.ID],
-			TargetCount:     targetCnt,
-			RespondedByMe:   myDone[sv.ID],
-			EffectiveClosed: closed,
-			CanManage:       canManage,
-			CanViewStats:    canManage || sv.ShowResultToAll,
+			Survey:           sv,
+			ResponseCount:    countBySurvey[sv.ID],
+			TargetCount:      targetCnt,
+			RespondedByMe:    myDone[sv.ID],
+			EffectivePending: pending,
+			EffectiveClosed:  closed,
+			CanManage:        canManage,
+			CanViewStats:     canManage || sv.ShowResultToAll,
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -286,6 +325,9 @@ func (s *Service) SubmitResponse(actor protocol.Teacher, surveyID string, answer
 		return errors.New("설문을 찾을 수 없습니다")
 	}
 	now := time.Now()
+	if isSurveyNotStarted(*sv, now) {
+		return fmt.Errorf("설문 시작 전입니다 (시작: %s)", sv.StartAt)
+	}
 	if isSurveyClosed(*sv, now) {
 		return errors.New("이미 마감된 설문입니다")
 	}

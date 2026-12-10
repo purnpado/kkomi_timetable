@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Eye, Lock, Send, X } from "lucide-react";
+import { Download, Eye, Lock, Paperclip, Send, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 
 // SurveyRespondModal은 7종 문항(단일·복수·5점척도·표형그리드·드롭다운·단답·서술)과 첨부 이미지/표를 렌더링하는 응답·미리보기 모달입니다.
@@ -65,7 +65,8 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
                 {survey.title?.trim() || "제목 없는 설문"}
               </Dialog.Title>
               <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>
-                작성: {survey.creatorName || user?.name || "작성자"}{survey.deadline ? ` · 마감: ${survey.deadline}` : ""}
+                작성: {survey.creatorName || user?.name || "작성자"}
+                {(survey.startAt || survey.deadline) ? ` · 기간: ${survey.startAt || "즉시"} ~ ${survey.deadline || "상시"}` : ""}
               </div>
             </div>
             <button type="button" className="btn btn-sm" onClick={() => onOpenChange(false)}><X size={14} /></button>
@@ -96,6 +97,20 @@ export default function SurveyRespondModal({ open, onOpenChange, serverUrl, user
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {Array.isArray(survey.attachments) && survey.attachments.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5, padding: "8px 10px", borderRadius: 9, background: "#f8fafc", border: "1px solid #e2e8f0", marginBottom: 12 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#334155", display: "flex", alignItems: "center", gap: 5 }}>
+                <Paperclip size={13} /> 참고 첨부파일 ({survey.attachments.length}개)
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {survey.attachments.map((att, ai) => (
+                  <a key={ai} href={`${serverUrl}${att.url}?download=${encodeURIComponent(att.name)}`} className="btn btn-sm" style={{ textDecoration: "none", fontSize: 12 }}>
+                    <Download size={12} /> {att.name}
+                  </a>
+                ))}
+              </div>
             </div>
           )}
 

@@ -200,26 +200,27 @@ func (a *ServerApp) handleSurveyAssets(w http.ResponseWriter, r *http.Request) {
 		if _, ok := a.requireAuth(w, r); !ok {
 			return
 		}
-		if err := r.ParseMultipartForm(8 << 20); err != nil {
-			writeError(w, http.StatusBadRequest, "이미지 파일 크기가 너무 큽니다 (최대 5MB)")
+		if err := r.ParseMultipartForm(18 << 20); err != nil {
+			writeError(w, http.StatusBadRequest, "파일 크기가 너무 큽니다 (최대 15MB)")
 			return
 		}
 		file, hdr, err := r.FormFile("file")
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "이미지 파일(file)이 필요합니다")
+			writeError(w, http.StatusBadRequest, "첨부할 파일(file)이 필요합니다")
 			return
 		}
 		defer file.Close()
 		ext := strings.ToLower(filepath.Ext(hdr.Filename))
 		switch ext {
-		case ".png", ".jpg", ".jpeg", ".webp", ".gif":
+		case ".png", ".jpg", ".jpeg", ".webp", ".gif",
+			".hwpx", ".hwp", ".pdf", ".xlsx", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".zip", ".txt", ".csv":
 		default:
-			writeError(w, http.StatusBadRequest, "PNG, JPG, WEBP, GIF 이미지만 첨부할 수 있습니다")
+			writeError(w, http.StatusBadRequest, "허용되지 않은 파일 형식입니다 (이미지·한글·PDF·엑셀·워드·PPT·ZIP 지원)")
 			return
 		}
-		raw, err := io.ReadAll(io.LimitReader(file, 5<<20+1))
-		if err != nil || len(raw) > 5<<20 {
-			writeError(w, http.StatusBadRequest, "이미지는 최대 5MB까지 첨부할 수 있습니다")
+		raw, err := io.ReadAll(io.LimitReader(file, 15<<20+1))
+		if err != nil || len(raw) > 15<<20 {
+			writeError(w, http.StatusBadRequest, "첨부파일은 최대 15MB까지 업로드할 수 있습니다")
 			return
 		}
 		dir, err := surveyAssetsDir()
@@ -234,7 +235,11 @@ func (a *ServerApp) handleSurveyAssets(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": "/api/surveys/assets/" + fname})
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"url":  "/api/surveys/assets/" + fname,
+			"name": filepath.Base(hdr.Filename),
+			"size": len(raw),
+		})
 		return
 	}
 
@@ -249,8 +254,50 @@ func (a *ServerApp) handleSurveyAssets(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if dlName := strings.TrimSpace(r.URL.Query().Get("download")); dlName != "" {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(filepath.Base(dlName))))
+		}
 		http.ServeFile(w, r, pathutil.SafeJoin(dir, name))
 		return
 	}
 	writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
+}
+
+// handleSurveyPublic은 교육메신저 등 외부 링크로 접속한 교사에게 로그인 없이 설문 정보를 제공합니다.
+func (a *ServerApp) handleSurveyPublic(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET 요청만 허용됩니다")
+		return
+	}
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	teachers, _ := database.LoadCollection[protocol.Teacher](a.Store, "teachers")
+	schoolName := ""
+	if cfg, err := a.Timetable.GetSchoolConfig(); err == nil {
+		schoolName = cfg.SchoolName
+	}
+	view, err := a.Survey.GetPublicSurveyByToken(token, schoolName, teachers)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// handleSurveyPublicRespond는 무로그인 외부 링크 설문 응답 제출을 처리합니다.
+func (a *ServerApp) handleSurveyPublicRespond(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	var body survey.PublicRespondInput
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	teachers, _ := database.LoadCollection[protocol.Teacher](a.Store, "teachers")
+	if err := a.Survey.SubmitPublicResponse(body, teachers); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"submitted": true})
 }

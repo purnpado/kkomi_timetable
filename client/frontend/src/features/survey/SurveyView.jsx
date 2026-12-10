@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ClipboardCheck, Edit3, Eye, Lock, PlusCircle, Trash2, Users } from "lucide-react";
+import { BarChart3, CheckCircle2, ClipboardCheck, Edit3, Eye, Link2, Lock, Paperclip, PlusCircle, Trash2, Users } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import SurveyBuilderModal from "./SurveyBuilderModal";
@@ -49,6 +49,19 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
     closed: surveys.filter((s) => s.effectiveClosed).length,
     mine: surveys.filter((s) => s.creatorId === user?.id).length,
   }), [surveys, user?.id]);
+
+  const handleCopyMessengerLink = async (sv) => {
+    const base = String(serverUrl || window.location.origin).replace(/\/+$/, "");
+    const url = `${base}/?survey=${encodeURIComponent(sv.shareToken)}`;
+    const periodText = sv.startAt || sv.deadline ? `\n· 기간: ${sv.startAt || "즉시"} ~ ${sv.deadline || "상시"}` : "";
+    const msg = `[교직원 설문 안내] ${sv.title}${periodText}\n· 아래 링크를 눌러 로그인 없이 바로 참여해 주세요.\n${url}`;
+    try {
+      await navigator.clipboard.writeText(msg);
+      onNotify?.("교육메신저 안내문 복사 완료", "쿨메신저·업무메신저 대화창에 Ctrl+V로 바로 붙여 넣어 발송하세요.");
+    } catch {
+      window.prompt("아래 교육메신저용 설문 안내문을 복사해 사용하세요:", msg);
+    }
+  };
 
   const handleToggleStatus = async (sv) => {
     const next = sv.effectiveClosed ? "OPEN" : "CLOSED";
@@ -121,12 +134,18 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
               <div key={sv.id} className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                    <span className={`badge ${sv.effectiveClosed ? "badge-gray" : "badge-green"}`}>
-                      {sv.effectiveClosed ? "마감됨" : "진행 중"}
+                    <span className={`badge ${sv.effectiveClosed ? "badge-gray" : sv.effectivePending ? "badge-amber" : "badge-green"}`}>
+                      {sv.effectiveClosed ? "마감됨" : sv.effectivePending ? "시작 예정" : "진행 중"}
                     </span>
                     <span className={`badge ${sv.anonymous ? "badge-blue" : "badge-amber"}`}>
                       {sv.anonymous ? <><Lock size={10} /> 익명</> : "기명"}
                     </span>
+                    {sv.allowPublicLink && sv.shareToken && (
+                      <span className="badge badge-blue"><Link2 size={10} /> 링크응답</span>
+                    )}
+                    {Array.isArray(sv.attachments) && sv.attachments.length > 0 && (
+                      <span className="badge badge-gray"><Paperclip size={10} /> 파일 {sv.attachments.length}</span>
+                    )}
                     {sv.respondedByMe && (
                       <span className="badge badge-green"><CheckCircle2 size={10} /> 참여 완료</span>
                     )}
@@ -154,9 +173,14 @@ export default function SurveyView({ serverUrl, user, schoolConfig, onNotify }) 
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-                  {!sv.effectiveClosed && (!sv.respondedByMe || (!sv.anonymous && sv.allowEdit)) && (
+                  {!sv.effectiveClosed && !sv.effectivePending && (!sv.respondedByMe || (!sv.anonymous && sv.allowEdit)) && (
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => setRespondTarget(sv)}>
                       <ClipboardCheck size={12} /> {sv.respondedByMe ? "응답 수정" : "설문 참여하기"}
+                    </button>
+                  )}
+                  {sv.allowPublicLink && sv.shareToken && (
+                    <button type="button" className="btn btn-sm" onClick={() => handleCopyMessengerLink(sv)} title="교육메신저에 바로 붙여넣을 수 있는 설문 안내문과 링크를 복사합니다">
+                      <Link2 size={12} /> 메신저 링크 복사
                     </button>
                   )}
                   <button type="button" className="btn btn-sm" onClick={() => setPreviewTarget(sv)}>

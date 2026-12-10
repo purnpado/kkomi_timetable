@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowDown, ArrowUp, Copy, Eye, ImagePlus, Plus, Save, Sparkles, Table, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, ImagePlus, Link2, Paperclip, Plus, Save, Sparkles, Table, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import SurveyRespondModal from "./SurveyRespondModal";
 
@@ -80,7 +80,8 @@ function makeBlankQuestion(type = "SINGLE") {
 export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user, editingSurvey, departments = [], onSaved, onNotify }) {
   const [form, setForm] = useState({
     id: "", title: "", description: "", anonymous: true, allowEdit: true, showResultToAll: false,
-    targetScope: "ALL", targetDept: "", deadline: "", bannerImage: "", bannerTable: [],
+    allowPublicLink: true, publicNameMode: "BOTH",
+    targetScope: "ALL", targetDept: "", startAt: "", deadline: "", bannerImage: "", bannerTable: [], attachments: [],
     questions: [makeBlankQuestion("SINGLE")],
   });
   const [saving, setSaving] = useState(false);
@@ -96,33 +97,39 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
         anonymous: Boolean(editingSurvey.anonymous),
         allowEdit: Boolean(editingSurvey.allowEdit),
         showResultToAll: Boolean(editingSurvey.showResultToAll),
+        allowPublicLink: Boolean(editingSurvey.allowPublicLink),
+        publicNameMode: editingSurvey.publicNameMode || "BOTH",
         targetScope: editingSurvey.targetScope || "ALL",
         targetDept: editingSurvey.targetDept || "",
+        startAt: editingSurvey.startAt || "",
         deadline: editingSurvey.deadline || "",
         bannerImage: editingSurvey.bannerImage || "",
         bannerTable: Array.isArray(editingSurvey.bannerTable) ? editingSurvey.bannerTable : [],
+        attachments: Array.isArray(editingSurvey.attachments) ? editingSurvey.attachments : [],
         questions: (editingSurvey.questions || []).length > 0 ? editingSurvey.questions : [makeBlankQuestion("SINGLE")],
       });
     } else {
       setForm({
         id: "", title: "", description: "", anonymous: true, allowEdit: true, showResultToAll: false,
-        targetScope: "ALL", targetDept: "", deadline: "", bannerImage: "", bannerTable: [],
+        allowPublicLink: true, publicNameMode: "BOTH",
+        targetScope: "ALL", targetDept: "", startAt: "", deadline: "", bannerImage: "", bannerTable: [], attachments: [],
         questions: [makeBlankQuestion("SINGLE")],
       });
     }
   }, [open, editingSurvey]);
 
-  const uploadImage = async (file, onUrl) => {
+  const uploadAsset = async (file, onResult) => {
     if (!file) return;
     const fd = new FormData();
     fd.append("file", file);
     try {
       const res = await apiFetch(serverUrl, "/api/surveys/assets", user.id, { method: "POST", body: fd });
-      if (res?.url) onUrl(res.url);
+      if (res?.url) onResult(res);
     } catch (err) {
-      onNotify?.("이미지 첨부 실패", err.message, true);
+      onNotify?.("파일 첨부 실패", err.message, true);
     }
   };
+  const uploadImage = (file, onUrl) => uploadAsset(file, (res) => onUrl(res.url));
 
   const updateQuestion = (idx, patch) => {
     setForm((prev) => ({
@@ -226,19 +233,39 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
                   <input type="checkbox" checked={form.showResultToAll} onChange={(e) => setForm({ ...form, showResultToAll: e.target.checked })} />
                   전교직원 결과 통계 공개
                 </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 700, color: "#1d4ed8", cursor: "pointer" }}>
+                  <input type="checkbox" checked={form.allowPublicLink} onChange={(e) => setForm({ ...form, allowPublicLink: e.target.checked })} />
+                  <Link2 size={12} /> 교육메신저 외부 링크 응답 허용 (로그인 불필요)
+                </label>
+                {form.allowPublicLink && !form.anonymous && (
+                  <select className="select" style={{ width: 175, fontSize: 11.5, padding: "3px 7px" }} value={form.publicNameMode} onChange={(e) => setForm({ ...form, publicNameMode: e.target.value })}>
+                    <option value="BOTH">기명 방식: 명단 선택+수기</option>
+                    <option value="DROPDOWN">기명 방식: 교사 명단 선택만</option>
+                    <option value="MANUAL">기명 방식: 성명 수기 입력만</option>
+                  </select>
+                )}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
-                <select className="select" style={{ width: 130 }} value={form.targetScope} onChange={(e) => setForm({ ...form, targetScope: e.target.value })}>
+                <select className="select" style={{ width: 125 }} value={form.targetScope} onChange={(e) => setForm({ ...form, targetScope: e.target.value })}>
                   <option value="ALL">대상: 전교직원</option>
                   <option value="DEPT">대상: 특정 부서</option>
                 </select>
                 {form.targetScope === "DEPT" && (
-                  <select className="select" style={{ width: 150 }} value={form.targetDept} onChange={(e) => setForm({ ...form, targetDept: e.target.value })}>
+                  <select className="select" style={{ width: 140 }} value={form.targetDept} onChange={(e) => setForm({ ...form, targetDept: e.target.value })}>
                     <option value="">부서 선택</option>
                     {departments.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 )}
-                <input className="input" style={{ width: 175 }} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} placeholder="마감 (예: 2026-12-15 17:00)" />
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  시작:
+                  <input className="input" type="datetime-local" style={{ width: 175, padding: "3px 6px", fontSize: 11.5 }} value={(form.startAt || "").replace(" ", "T")} onChange={(e) => setForm({ ...form, startAt: e.target.value.replace("T", " ") })} />
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  마감:
+                  <input className="input" type="datetime-local" style={{ width: 175, padding: "3px 6px", fontSize: 11.5 }} value={(form.deadline || "").replace(" ", "T")} onChange={(e) => setForm({ ...form, deadline: e.target.value.replace("T", " ") })} />
+                </label>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 <label className="btn btn-sm" style={{ cursor: "pointer" }}>
                   <ImagePlus size={13} /> 안내 이미지
                   <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { uploadImage(e.target.files?.[0], (u) => setForm((p) => ({ ...p, bannerImage: u }))); e.target.value = ""; }} />
@@ -250,7 +277,21 @@ export default function SurveyBuilderModal({ open, onOpenChange, serverUrl, user
                 >
                   <Table size={13} /> {form.bannerTable.length > 0 ? "안내 표 제거" : "안내 표 추가"}
                 </button>
+                <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+                  <Paperclip size={13} /> 참고 파일 첨부 (한글·PDF·엑셀)
+                  <input type="file" accept=".hwpx,.hwp,.pdf,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.txt,.csv,image/*" style={{ display: "none" }} onChange={(e) => { uploadAsset(e.target.files?.[0], (res) => setForm((p) => ({ ...p, attachments: [...(p.attachments || []), { name: res.name || "첨부파일", url: res.url, size: res.size || 0 }] }))); e.target.value = ""; }} />
+                </label>
               </div>
+              {Array.isArray(form.attachments) && form.attachments.length > 0 && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", padding: "6px 8px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  {form.attachments.map((att, ai) => (
+                    <span key={ai} className="badge badge-blue" style={{ gap: 5, fontSize: 11.5 }}>
+                      <Paperclip size={11} /> {att.name}
+                      <button type="button" style={{ border: 0, background: "none", cursor: "pointer", color: "#e11d48", fontWeight: 800, padding: 0 }} onClick={() => setForm((p) => ({ ...p, attachments: p.attachments.filter((_, i) => i !== ai) }))}>×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
               {form.bannerImage && (
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <img src={`${serverUrl}${form.bannerImage}`} alt="안내 이미지" style={{ maxHeight: 110, borderRadius: 8, border: "1px solid #e2e8f0" }} />
