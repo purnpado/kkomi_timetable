@@ -69,7 +69,7 @@ func TestFieldExceptionsFiveScenarios(t *testing.T) {
 	}
 	diffSubReq := protocol.TimetableChangeRequest{
 		ID: "req-diff-sub", RequestType: "SUBSTITUTE", Status: protocol.StatusApproved,
-		RequesterID: kor1.ID, RequesterName: kor1.Name,
+		RequesterID: "admin", RequesterName: "관리자",
 		PartnerID: math1.ID, PartnerName: math1.Name,
 		TargetDate: "2026-10-19", SourceCell: monKor, Reason: "출장",
 	}
@@ -90,16 +90,28 @@ func TestFieldExceptionsFiveScenarios(t *testing.T) {
 	}
 	foundDiffDebt := false
 	for _, d := range repDefault.Debts {
-		if d.ID == "debt-diffsub-req-diff-sub" && strings.Contains(d.Reason, "타교과 대강") {
+		if d.ID == "debt-diffsub-req-diff-sub" && strings.Contains(d.Reason, "타교과 대강") && d.TeacherID == kor1.ID && d.TeacherName == kor1.Name {
 			foundDiffDebt = true
 		}
 	}
 	if !foundDiffDebt {
 		t.Fatalf("타교과 대강 미인정 부채 항목이 생성되지 않았습니다: %+v", repDefault.Debts)
 	}
+	foundOriginalBalance := false
+	for _, balance := range repDefault.TeacherBalances {
+		if balance.TeacherID == "admin" {
+			t.Fatalf("대리 신청자가 결강으로 집계되었습니다: %+v", balance)
+		}
+		if balance.TeacherID == kor1.ID && balance.MissedHours == 2 && balance.PendingDebts == 1 {
+			foundOriginalBalance = true
+		}
+	}
+	if !foundOriginalBalance {
+		t.Fatalf("원수업 교사의 결강·미보충 집계가 올바르지 않습니다: %+v", repDefault.TeacherBalances)
+	}
 
 	// 학교 설정 변경(CrossSubjectSubCredit = true): 타교과 대강도 시수 인정
-	if err := store.SaveRecord("school_config", "default", protocol.SchoolConfig{
+	if err := store.SaveRecord("school_configs", "default", protocol.SchoolConfig{
 		ID:                    "default",
 		SchoolName:            "테스트고",
 		CrossSubjectSubCredit: true,

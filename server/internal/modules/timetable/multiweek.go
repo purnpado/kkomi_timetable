@@ -400,8 +400,7 @@ func (s *Service) FindCrossWeekSwapCandidates(sourceCellID, sourceDate, targetWe
 		return nil, errors.New("고교학점제 선택과목 동시 블록은 개별 주차 교환이 불가합니다")
 	}
 	if strings.TrimSpace(sourceDate) != "" && src.LessonDate != sourceDate {
-		// 요일이 다른 날짜를 입력한 경우에도 원본 셀 실제 요일 날짜로 보정
-		sourceDate = src.LessonDate
+		return nil, errors.New("선택한 날짜에 해당 원본 수업이 없습니다")
 	}
 
 	return findCrossWeekForCell(*src, srcWeekCells, tgtWeekCells, tMap, events, constraints, srcMon == tgtMon), nil

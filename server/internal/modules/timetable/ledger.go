@@ -225,7 +225,7 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	//    학교 설정(CrossSubjectSubCredit)에 따라 타교과 대강 시수 인정 여부를 선택 적용
 	//    기본(false): 같은 교과 대강만 시수 인정, 타교과 대강은 시수 미인정(결손+부채 생성)
 	crossSubjectCredit := false
-	if sc, scErr := database.LoadRecord[protocol.SchoolConfig](s.store, "school_config", "default"); scErr == nil && sc != nil {
+	if sc, scErr := database.LoadRecord[protocol.SchoolConfig](s.store, "school_configs", "default"); scErr == nil && sc != nil {
 		crossSubjectCredit = sc.CrossSubjectSubCredit
 	}
 	sameSubjectCreditedCount := 0
@@ -250,7 +250,15 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 				continue
 			}
 			if isSubstitutionType(rq.RequestType) {
-				if b := ensureBal(rq.RequesterID); b != nil {
+				absentID, absentName := rq.SourceCell.TeacherID, rq.RequesterName
+				if absentID == "" {
+					absentID = rq.RequesterID
+				} else if teacher, ok := tMap[absentID]; ok {
+					absentName = teacher.Name
+				} else if absentID != rq.RequesterID {
+					absentName = ""
+				}
+				if b := ensureBal(absentID); b != nil {
 					b.MissedHours++
 				}
 				if rq.PartnerID != "" {
@@ -277,8 +285,8 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 						Period:      rq.SourceCell.Period,
 						ClassName:   rq.SourceCell.ClassName,
 						Subject:     rq.SourceCell.Subject,
-						TeacherID:   rq.RequesterID,
-						TeacherName: rq.RequesterName,
+						TeacherID:   absentID,
+						TeacherName: absentName,
 						Reason:      fmt.Sprintf("[타교과 대강·시수 미인정] %s(%s)", rq.PartnerName, rq.Reason),
 						Status:      status,
 					})
@@ -289,7 +297,7 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 						}
 					}
 					if !isResolved {
-						if b := ensureBal(rq.RequesterID); b != nil {
+						if b := ensureBal(absentID); b != nil {
 							b.PendingDebts++
 						}
 					}

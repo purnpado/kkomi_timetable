@@ -186,6 +186,9 @@ func TestCrossWeekSwapAndMidWeekAbsencePlan(t *testing.T) {
 	if err != nil || len(cands) == 0 {
 		t.Fatalf("주차 간 맞교환 후보 탐색 실패: len=%d, err=%v", len(cands), err)
 	}
+	if _, err := ttSvc.FindCrossWeekSwapCandidates("c-1-1-11", "2026-11-17", "2026-11-23"); err == nil {
+		t.Fatal("선택 날짜에 없는 수업의 교환 후보 탐색은 실패해야 합니다")
+	}
 	var chosen *protocol.CrossWeekCandidate
 	for i := range cands {
 		if cands[i].TargetCell.ID == "c-1-2-11" {
