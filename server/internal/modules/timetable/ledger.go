@@ -48,16 +48,7 @@ func (s *Service) SaveSemesterLedgerConfig(cfg protocol.SemesterLedgerConfig) (p
 	return cfg, nil
 }
 
-// SetMakeupDebtResolved는 행사·결강으로 발생한 미보충 수업 부채의 보충 완료 여부를 저장합니다.
-func (s *Service) SetMakeupDebtResolved(debtID string, resolved bool) error {
-	if strings.TrimSpace(debtID) == "" {
-		return fmt.Errorf("부채 항목 ID가 필요합니다")
-	}
-	if !resolved {
-		return s.store.DeleteRecord("semester_debt_resolved", debtID)
-	}
-	return s.store.SaveRecord("semester_debt_resolved", debtID, resolvedDebtRecord{ID: debtID, Resolved: true})
-}
+// SetMakeupDebtResolved는 makeup_slot.go에 있습니다(연결 보강과의 이중 집계 방지 검증 포함).
 
 // CalculateSemesterLedger는 정규 시간표 기준 학기 목표 시수, 행사/결강 결손 시수,
 // 보강/대강 누적 변동 및 미보충 부채 잔고를 산출합니다.
@@ -224,12 +215,16 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	// 2. 확정된 결보강·외부감독·인솔출장 및 개별 시수확보 보충(MAKEUP_CLASS) 내역 반영
 	//    학교 설정(CrossSubjectSubCredit)에 따라 타교과 대강 시수 인정 여부를 선택 적용
 	//    기본(false): 같은 교과 대강만 시수 인정, 타교과 대강은 시수 미인정(결손+부채 생성)
+	//    일과계의 건별 판정(SameSubjectSub)이 있으면 학교 기본 정책보다 우선 적용
 	crossSubjectCredit := false
 	if sc, scErr := database.LoadRecord[protocol.SchoolConfig](s.store, "school_configs", "default"); scErr == nil && sc != nil {
 		crossSubjectCredit = sc.CrossSubjectSubCredit
 	}
 	sameSubjectCreditedCount := 0
 	diffSubjectUncreditedCount := 0
+	creditOverrideCount := 0
+	linkedMakeupSubs := approvedLinkedMakeupSubIDs(reqs)
+	defaultDriftCount := 0 // 일반 기준 판정 후 학교 설정·교과 변경으로 인정 여부가 소급 변동된 대강 수(알림용, 처리 정책 미정)
 	if cfg.IncludeCurrent {
 		for _, rq := range reqs {
 			if rq.Status != protocol.StatusApproved {
@@ -265,11 +260,18 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 					if b := ensureBal(rq.PartnerID); b != nil {
 						b.CoveredHours++
 					}
-					if crossSubjectCredit || isSameSubjectSubstitution(rq, tMap) {
+					credited := effectiveSubstitutionCredit(rq, tMap, crossSubjectCredit)
+					if rq.SameSubjectSub != nil && credited != defaultSubstitutionCredit(rq, tMap, crossSubjectCredit) {
+						creditOverrideCount++
+					}
+					if defaultCreditDrifted(rq, tMap, crossSubjectCredit) {
+						defaultDriftCount++
+					}
+					if credited {
 						sameSubjectCreditedCount++
 						continue
 					}
-					// 타교과 대강: 원 교과 시수 미인정 (결손 처리 + 미보충 부채 등록)
+					// 시수 미인정 대강: 원 교과 시수 미인정 (결손 처리 + 미보충 부채 등록)
 					diffSubjectUncreditedCount++
 					debtID := fmt.Sprintf("debt-diffsub-%s", rq.ID)
 					isResolved := resolvedMap[debtID]
@@ -287,12 +289,12 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 						Subject:     rq.SourceCell.Subject,
 						TeacherID:   absentID,
 						TeacherName: absentName,
-						Reason:      fmt.Sprintf("[타교과 대강·시수 미인정] %s(%s)", rq.PartnerName, rq.Reason),
+						Reason:      substitutionDebtReason(rq, tMap),
 						Status:      status,
 					})
 					if rOld, ok := rowAcc[rowKey{rq.SourceCell.ClassName, rq.SourceCell.Subject}]; ok {
 						rOld.BlockedHours++
-						if isResolved {
+						if isResolved && !linkedMakeupSubs[rq.ID] { // 승인된 연결 보강이 있으면 그 보강 1건만 집계(이중 집계 방지)
 							rOld.AddedHours++
 						}
 					}
@@ -362,6 +364,8 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		"daySwapCount":               daySwapCount,
 		"sameSubjectCreditedCount":   sameSubjectCreditedCount,
 		"diffSubjectUncreditedCount": diffSubjectUncreditedCount,
+		"creditOverrideCount":        creditOverrideCount,
+		"defaultDriftCount":          defaultDriftCount,
 	}
 	for _, r := range rowAcc {
 		r.ActualHours = r.TargetHours - r.BlockedHours + r.AddedHours
@@ -428,6 +432,7 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		return balances[i].TeacherName < balances[j].TeacherName
 	})
 
+	annotateMakeupLinks(rows, debts, summary, reqs, tMap, crossSubjectCredit, cfg.IncludeCurrent, todayDate())
 	return protocol.SemesterLedgerReport{
 		Config:          cfg,
 		Summary:         summary,
@@ -437,12 +442,9 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	}, nil
 }
 
-// isSameSubjectSubstitution은 대강 교사가 원 수업과 같은 교과(또는 겸임 교과)인지 판별합니다.
-// 같은 교과 대강이면 시수 인정(true), 타교과 대강이면 시수 미인정(false)을 반환합니다.
-func isSameSubjectSubstitution(rq protocol.TimetableChangeRequest, tMap map[string]protocol.Teacher) bool {
-	if rq.SameSubjectSub != nil {
-		return *rq.SameSubjectSub
-	}
+// autoSameSubjectSubstitution은 대강 교사가 원 수업과 같은 교과(또는 겸임 교과)인지 과목 비교로 판별합니다.
+// 같은 교과 대강이면 true, 타교과 대강이면 false를 반환합니다(건별 판정 SameSubjectSub는 보지 않음).
+func autoSameSubjectSubstitution(rq protocol.TimetableChangeRequest, tMap map[string]protocol.Teacher) bool {
 	srcSubj := strings.TrimSpace(rq.SourceCell.Subject)
 	if srcSubj == "" {
 		return true
@@ -463,4 +465,20 @@ func isSameSubjectSubstitution(rq protocol.TimetableChangeRequest, tMap map[stri
 		}
 	}
 	return false
+}
+
+// substitutionDebtReason은 시수 미인정 대강의 원장 미보충 항목 사유 문구를 만듭니다.
+func substitutionDebtReason(rq protocol.TimetableChangeRequest, tMap map[string]protocol.Teacher) string {
+	label := "타교과 대강·시수 미인정"
+	if autoSameSubjectSubstitution(rq, tMap) {
+		label = "대강·시수 미인정"
+	}
+	text := fmt.Sprintf("[%s] %s(%s)", label, rq.PartnerName, rq.Reason)
+	if rq.SameSubjectSub != nil {
+		text += " · 건별 판정"
+		if rq.CreditDecision != nil && rq.CreditDecision.Reason != "" {
+			text += ": " + rq.CreditDecision.Reason
+		}
+	}
+	return text
 }

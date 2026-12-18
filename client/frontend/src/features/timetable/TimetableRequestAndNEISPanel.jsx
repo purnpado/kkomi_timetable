@@ -3,6 +3,15 @@ import { Check, CheckSquare, Copy, Handshake, PlusCircle, Trash2, X } from "luci
 import { apiFetch } from "../../events/eventStore";
 import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import SubstitutionCreditSelector from "./SubstitutionCreditSelector";
+import SubstitutionCreditListCard from "./SubstitutionCreditListCard";
+import {
+  autoSameSubjectSubstitution,
+  CREDIT_MODE_DEFAULT,
+  CREDIT_STAGE_APPROVAL,
+  getDefaultSubstitutionCredit,
+  validateSubstitutionCreditInput,
+} from "./substitutionCreditUtils";
 
 // TimetableRequestAndNEISPanel은 수동 결보강 신청(기본값: 상대 동의 대기),
 // 참여 교사별 다자 동의/거절 확인 및 나이스(NEIS) 입력 도우미를 제공합니다.
@@ -17,6 +26,7 @@ export default function TimetableRequestAndNEISPanel({
   approvedList,
   teachersMap,
   partnerTeachers,
+  schoolConfig = null,
   reqType,
   setReqType,
   sourceId,
@@ -36,17 +46,31 @@ export default function TimetableRequestAndNEISPanel({
   const [partnerAgreed, setPartnerAgreed] = useState(false);
   const [agreementNote, setAgreementNote] = useState("");
   const [instantApply, setInstantApply] = useState(false);
+  const [creditMode, setCreditMode] = useState(CREDIT_MODE_DEFAULT);
+  const [creditReason, setCreditReason] = useState("");
   const [targetDate, setTargetDate] = useState(() => selectedWeekStart || new Date().toISOString().slice(0, 10));
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
   const effectiveScope = isLocked ? "DATE_ONLY" : changeScope;
   const effectiveTargetDate = effectiveScope === "DATE_ONLY" ? targetDate || selectedWeekStart || new Date().toISOString().slice(0, 10) : "";
+  const selectedSrcCell = (cells || []).find((c) => c.id === sourceId) || cells?.[0];
+  const isInstantSub = Boolean(isAdmin && instantApply && reqType === "SUBSTITUTE" && partnerId && selectedSrcCell);
+  const crossSubjectSubCredit = Boolean(schoolConfig?.crossSubjectSubCredit);
+  const instantSubPreviewReq = isInstantSub
+    ? { requestType: reqType, partnerId, sourceCell: selectedSrcCell, targetCell: { ...selectedSrcCell, teacherId: partnerId } }
+    : null;
+  const instantSubSameSubject = isInstantSub ? autoSameSubjectSubstitution(instantSubPreviewReq, teachersMap) : true;
+  const instantSubDefaultCredited = isInstantSub ? getDefaultSubstitutionCredit(instantSubPreviewReq, teachersMap, crossSubjectSubCredit) : true;
+  const instantCreditValidation = isInstantSub
+    ? validateSubstitutionCreditInput({ mode: creditMode, reason: creditReason, defaultCredited: instantSubDefaultCredited, stage: CREDIT_STAGE_APPROVAL })
+    : { valid: true };
 
   const handleManualSubmit = async (e) => {
     e.preventDefault();
-    const src = (cells || []).find((c) => c.id === sourceId) || cells?.[0];
+    const src = selectedSrcCell;
     if (!src || !partnerId) return;
+    if (isInstantSub && !instantCreditValidation.valid) return;
     const instant = Boolean(isAdmin && instantApply);
     try {
       await apiFetch(serverUrl, "/api/timetable/requests", user.id, {
@@ -66,6 +90,7 @@ export default function TimetableRequestAndNEISPanel({
           sourceCell: src,
           targetCell: { ...src, teacherId: partnerId },
           reason,
+          ...(isInstantSub ? { creditMode, creditReason: creditReason.trim() } : {}),
         }),
       });
       onNotify(
@@ -78,6 +103,8 @@ export default function TimetableRequestAndNEISPanel({
       );
       setAgreementNote("");
       setPartnerAgreed(false);
+      setCreditMode(CREDIT_MODE_DEFAULT);
+      setCreditReason("");
       onRefresh();
     } catch (err) {
       onNotify("신청 실패", err.message, true);
@@ -238,8 +265,21 @@ export default function TimetableRequestAndNEISPanel({
                 <input className="input" value={agreementNote} onChange={(e) => setAgreementNote(e.target.value)} placeholder="합의 메모 (선택, 예: 쉬는 시간 구두 합의)" />
               </div>
 
+              {isInstantSub && (
+                <SubstitutionCreditSelector
+                  stage={CREDIT_STAGE_APPROVAL}
+                  sameSubject={instantSubSameSubject}
+                  defaultCredited={instantSubDefaultCredited}
+                  crossSubjectSubCredit={crossSubjectSubCredit}
+                  mode={creditMode}
+                  reason={creditReason}
+                  onChangeMode={setCreditMode}
+                  onChangeReason={setCreditReason}
+                />
+              )}
+
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <button type="submit" className="btn btn-primary" disabled={!cells?.length}>
+                <button type="submit" className="btn btn-primary" disabled={!cells?.length || (isInstantSub && !instantCreditValidation.valid)}>
                   <PlusCircle size={15} /> {isAdmin && instantApply ? "즉시 반영 등록" : "대기열 등록 요청"}
                 </button>
                 {isAdmin && (
@@ -324,6 +364,18 @@ export default function TimetableRequestAndNEISPanel({
           </div>
         )}
       </div>
+
+      <SubstitutionCreditListCard
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        requests={requests}
+        teachersMap={teachersMap}
+        schoolConfig={schoolConfig}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
+
       <ConfirmDialog
         open={Boolean(cancelTarget)}
         onOpenChange={(open) => { if (!open && !cancelling) setCancelTarget(null); }}

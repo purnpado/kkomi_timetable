@@ -216,7 +216,9 @@ export async function apiFetch(serverUrl, path, teacherId, options = {}) {
     unauthorizedHandler();
   }
   if (!res.ok) {
-    throw new Error(data?.error || `요청 오류 (${res.status})`);
+    const err = new Error(data?.error || `요청 오류 (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }

@@ -2,18 +2,21 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/timetable"
 )
 
 // handleTimetableRequests는 수업 변경·결보강 신청 목록 조회(GET), 신규 신청(POST), 대기 중 신청 취소(DELETE)를 처리합니다.
 func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		if _, ok := a.requireAuth(w, r); !ok {
+		actor, ok := a.requireAuth(w, r)
+		if !ok {
 			return
 		}
 		reqs, err := a.Timetable.ListRequests()
@@ -21,29 +24,52 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		// 대강 시수 인정 근거·이력은 일과계 담당자, 원수업 교사, 대강 교사에게만 노출
+		timetable.RedactSubstitutionCredit(reqs, actor.ID, auth.HasRole(actor, protocol.RoleTimetableAdmin))
 		writeJSON(w, http.StatusOK, reqs)
 	case http.MethodPost:
 		actor, ok := a.requireAuth(w, r)
 		if !ok {
 			return
 		}
-		var req protocol.TimetableChangeRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var body struct {
+			protocol.TimetableChangeRequest
+			protocol.SubstitutionCreditInput
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		req := body.TimetableChangeRequest
+		credit := creditInputOrNil(body.SubstitutionCreditInput)
+		if credit == nil && req.SameSubjectSub != nil && timetable.IsSubstitutionCreditTarget(req) {
+			// 이전 방식(sameSubjectSub 직접 지정)은 건별 판정 입력으로 변환 (기본 정책과 다르면 승인 시 사유 필요)
+			credit = &protocol.SubstitutionCreditInput{Mode: protocol.SubstitutionCreditNoCredit}
+			if *req.SameSubjectSub {
+				credit.Mode = protocol.SubstitutionCreditCredit
+			}
 		}
 		if !auth.HasRole(actor, protocol.RoleTimetableAdmin) {
 			req.RequesterID = actor.ID
 			req.RequesterName = actor.Name
 			req.AutoApprove = false
+			credit = nil
 		}
 		saved, err := a.Timetable.SubmitRequest(req)
+		if errors.Is(err, timetable.ErrMakeupLinkInvalid) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, timetable.ErrMakeupSlotConflict) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if req.AutoApprove && auth.HasRole(actor, protocol.RoleTimetableAdmin) {
-			committed, cErr := a.Timetable.CommitRequestWithOptions(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason)
+			committed, cErr := a.Timetable.CommitRequestWithCredit(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit)
 			if cErr != nil {
 				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
 				writeError(w, http.StatusBadRequest, cErr.Error())

@@ -56,7 +56,13 @@ func loadSchoolConfigTx(tx *database.TxStore) protocol.SchoolConfig {
 // SaveSchoolConfig는 학교 학급수, 요일별 시수 및 교과교실/특별실 목록을 저장합니다.
 func (s *Service) SaveSchoolConfig(cfg protocol.SchoolConfig) (protocol.SchoolConfig, error) {
 	cfg = normalizeSchoolConfig(cfg)
-	if err := s.store.SaveRecord("school_configs", cfg.ID, cfg); err != nil {
+	// 타교과 대강 인정 설정이 바뀌어 기존 대강 판정이 소급 변동되면 저장하지 않음(ChangeCreditPolicy로 선택해야 함)
+	if err := s.store.WithTx(func(tx *database.TxStore) error {
+		if gErr := guardCreditPolicyChangeTx(tx, cfg); gErr != nil {
+			return gErr
+		}
+		return tx.SaveRecord("school_configs", cfg.ID, cfg)
+	}); err != nil {
 		return cfg, err
 	}
 	if s.bus != nil {

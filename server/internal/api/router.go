@@ -146,6 +146,8 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/timetable/explore-swaps", a.handleExploreSwaps)
 	mux.HandleFunc("/api/timetable/requests", a.handleTimetableRequests)
 	mux.HandleFunc("/api/timetable/requests/agree", a.handleAgreeTimetableRequest)
+	mux.HandleFunc("/api/timetable/requests/credit", a.handleSubstitutionCredit)
+	mux.HandleFunc("/api/timetable/requests/credit/policy", a.handleSubstitutionCreditPolicy)
 	mux.HandleFunc("/api/timetable/commit", a.handleCommitTimetableRequest)
 	mux.HandleFunc("/api/timetable/neis", a.handleNEISHelper)
 	mux.HandleFunc("/api/timetable/creative-activities", a.handleCreativeActivities)

@@ -25,6 +25,8 @@ const (
 	StatusStaging  ApprovalStatus = "STAGING"
 	StatusApproved ApprovalStatus = "APPROVED"
 	StatusRejected ApprovalStatus = "REJECTED"
+	// StatusCancelled는 승인·대기 중이던 보강이 연결 대강의 시수 인정 변경으로 취소된 상태입니다(기록은 삭제하지 않고 보존).
+	StatusCancelled ApprovalStatus = "CANCELLED"
 )
 
 // TeacherType은 교원 유형(교과·특수·보건·상담·사서·영양·기타 비교과)을 정의합니다.
@@ -280,7 +282,11 @@ type TimetableChangeRequest struct {
 	RejectReason       string          `json:"rejectReason"`                 // 반려 사유 칩
 	ForceApproved      bool            `json:"forceApproved,omitempty"`      // 참여 교사 미동의 상태에서 일과계 예외 확정 여부
 	ForceApproveReason string          `json:"forceApproveReason,omitempty"` // 미동의 예외 확정 사유
-	SameSubjectSub     *bool           `json:"sameSubjectSub,omitempty"`     // 대강 시 같은 교과 시수 인정 여부 (nil이면 과목 비교 자동 판정)
+	SameSubjectSub     *bool           `json:"sameSubjectSub,omitempty"`     // 대강 시 같은 교과 시수 인정 여부 (nil이면 학교 기본 정책, 값이 있으면 건별 판정)
+	CreditDecision     *SubstitutionCreditDecision `json:"creditDecision,omitempty"` // 대강 시수 인정 판정 근거 (서버 관리)
+	CreditHistory      []SubstitutionCreditChange  `json:"creditHistory,omitempty"`  // 대강 시수 인정 승인·변경 이력 (서버 관리)
+	LinkedSubstitutionID string               `json:"linkedSubstitutionId,omitempty"` // 보강(MAKEUP_CLASS)이 보충하는 시수 미인정 대강 요청 ID
+	MakeupLinkHistory    []MakeupLinkDecision `json:"makeupLinkHistory,omitempty"`    // 연결 대강의 인정 변경 시 보강 유지·취소 처리 이력 (서버 관리)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
 	ReviewedBy         string          `json:"reviewedBy"`
 	CreatedAt          string          `json:"createdAt"`

@@ -1,5 +1,6 @@
 import React from "react";
-import { Building2, CalendarRange, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import { Building2, CalendarRange, CheckCircle2, Clock, Scale, Sparkles } from "lucide-react";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import { cloneCurriculumPreset, DAILY_LIMIT_PRESETS, getDailyLimitTotals } from "../../constants/curriculumPresets2022";
 import { apiFetch } from "../../events/eventStore";
 import BellScheduleEditor from "../timetable/BellScheduleEditor";
@@ -50,8 +51,21 @@ const HIGH_BELLS = [
 ];
 
 // Step1SchoolBellPanel은 1단계(학교명·학교급·학년도/학기·교시별 일과시간) 설정 패널입니다.
-export default function Step1SchoolBellPanel({ serverUrl, user, config, onChangeConfig, bellSchedule, onRefresh, onNotify }) {
+export default function Step1SchoolBellPanel({
+  serverUrl,
+  user,
+  config,
+  savedCrossSubjectSubCredit = null,
+  onChangeConfig,
+  onOpenCreditPolicyPreview,
+  bellSchedule,
+  onRefresh,
+  onNotify,
+}) {
   const schoolLevel = config?.schoolLevel === "MIDDLE" ? "MIDDLE" : "HIGH";
+  const creditPolicyChanged =
+    typeof savedCrossSubjectSubCredit === "boolean" &&
+    Boolean(config?.crossSubjectSubCredit) !== savedCrossSubjectSubCredit;
 
   const handleApplyLevelBell = async (targetLevel) => {
     const preset = targetLevel === "MIDDLE" ? MIDDLE_BELLS : HIGH_BELLS;
@@ -263,26 +277,48 @@ export default function Step1SchoolBellPanel({ serverUrl, user, config, onChange
 
         <div className="surface-flat" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
           <div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b" }}>결보강 대강 시수 인정 기준 (선택)</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1e293b", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span>결보강 대강 시수 인정 기준 (선택)</span>
+              <HelpTip
+                label="타교과 대강 시수 인정 기준 변경"
+                text="기준을 바꾸면 저장 시 기존 일반 기준 대강의 영향 건을 먼저 확인합니다. 각 건마다 기존 결과 보존 또는 새 기준 소급 적용을 선택할 수 있으며, 이미 보충완료·관련 보충이 있는 건은 소급 인정이 차단됩니다."
+              />
+              {creditPolicyChanged && (
+                <span className="badge badge-amber">
+                  변경 예정: {savedCrossSubjectSubCredit ? "인정 → 미인정" : "미인정 → 인정"}
+                </span>
+              )}
+            </div>
             <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
               학교 내규에 따라 타교과 교사의 대강 수업을 원 교과 시수로 인정할지 선택합니다.
             </div>
           </div>
-          <div className="segmented-control" role="group" aria-label="대강 시수 인정 정책">
-            <button
-              type="button"
-              className={`segmented-btn ${!config.crossSubjectSubCredit ? "active" : ""}`}
-              onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: false })}
-            >
-              같은 교과만 인정 (타교과 미인정)
-            </button>
-            <button
-              type="button"
-              className={`segmented-btn ${config.crossSubjectSubCredit ? "active" : ""}`}
-              onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: true })}
-            >
-              타교과 대강도 시수 인정
-            </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div className="segmented-control" role="group" aria-label="대강 시수 인정 정책">
+              <button
+                type="button"
+                className={`segmented-btn ${!config.crossSubjectSubCredit ? "active" : ""}`}
+                onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: false })}
+              >
+                같은 교과만 인정 (타교과 미인정)
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${config.crossSubjectSubCredit ? "active" : ""}`}
+                onClick={() => onChangeConfig({ ...config, crossSubjectSubCredit: true })}
+              >
+                타교과 대강도 시수 인정
+              </button>
+            </div>
+            {creditPolicyChanged && onOpenCreditPolicyPreview && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => onOpenCreditPolicyPreview()}
+              >
+                <Scale size={13} /> 영향 미리보기 · 저장
+              </button>
+            )}
           </div>
         </div>
 

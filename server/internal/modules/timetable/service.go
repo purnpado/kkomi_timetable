@@ -92,6 +92,11 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 		req.SourceDate = req.TargetDate
 	}
 	req.Status = protocol.StatusStaging
+	// 시수 인정 판정은 일과계 승인 시 서버가 기록하므로 신청 단계의 값은 받지 않음
+	req.SameSubjectSub, req.CreditDecision, req.CreditHistory, req.MakeupLinkHistory = nil, nil, nil, nil
+	if err := s.validateMakeupOnSubmit(&req); err != nil {
+		return req, err
+	}
 	if req.CreatedAt == "" {
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
@@ -160,6 +165,11 @@ func (s *Service) CommitRequest(requestID, reviewerName string, approve bool, re
 
 // CommitRequestWithOptions는 참여 교사 전원 동의 여부를 검증하고, 미동의 시 일과계 예외 확정(사유 필수)을 동일 트랜잭션에 원자적으로 기록합니다.
 func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string) (*protocol.TimetableChangeRequest, error) {
+	return s.CommitRequestWithCredit(requestID, reviewerID, reviewerName, approve, rejectReason, forceApprove, forceApproveReason, nil)
+}
+
+// CommitRequestWithCredit은 CommitRequestWithOptions에 대강 건별 시수 인정 판정(credit, nil이면 현재 판정 유지)을 더해 같은 트랜잭션에 기록합니다.
+func (s *Service) CommitRequestWithCredit(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput) (*protocol.TimetableChangeRequest, error) {
 	var target *protocol.TimetableChangeRequest
 	cellsChanged := false
 
@@ -185,6 +195,13 @@ func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName s
 			return nil
 		}
 
+		// 보강은 승인 시점에 날짜·교시 충돌과 대강 연결 조건(미인정 대강·학급·과목·중복·수동 보충완료 없음)을 다시 확인
+		if lErr := checkMakeupSlotTx(tx, *loaded); lErr != nil {
+			return lErr
+		}
+		if lErr := checkMakeupLinkTx(tx, *loaded, true); lErr != nil {
+			return lErr
+		}
 		participants := CollectParticipantTeacherIDs(*loaded)
 		if len(participants) > 0 && !loaded.PartnerAgreed {
 			if !forceApprove {
@@ -198,7 +215,8 @@ func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName s
 			loaded.ForceApproveReason = trimmedForceReason
 		}
 
-		if loaded.RequestType != "CROSS_WEEK_SWAP" && loaded.Scope != "DATE_ONLY" {
+		// 보강(MAKEUP_CLASS)은 범위(Scope) 값과 관계없이 정규 시간표를 영구 변경하지 않음(주차 시간표에만 표시)
+		if loaded.RequestType != "CROSS_WEEK_SWAP" && loaded.Scope != "DATE_ONLY" && !isMakeupRequest(*loaded) {
 			if locked, wf := isWorkflowLockedTx(tx); locked {
 				return fmt.Errorf("정규 시간표가 '%s'에 의해 최종 확정(잠금)되어 영구 수정할 수 없습니다. 일회성(주차 한정) 변경을 이용해 주세요", wf.LockedBy)
 			}
@@ -221,6 +239,23 @@ func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName s
 				return uErr
 			}
 			cellsChanged = changed
+		}
+
+		if IsSubstitutionCreditTarget(*loaded) {
+			tMapC, cross, cErr := loadCreditContextTx(tx)
+			if cErr != nil {
+				return cErr
+			}
+			// 입력이 없으면 기존 판정(대개 학교 기본 정책)을 승인 이력으로 남김
+			input := protocol.SubstitutionCreditInput{Mode: substitutionCreditMode(*loaded)}
+			if credit != nil {
+				input = *credit
+			}
+			if aErr := applySubstitutionCredit(loaded, input, protocol.SubstitutionCreditStageApproval, reviewerID, reviewerName, tMapC, cross, credit != nil); aErr != nil {
+				return aErr
+			}
+		} else if credit != nil && strings.TrimSpace(credit.Mode) != "" {
+			return fmt.Errorf("대강 교사가 지정된 대강 신청만 시수 인정 여부를 정할 수 있습니다")
 		}
 
 		if loaded.PartnerID != "" && isSubstitutionType(loaded.RequestType) {

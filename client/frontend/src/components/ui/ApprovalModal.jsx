@@ -2,6 +2,16 @@ import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
 import { getRequestParticipants } from "./PartnerAgreementBanner";
+import SubstitutionCreditSelector from "../../features/timetable/SubstitutionCreditSelector";
+import {
+  autoSameSubjectSubstitution,
+  CREDIT_MODE_DEFAULT,
+  CREDIT_STAGE_APPROVAL,
+  getDefaultSubstitutionCredit,
+  getOriginalTeacherId,
+  isSubstitutionCreditTarget,
+  validateSubstitutionCreditInput,
+} from "../../features/timetable/substitutionCreditUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const REJECT_CHIPS = ["동시간대 시간표 충돌", "학년 행사 중복", "담임교사 협의 필요", "연강 제한 초과"];
@@ -12,7 +22,10 @@ const REQUEST_TYPE_LABELS = {
   TRIANGLE: "삼각 연쇄 교환",
   QUAD: "사각 연쇄 교환",
   CHAIN_SWAP: "연쇄 교환",
-  SUBSTITUTE: "보강(대타)",
+  SUBSTITUTE: "대강(보강)",
+  ABSENCE_SUBSTITUTE: "결근 대강",
+  EXTERNAL_TRIP: "외부감독 대강",
+  EVENT_TRIP: "행사출장 대강",
   CROSS_WEEK_SWAP: "다른 주 교환",
   BLOCK_MOVE: "블록 통째 이동",
   BLOCK_SWAP: "블록 통째 맞교환",
@@ -32,16 +45,20 @@ function formatSlot(day, period, dateStr) {
 // ApprovalModal은 시간표 담당교사가 대기열(STAGING) 요청의 변경 전/후 또는
 // 3인 이상(삼각·사각) 전체 연쇄 경로(1~4단계)와 참여 교사별 개별 동의 배지를 확인하고
 // [최종 선택(서버 반영)] 또는 연속 승인을 수행하는 Radix Dialog 모달입니다.
-export default function ApprovalModal({ open, onOpenChange, queue, currentIndex, teachersMap = {}, onCommit }) {
+export default function ApprovalModal({ open, onOpenChange, queue, currentIndex, teachersMap = {}, schoolConfig = null, onCommit }) {
   const [rejectReason, setRejectReason] = useState("");
   const [forceApprove, setForceApprove] = useState(false);
   const [forceApproveReason, setForceApproveReason] = useState("");
+  const [creditMode, setCreditMode] = useState(CREDIT_MODE_DEFAULT);
+  const [creditReason, setCreditReason] = useState("");
   const item = queue && queue.length > 0 ? queue[Math.min(currentIndex, queue.length - 1)] : null;
 
   useEffect(() => {
     setRejectReason("");
     setForceApprove(false);
     setForceApproveReason("");
+    setCreditMode(CREDIT_MODE_DEFAULT);
+    setCreditReason("");
   }, [item?.id, open]);
 
   if (!item) return null;
@@ -53,8 +70,20 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const participants = getRequestParticipants(item, teachersMap);
   const agreedCount = participants.filter((p) => p.agreed).length;
   const needsForceApprove = participants.length > 0 && !item.partnerAgreed;
-  const canApprove = !needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0);
-  const approveOpts = needsForceApprove ? { forceApprove: true, forceApproveReason: forceApproveReason.trim() } : undefined;
+  const isSubTarget = isSubstitutionCreditTarget(item);
+  const crossSubjectSubCredit = Boolean(schoolConfig?.crossSubjectSubCredit);
+  const sameSubject = isSubTarget ? autoSameSubjectSubstitution(item, teachersMap) : true;
+  const defaultCredited = isSubTarget ? getDefaultSubstitutionCredit(item, teachersMap, crossSubjectSubCredit) : true;
+  const creditValidation = isSubTarget
+    ? validateSubstitutionCreditInput({ mode: creditMode, reason: creditReason, defaultCredited, stage: CREDIT_STAGE_APPROVAL })
+    : { valid: true };
+  const canApprove = (!needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0)) && creditValidation.valid;
+  const approveOpts = {
+    ...(needsForceApprove ? { forceApprove: true, forceApproveReason: forceApproveReason.trim() } : {}),
+    ...(isSubTarget ? { creditMode, creditReason: creditReason.trim() } : {}),
+  };
+  const originalTeacherId = getOriginalTeacherId(item);
+  const originalTeacherName = teachersMap[originalTeacherId]?.name || item.requesterName;
 
   const getTeacherAgreeBadge = (teacherId) => {
     if (!teacherId) return null;
@@ -201,7 +230,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>변경 전 (원 시간표)</div>
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
                   <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
-                  <div style={{ fontSize: 14, marginTop: 4 }}>{src.subject} ({item.requesterName})</div>
+                  <div style={{ fontSize: 14, marginTop: 4 }}>{src.subject} ({originalTeacherName})</div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
                 </div>
               </div>
@@ -220,6 +249,21 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {isSubTarget && (
+            <div style={{ marginBottom: 14 }}>
+              <SubstitutionCreditSelector
+                stage={CREDIT_STAGE_APPROVAL}
+                sameSubject={sameSubject}
+                defaultCredited={defaultCredited}
+                crossSubjectSubCredit={crossSubjectSubCredit}
+                mode={creditMode}
+                reason={creditReason}
+                onChangeMode={setCreditMode}
+                onChangeReason={setCreditReason}
+              />
             </div>
           )}
 

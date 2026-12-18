@@ -301,6 +301,7 @@ export default function TimetableView({
           approvedList={approvedList}
           teachersMap={teachersMap}
           partnerTeachers={partnerTeachers}
+          schoolConfig={schoolConfig}
           reqType={reqType}
           setReqType={setReqType}
           sourceId={sourceId}
@@ -319,7 +320,7 @@ export default function TimetableView({
         />
       ) : subTab === "ledger" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SemesterLedgerPanel serverUrl={serverUrl} user={user} schoolConfig={schoolConfig} onNotify={onNotify} />
+          <SemesterLedgerPanel serverUrl={serverUrl} user={user} schoolConfig={schoolConfig} requests={requests} onNotify={onNotify} />
           <TimetableRequestAndNEISPanel
             mode="neis"
             serverUrl={serverUrl}

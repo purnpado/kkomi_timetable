@@ -5,7 +5,16 @@ import RoleMatrixPanel from "../admin-remote/RoleMatrixPanel";
 import { DepartmentPlacementBoard, HomeroomPlacementBoard, SpecialRoomPlacementBoard } from "./Step5PlacementBoards";
 
 // Step5PlacementPanel은 5단계(생성된 교직원 카드를 학급 담임·특별실 담당·업무부서로 드래그 앤 드롭/클릭 배치 및 시스템 권한 설정) 허브입니다.
-export default function Step5PlacementPanel({ serverUrl, user, config, teachers = [], onChangeConfig, onRefresh, onNotify }) {
+export default function Step5PlacementPanel({
+  serverUrl,
+  user,
+  config,
+  savedCrossSubjectSubCredit = null,
+  teachers = [],
+  onChangeConfig,
+  onRefresh,
+  onNotify,
+}) {
   const [boardTab, setBoardTab] = useState("homeroom"); // homeroom | rooms | departments | roles
   const [searchQuery, setSearchQuery] = useState("");
   const [onlyUnassigned, setOnlyUnassigned] = useState(false);
@@ -117,11 +126,17 @@ export default function Step5PlacementPanel({ serverUrl, user, config, teachers 
 
   const persistRooms = async (nextRooms, toastTitle, toastMsg) => {
     const nextConfig = { ...config, specialRooms: nextRooms };
+    // 1단계에서 타교과 대강 인정 기준을 아직 저장하지 않은 상태라면, 특별실 저장 시 409 충돌이나 의도치 않은 기준 반영을 막습니다.
+    const serverPayload =
+      typeof savedCrossSubjectSubCredit === "boolean" &&
+      Boolean(nextConfig.crossSubjectSubCredit) !== savedCrossSubjectSubCredit
+        ? { ...nextConfig, crossSubjectSubCredit: savedCrossSubjectSubCredit }
+        : nextConfig;
     onChangeConfig(nextConfig, { alreadySaved: true });
     try {
       await apiFetch(serverUrl, "/api/timetable/config", user.id, {
         method: "POST",
-        body: JSON.stringify(nextConfig),
+        body: JSON.stringify(serverPayload),
       });
       if (toastTitle) onNotify(toastTitle, toastMsg);
       await onRefresh?.();

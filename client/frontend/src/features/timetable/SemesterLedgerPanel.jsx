@@ -5,7 +5,7 @@ import { apiFetch, hasRole } from "../../events/eventStore";
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
 // SemesterLedgerPanel은 학기당 과목별 필수 시수 확보 원장 및 미보충 행사/결강 부채 잔고를 관리합니다.
-export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = null, onNotify }) {
+export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = null, requests = null, onNotify }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [report, setReport] = useState(null);
   const [cfg, setCfg] = useState({ semesterName: "2026학년도 1학기", totalWeeks: 17, minRatioPct: 95, includeCurrent: true });
@@ -54,7 +54,7 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
     }
   };
 
-  useEffect(() => { loadLedger(); }, [serverUrl, user?.id]);
+  useEffect(() => { loadLedger(); }, [serverUrl, user?.id, requests]);
 
   const handleSaveConfig = async (e) => {
     e.preventDefault();
@@ -136,7 +136,14 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
           </div>
           <div className="card" style={{ padding: 12, background: "#fff9db" }}>
             <div style={{ fontSize: 11.5, color: "#b86e00" }}>미해결 부채 항목</div>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "#b86e00" }}>{summary.unresolvedDebtCount || 0}건</div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 20, fontWeight: 700, color: "#b86e00", fontVariantNumeric: "tabular-nums" }}>{summary.unresolvedDebtCount || 0}건</span>
+              {summary.creditOverrideCount > 0 && (
+                <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  대강 예외 판정 {summary.creditOverrideCount}건
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>

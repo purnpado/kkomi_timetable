@@ -2,10 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/timetable"
 )
 
 func (a *ServerApp) handleExploreSwaps(w http.ResponseWriter, r *http.Request) {
@@ -299,6 +301,10 @@ func (a *ServerApp) handleSemesterLedgerDebt(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := a.Timetable.SetMakeupDebtResolved(body.DebtID, body.Resolved); err != nil {
+		if errors.Is(err, timetable.ErrMakeupDebtResolveConflict) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

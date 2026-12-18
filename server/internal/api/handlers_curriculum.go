@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -34,6 +35,10 @@ func (a *ServerApp) handleSchoolConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		saved, err := a.Timetable.SaveSchoolConfig(cfg)
+		if errors.Is(err, timetable.ErrCreditPolicyChoiceRequired) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

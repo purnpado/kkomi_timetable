@@ -246,6 +246,9 @@ type SemesterLedgerRow struct {
 	DeficitHours int    `json:"deficitHours"` // 부족 시수 (양수면 미보충 필요)
 	AchievedPct  int    `json:"achievedPct"`
 	Status       string `json:"status"` // "충족", "주의", "미달"
+	// 인정으로 바뀐 대강에 연결되어 유지된 보강(추가 시수)의 예정·실시 구분. AddedHours에 이미 포함된 값의 내역입니다
+	ExtraMakeupPlannedHours int `json:"extraMakeupPlannedHours"`
+	ExtraMakeupDoneHours    int `json:"extraMakeupDoneHours"`
 }
 
 // MakeupDebtItem은 행사·결강으로 발생하여 보강이 필요한 미보충 수업 부채 항목입니다.
@@ -261,6 +264,8 @@ type MakeupDebtItem struct {
 	TeacherName string `json:"teacherName"`
 	Reason      string `json:"reason"`
 	Status      string `json:"status"` // "UNRESOLVED", "RESOLVED"
+	// 이 결손(시수 미인정 대강)에 연결된 승인 보강 ID(참고 정보, 상태 판정에는 쓰지 않음)
+	LinkedMakeupIDs []string `json:"linkedMakeupIds,omitempty"`
 }
 
 // TeacherMakeupBalance는 교사별 결강(차감)·대강/보강(가산) 순보강 부채 잔고입니다.

@@ -246,7 +246,11 @@ export default function App() {
     try {
       await apiFetch(serverUrl, "/api/timetable/commit", user.id, {
         method: "POST",
-        body: JSON.stringify({ requestId, approve, rejectReason, forceApprove: Boolean(opts.forceApprove), forceApproveReason: opts.forceApproveReason || "" }),
+        body: JSON.stringify({
+          requestId, approve, rejectReason,
+          forceApprove: Boolean(opts.forceApprove), forceApproveReason: opts.forceApproveReason || "",
+          ...(approve && opts.creditMode ? { creditMode: opts.creditMode, creditReason: opts.creditReason || "" } : {}),
+        }),
       });
       pushToast(approve ? "서버 최종 반영 완료" : "요청 반려", "변경 내역이 마스터 DB에 처리되었습니다.");
       await refreshAll();
@@ -465,6 +469,7 @@ export default function App() {
           queue={pendingQueue}
           currentIndex={approvalIndex}
           teachersMap={teachersMap}
+          schoolConfig={summary?.schoolConfig}
           onCommit={handleCommitApproval}
         />
         <CommandPalette
