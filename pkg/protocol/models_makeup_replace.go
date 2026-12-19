@@ -27,6 +27,9 @@ const (
 // MakeupSurplusBasisManual은 여유 시수를 서버가 산정하지 않고 일과계 확인으로 대신한다는 표시입니다.
 const MakeupSurplusBasisManual = "MANUAL"
 
+// MakeupSurplusBasisProjected는 편제 주당 시수 × 학기 기준 주수와 확정 일정·시간표로 예상 여유를 계산했다는 표시입니다.
+const MakeupSurplusBasisProjected = "PROJECTED"
+
 // MakeupDonorSurplusInput은 수업 대체형 보강 승인 시 일과계가 남기는 내어주는 과목의 여유 확인 입력입니다.
 type MakeupDonorSurplusInput struct {
 	DonorSurplusConfirmed bool   `json:"donorSurplusConfirmed,omitempty"` // 내어주는 과목에 시수 여유가 있음을 담당자가 확인
@@ -52,6 +55,9 @@ type MakeupReplaceCandidate struct {
 	ClassName       string        `json:"className"`
 	Lesson          TimetableCell `json:"lesson"`          // 실제 날짜의 원수업(기존 변경 반영)
 	DonorTeacherIDs []string      `json:"donorTeacherIds"` // 수업을 내어주는 교사(동의 대상)
-	SurplusBasis    string        `json:"surplusBasis"`    // MANUAL
+	ProjectedHours  *int          `json:"projectedHours,omitempty"`
+	TargetHours     *int          `json:"targetHours,omitempty"`
+	SurplusHours    *int          `json:"surplusHours,omitempty"`
+	SurplusBasis    string        `json:"surplusBasis"`    // MANUAL 또는 PROJECTED
 	PendingRequests []string      `json:"pendingRequests"` // 같은 학급·교시에 대기 중인 다른 보강 신청 ID(승인 시 하나만 반영)
 }

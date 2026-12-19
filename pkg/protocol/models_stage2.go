@@ -229,6 +229,11 @@ type SemesterLedgerConfig struct {
 	TotalWeeks     int    `json:"totalWeeks"`     // 기준 수업 주수 (기본 17주)
 	MinRatioPct    int    `json:"minRatioPct"`    // 최소 확보율 경고 기준 (기본 95%)
 	IncludeCurrent bool   `json:"includeCurrent"` // 현재 일일/주차 변동 포함 여부
+	// 학기별 기준 주수(키 1·2). 비어 있거나 0인 학기는 TotalWeeks(공통, 기본 17주)를 그대로 씁니다.
+	SemesterWeeks map[int]int `json:"semesterWeeks,omitempty"`
+	// 응답 전용(저장 무시): 학교 설정의 현재 학기와 그 학기에 실제 적용되는 기준 주수
+	ActiveSemester int `json:"activeSemester,omitempty"`
+	EffectiveWeeks int `json:"effectiveWeeks,omitempty"`
 }
 
 // SemesterLedgerRow는 학급·과목별 학기 목표 시수 대비 실제 확보 시수 행입니다.

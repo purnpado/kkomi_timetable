@@ -15,38 +15,7 @@ type resolvedDebtRecord struct {
 	Resolved bool   `json:"resolved"`
 }
 
-// GetSemesterLedgerConfig는 학기 시수 원장 기준(총 수업 주수, 최소 확보율 경고치)을 반환합니다.
-func (s *Service) GetSemesterLedgerConfig() (protocol.SemesterLedgerConfig, error) {
-	loaded, err := database.LoadRecord[protocol.SemesterLedgerConfig](s.store, "semester_ledger_config", "default")
-	if err == nil && loaded != nil && loaded.TotalWeeks > 0 {
-		return *loaded, nil
-	}
-	return protocol.SemesterLedgerConfig{
-		ID:             "default",
-		SemesterName:   "2026학년도 1학기",
-		TotalWeeks:     17,
-		MinRatioPct:    95,
-		IncludeCurrent: true,
-	}, nil
-}
-
-// SaveSemesterLedgerConfig는 학기 시수 원장 기준을 저장합니다.
-func (s *Service) SaveSemesterLedgerConfig(cfg protocol.SemesterLedgerConfig) (protocol.SemesterLedgerConfig, error) {
-	cfg.ID = "default"
-	if strings.TrimSpace(cfg.SemesterName) == "" {
-		cfg.SemesterName = "2026학년도 1학기"
-	}
-	if cfg.TotalWeeks < 1 {
-		cfg.TotalWeeks = 17
-	}
-	if cfg.MinRatioPct <= 0 || cfg.MinRatioPct > 100 {
-		cfg.MinRatioPct = 95
-	}
-	if err := s.store.SaveRecord("semester_ledger_config", cfg.ID, cfg); err != nil {
-		return cfg, err
-	}
-	return cfg, nil
-}
+// 학기 시수 원장 기준 설정 조회·저장은 ledger_config.go에 있습니다.
 
 // SetMakeupDebtResolved는 makeup_slot.go에 있습니다(연결 보강과의 이중 집계 방지 검증 포함).
 
@@ -94,7 +63,7 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		row.WeeklyHours++
 	}
 	for _, row := range rowAcc {
-		row.TargetHours = row.WeeklyHours * cfg.TotalWeeks
+		row.TargetHours = row.WeeklyHours * cfg.EffectiveWeeks // 현재 학기 기준 주수(학기별 값 → 공통 값 → 17주)
 	}
 
 	balMap := make(map[string]*protocol.TeacherMakeupBalance)

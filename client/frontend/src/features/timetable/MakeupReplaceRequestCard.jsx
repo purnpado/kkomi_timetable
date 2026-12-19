@@ -12,7 +12,6 @@ import {
   getMakeupReplaceParticipantIds,
   MAKEUP_MODE_REPLACE_LESSON,
   MAKEUP_REQUEST_TYPE,
-  MAKEUP_SURPLUS_BASIS_MANUAL,
   validateCandidateQuery,
   validateDonorSurplusInput,
 } from "./makeupReplaceUtils";
@@ -210,7 +209,7 @@ export default function MakeupReplaceRequestCard({
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <h3 style={{ margin: 0, fontSize: 15 }}>수업 대체형 보강 신청 (공강 × 학급 원수업)</h3>
           <span className="badge badge-blue">REPLACE_LESSON</span>
-          <span className="badge badge-amber">여유 시수 자동 계산 불가</span>
+          <span className="badge badge-amber">예상 시수 확인</span>
           <HelpTip
             label="수업 대체형 보강 절차"
             text="보강 교사의 공강 시간에 대상 학급의 실제 원수업을 보강 과목으로 바꿉니다(해당 날짜 한정). 일반 교사는 보강 교사 또는 내어주는 교사 본인만 신청할 수 있으며, 상대 교사 동의 후 일과계가 여유 시수를 수동 확인해 승인합니다."
@@ -220,12 +219,12 @@ export default function MakeupReplaceRequestCard({
 
       <AlertBox
         tone="amber"
-        title="여유 시수 자동 계산 미지원 안내"
+        title="예상 시수 확인 안내"
         items={[
           {
-            badge: `기준: 수동 확인(${MAKEUP_SURPLUS_BASIS_MANUAL})`,
+            badge: "일과계 최종 확인",
             tone: "amber",
-            message: "후보 목록은 보강 교사 공강과 학급 실제 원수업만 대조하며 여유 시수 추정값을 계산하지 않습니다. 내어줄 과목의 시수 여유는 신청자와 일과계가 직접 확인해야 합니다.",
+            message: "예상 시수는 확정된 일정과 편제 기준을 바탕으로 표시합니다. 계산에 필요한 정보가 부족하면 수동 확인으로 표시하며, 승인 시 일과계가 여유를 최종 확인합니다.",
           },
         ]}
       />
@@ -265,9 +264,9 @@ export default function MakeupReplaceRequestCard({
           <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700, color: "#475569" }}>
             조회 기간 (최대 62일)
             <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              <input className="input" type="date" style={{ minWidth: 0 }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <input className="input" type="date" aria-label="후보 조회 시작일" style={{ minWidth: 0 }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
               <span>~</span>
-              <input className="input" type="date" style={{ minWidth: 0 }} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <input className="input" type="date" aria-label="후보 조회 종료일" style={{ minWidth: 0 }} value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
           </div>
         </div>
@@ -304,7 +303,7 @@ export default function MakeupReplaceRequestCard({
               선택한 기간에 보강 교사 공강과 겹치는 대체 가능 원수업이 없습니다. 날짜 범위나 대상 학급을 조정해 다시 조회해 보세요.
             </div>
           ) : (
-            <div style={{ maxHeight: 240, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+            <div style={{ maxHeight: 240, overflowY: "auto", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
               <table className="table">
                 <thead>
                   <tr>
@@ -326,6 +325,7 @@ export default function MakeupReplaceRequestCard({
                       userId: user?.id,
                       isAdmin,
                     });
+                    const noSurplus = c.surplusBasis === "PROJECTED" && Number.isInteger(c.surplusHours) && c.surplusHours <= 0;
                     const donorNames = formatTeacherNames(c.donorTeacherIds, teachersMap);
                     const pendingLen = Array.isArray(c.pendingRequests) ? c.pendingRequests.length : 0;
                     return (
@@ -339,15 +339,23 @@ export default function MakeupReplaceRequestCard({
                         </td>
                         <td>{donorNames}</td>
                         <td>
-                          <span className="badge badge-amber">수동 확인 ({c.surplusBasis || MAKEUP_SURPLUS_BASIS_MANUAL})</span>
+                          {c.surplusBasis === "PROJECTED" && Number.isInteger(c.surplusHours) ? (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontVariantNumeric: "tabular-nums" }}>
+                              <span className={`badge ${c.surplusHours > 0 ? "badge-green" : "badge-amber"}`}>{c.surplusHours > 0 ? "여유" : c.surplusHours === 0 ? "여유 없음" : "부족"} {c.surplusHours > 0 ? "+" : ""}{c.surplusHours}시간</span>
+                              <span style={{ fontSize: 12 }}>예상 {c.projectedHours} / 기준 {c.targetHours}시간 · 확인 필요</span>
+                            </div>
+                          ) : (
+                            <span className="badge badge-amber">수동 확인 필요</span>
+                          )}
                         </td>
                         <td style={{ fontVariantNumeric: "tabular-nums" }}>
                           {pendingLen > 0 ? <span className="badge badge-amber">대기 {pendingLen}건</span> : <span style={{ color: "#94a3b8", fontSize: 12 }}>없음</span>}
                         </td>
                         <td>
-                          {eligible ? (
+                          {eligible && !noSurplus ? (
                             <button
                               type="button"
+                              aria-pressed={active}
                               className={`btn btn-sm ${active ? "btn-primary" : ""}`}
                               onClick={() => {
                                 setSelectedKey(key);
@@ -358,7 +366,7 @@ export default function MakeupReplaceRequestCard({
                               {active ? <><CheckCircle2 size={12} /> 선택됨</> : "선택"}
                             </button>
                           ) : (
-                            <span className="badge badge-gray" title="일반 교사는 보강 교사 또는 내어주는 교사 본인일 때만 신청할 수 있습니다">권한 없음</span>
+                            <span className="badge badge-gray">{noSurplus ? "여유 부족 · 선택 불가" : "권한 없음"}</span>
                           )}
                         </td>
                       </tr>

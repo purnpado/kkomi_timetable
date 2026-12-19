@@ -13,7 +13,16 @@ import (
 // TestMakeupReplaceLessonAPI는 수업 대체형 보강의 일반 교사 신청(동의 값 무시·권한 403)·후보 조회·
 // 상대 교사 동의·일과계 승인(여유 확인 없으면 409)·주차 시간표 반영과 일과계 즉시 반영 거부를 API로 검증합니다.
 func TestMakeupReplaceLessonAPI(t *testing.T) {
-	_, h := newTestServerApp(t)
+	app, h := newTestServerApp(t)
+	// 이 검증은 편제·학기 미입력 시 수동 확인 경로를 사용합니다.
+	cfg, err := app.Timetable.GetSchoolConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Semester1Start, cfg.Semester1End, cfg.Semester2Start, cfg.Semester2End = "", "", "", ""
+	if err := app.Store.SaveRecord("school_configs", "default", cfg); err != nil {
+		t.Fatal(err)
+	}
 	tokMth := loginForToken(t, h, "t07", "1234")     // 보강 교사(조수학)
 	tokDonor := loginForToken(t, h, "event", "1234") // 1-1반 월 2교시 사회 담당(정행사, t05)
 	tokAdmin := loginForToken(t, h, "timetable", "1234")

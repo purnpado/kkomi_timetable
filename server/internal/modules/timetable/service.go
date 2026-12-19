@@ -217,6 +217,9 @@ func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, 
 		if lErr := checkMakeupOverwriteTx(tx, *loaded); lErr != nil { // 승인된 보강을 덮거나 무시하는 일회성 변경 거부
 			return lErr
 		}
+		if lErr := checkProjectedSurplusTx(tx, *loaded); lErr != nil {
+			return lErr
+		}
 		if lErr := confirmDonorSurplus(loaded, surplus, reviewerID, reviewerName, loaded.CommittedAt); lErr != nil {
 			return lErr
 		}

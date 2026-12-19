@@ -3,7 +3,6 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck } from "lucide-react";
 import { HelpTip } from "../../components/ui/SmartVisualKit";
 import {
   DONOR_SURPLUS_NOTE_CHIPS,
-  MAKEUP_SURPLUS_BASIS_MANUAL,
   validateDonorSurplusInput,
 } from "./makeupReplaceUtils";
 
@@ -39,12 +38,12 @@ export default function MakeupDonorSurplusBox({
           <span>내어주는 과목 여유 시수 확인</span>
           <HelpTip
             label="여유 시수 수동 확인 기준"
-            text="교육과정 편제·학사일정 기반 여유 시수 자동 계산 기준이 아직 확정되지 않아 서버가 추정값을 제공하지 않습니다. 일과계 담당자가 확인 후 근거를 남기면 요청에 영구 기록됩니다."
+            text="예상 시수가 제공된 경우에도 일과계 담당자가 최신 일정을 확인하고 근거를 남깁니다."
           />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
           <span className="badge badge-amber">
-            <AlertTriangle size={11} /> 자동 계산 불가 · 수동 확인 필수
+            <AlertTriangle size={11} /> 일과계 확인 필수
           </span>
           <span className={`badge ${validation.valid ? "badge-green" : "badge-red"}`}>
             {validation.valid ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
@@ -71,7 +70,7 @@ export default function MakeupDonorSurplusBox({
         <span style={{ color: "#cbd5e1" }}>|</span>
         <span className="badge badge-blue">{className ? `${className}반` : "-"} {donorSubject || "-"}</span>
         {donorTeacherNames && <span className="badge badge-gray">담당: {donorTeacherNames}</span>}
-        <span className="badge badge-amber">판정 방식: 수동 확인({MAKEUP_SURPLUS_BASIS_MANUAL})</span>
+        <span className="badge badge-amber">판정 방식: 일과계 확인</span>
       </div>
 
       <label

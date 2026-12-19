@@ -60,6 +60,13 @@ func (s *Service) FindMakeupReplaceCandidates(teacherID, className, subject, fro
 			pending[key] = append(pending[key], rq.ID)
 		}
 	}
+	// 학기 설정과 편제가 완전하고 조회 기간이 한 학기 안에 있을 때만 예상 시수를 표시합니다(기준 주수는 그 학기 값).
+	school, _ := s.GetSchoolConfig()
+	ledgerConfig, _ := s.GetSemesterLedgerConfig()
+	fromSem, _, _, fromOK := semesterWindow(school, fromDate)
+	toSem, _, _, toOK := semesterWindow(school, toDate)
+	projectionOK := fromOK && toOK && fromSem == toSem
+	cache := projectionCache{}
 	out := []protocol.MakeupReplaceCandidate{}
 	weeks := map[string][]protocol.TimetableCell{}
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
@@ -97,10 +104,18 @@ func (s *Service) FindMakeupReplaceCandidates(teacherID, className, subject, fro
 			if ids == nil {
 				ids = []string{}
 			}
-			out = append(out, protocol.MakeupReplaceCandidate{
+			candidate := protocol.MakeupReplaceCandidate{
 				Date: date, DayOfWeek: wd, Period: p, ClassName: className, Lesson: orig,
 				DonorTeacherIDs: protocol.AllCellTeachers(orig), SurplusBasis: protocol.MakeupSurplusBasisManual, PendingRequests: ids,
-			})
+			}
+			if projectionOK {
+				if p := projectDonorSurplus(cache, school, ledgerConfig, date, className, orig.Grade, orig.Subject, baseCells, tMap, reqs, events); p.OK {
+					value, target, surplus := p.Projected, p.Target, p.Projected-p.Target
+					candidate.ProjectedHours, candidate.TargetHours, candidate.SurplusHours = &value, &target, &surplus
+					candidate.SurplusBasis = protocol.MakeupSurplusBasisProjected
+				}
+			}
+			out = append(out, candidate)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
