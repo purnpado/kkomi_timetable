@@ -259,6 +259,11 @@ type SemesterLedgerRow struct {
 	DonatedDoneHours    int `json:"donatedDoneHours"`
 	// 승인됐지만 원수업 변경·행사·다른 변경으로 실제 시간표에 적용되지 못한(보류) 보강 건수. AddedHours·예정·실시에는 넣지 않습니다
 	HeldMakeupHours int `json:"heldMakeupHours"`
+	// 날짜 경과 후 일과계가 미실시로 정정한(NOT_HELD) 보강 건수. AddedHours·예정·실시에는 넣지 않습니다
+	NotHeldMakeupHours int `json:"notHeldMakeupHours"`
+	// 미실시로 정정된 수업 대체 보강이 내어받았던 원수업 건수(이 행 = 원수업 학급·과목). 실제 진행 여부가 미확정이라
+	// 원장 기존 계산(ActualHours)은 바꾸지 않고 확인이 필요한 건수로만 표시합니다
+	NotHeldSourceUncertainHours int `json:"notHeldSourceUncertainHours"`
 }
 
 // MakeupDebtItem은 행사·결강으로 발생하여 보강이 필요한 미보충 수업 부채 항목입니다.
@@ -296,4 +301,5 @@ type SemesterLedgerReport struct {
 	Debts           []MakeupDebtItem       `json:"debts"`
 	TeacherBalances []TeacherMakeupBalance `json:"teacherBalances"`
 	HeldMakeupIDs   []string               `json:"heldMakeupIds,omitempty"` // 승인됐지만 실제 시간표에 적용되지 못한(보류) 보강 요청 ID
+	NotHeldMakeupIDs []string              `json:"notHeldMakeupIds,omitempty"` // 사후 미실시로 정정된 보강 요청 ID
 }

@@ -51,6 +51,7 @@ func RedactSubstitutionCredit(reqs []protocol.TimetableChangeRequest, actorID st
 		}
 	}
 	redactMakeupLinkReasons(reqs, isAdmin)
+	redactNotHeldHistory(reqs, isAdmin) // 보강 미실시 정정 사유·처리자(makeup_not_held_policy.go)
 }
 
 // substitutionCreditMode는 저장된 건별 판정 값을 판정 방식으로 변환합니다.

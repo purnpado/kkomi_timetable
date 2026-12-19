@@ -44,6 +44,10 @@ func StatusLabel(st protocol.ApprovalStatus) string {
 		return "확정 반영"
 	case protocol.StatusRejected:
 		return "반려"
+	case protocol.StatusCancelled:
+		return "취소됨"
+	case protocol.StatusNotHeld:
+		return "미실시 정정"
 	default:
 		return string(st)
 	}

@@ -404,13 +404,15 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	annotateMakeupLinks(rows, debts, summary, reqs, tMap, crossSubjectCredit, cfg.IncludeCurrent, todayDate())
 	annotateReplaceMakeups(rows, summary, reqs, cfg.IncludeCurrent, todayDate())
 	heldIDs := annotateHeldMakeups(rows, summary, heldMakeups, cfg.IncludeCurrent)
+	notHeldIDs := annotateNotHeldMakeupsLedger(rows, summary, reqs, cfg.IncludeCurrent) // 사후 미실시 정정 건수(makeup_not_held.go)
 	return protocol.SemesterLedgerReport{
-		Config:          cfg,
-		Summary:         summary,
-		Rows:            rows,
-		Debts:           debts,
-		TeacherBalances: balances,
-		HeldMakeupIDs:   heldIDs,
+		Config:           cfg,
+		Summary:          summary,
+		Rows:             rows,
+		Debts:            debts,
+		TeacherBalances:  balances,
+		HeldMakeupIDs:    heldIDs,
+		NotHeldMakeupIDs: notHeldIDs,
 	}, nil
 }
 

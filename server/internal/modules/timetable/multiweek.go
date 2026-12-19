@@ -226,6 +226,7 @@ func buildEffectiveWeekCells(
 			applyDateOnlyChainOverlay(out, monStr, effDate, rq)
 		}
 	}
+	markNotHeldMakeupsInWeek(out, ordered, monStr, friStr) // 사후 미실시로 정정된 수업 대체 보강 표시(makeup_not_held.go)
 	return out
 }
 

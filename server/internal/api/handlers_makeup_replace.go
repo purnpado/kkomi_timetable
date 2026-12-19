@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -74,4 +75,37 @@ func (a *ServerApp) handleMakeupReplaceRecheck(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+// handleMakeupNotHeld는 승인된 보강의 사후 미실시 정정과 그 되돌리기를 처리합니다(일과계 전용).
+// POST {requestId, action: "NOT_HELD"(기본)|"RESTORE", reason(필수)} → MakeupNotHeldResult
+//   - NOT_HELD: 날짜가 지난(당일 제외) 승인 보강만. 상태가 NOT_HELD가 되어 원장·시간표 승인 보강 집계에서 빠집니다.
+//   - RESTORE: NOT_HELD 보강을 승인 상태로 복원(승인 때와 같은 충돌·대강 연결 검증, 실패 시 409).
+//
+// 오류: 사유·입력 누락 400, 권한 없음 403, 없는 신청 404, 상태·날짜·충돌 409.
+func (a *ServerApp) handleMakeupNotHeld(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin)
+	if !ok {
+		return
+	}
+	var body protocol.MakeupNotHeldInput
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	res, err := a.Timetable.CorrectMakeupNotHeld(body, actor.ID, actor.Name)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, res)
+	case errors.Is(err, timetable.ErrMakeupNotHeldConflict), errors.Is(err, timetable.ErrMakeupSlotConflict), errors.Is(err, timetable.ErrMakeupLinkInvalid):
+		writeError(w, http.StatusConflict, err.Error())
+	case strings.Contains(err.Error(), "찾을 수 없습니다"):
+		writeError(w, http.StatusNotFound, err.Error())
+	default:
+		writeError(w, http.StatusBadRequest, err.Error())
+	}
 }

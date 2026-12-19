@@ -144,6 +144,7 @@ export function buildLinkedMakeupActionsPayload(linkedMakeups, makeupActions = {
 export function formatMakeupStatusMeta(mk) {
   const status = String(mk?.status || "").toUpperCase();
   if (status === "CANCELLED") return { label: "취소됨", cls: "badge-gray" };
+  if (status === "NOT_HELD") return { label: "미실시 정정", cls: "badge-red" };
   if (status === "REJECTED") return { label: "반려됨", cls: "badge-red" };
   if (status === "STAGING") return { label: "승인 대기 · 실시 전", cls: "badge-amber" };
   if (status === "APPROVED") {

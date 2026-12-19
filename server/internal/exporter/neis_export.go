@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"bytes"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -42,12 +43,21 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 	f.SetActiveSheet(idx1)
 	_ = f.DeleteSheet("Sheet1")
 
-	h1 := []string{"학교명", "학년", "학급", "요일", "교시", "과목명", "나이스과목코드", "담당교사", "교실"}
+	h1 := []string{"학교명", "학년", "학급", "요일", "교시", "과목명", "나이스과목코드", "담당교사", "교실", "비고"}
 	writeHeaderRow(f, s1, h1)
+	uncertainCount := 0
+	for _, c := range sorted {
+		if c.LessonUncertain {
+			uncertainCount++
+		}
+	}
+	if uncertainCount > 0 {
+		_ = f.SetCellValue(s1, "L1", fmt.Sprintf("입력 참고용: 실시 확인 필요 %d건은 교사·과목 시수 합계에서 제외됩니다.", uncertainCount))
+	}
 	for i, c := range sorted {
 		row := []interface{}{
 			schoolName, c.Grade, c.ClassName, dayLabel(c.DayOfWeek), c.Period,
-			c.Subject, c.SubjectCode, tMap[c.TeacherID].Name, c.Room,
+			c.Subject, c.SubjectCode, tMap[c.TeacherID].Name, c.Room, uncertainLessonNote(c),
 		}
 		writeDataRow(f, s1, i+2, row)
 	}
@@ -60,7 +70,9 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 	tClasses := make(map[string]map[string]bool)
 	for _, c := range sorted {
 		for _, tid := range protocol.AllCellTeachers(c) {
-			tHours[tid]++
+			if !c.LessonUncertain { // 실시 여부 미확정 수업은 시수로 세지 않습니다
+				tHours[tid]++
+			}
 			if tClasses[tid] == nil {
 				tClasses[tid] = make(map[string]bool)
 			}
@@ -99,7 +111,9 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 	}
 	codeCount := make(map[codeKey]int)
 	for _, c := range sorted {
-		codeCount[codeKey{c.Grade, c.Subject, c.SubjectCode}]++
+		if !c.LessonUncertain {
+			codeCount[codeKey{c.Grade, c.Subject, c.SubjectCode}]++
+		}
 	}
 	keys := make([]codeKey, 0, len(codeCount))
 	for k := range codeCount {
@@ -120,6 +134,23 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// uncertainLessonNote는 실제 진행 여부가 미확정인 수업(미실시로 정정된 수업 대체 보강의 원수업 등)의 비고 문구입니다.
+// 이런 수업은 출력에 남기되 시수 합계에는 넣지 않습니다.
+func uncertainLessonNote(c protocol.TimetableCell) string {
+	if c.LessonUncertain {
+		return "실시 확인 필요(보강 미실시 정정) · 시수 미집계"
+	}
+	return ""
+}
+
+// uncertainLessonSuffix는 시간표 칸 표시용 짧은 '실시 확인 필요' 꼬리표입니다.
+func uncertainLessonSuffix(c protocol.TimetableCell) string {
+	if c.LessonUncertain {
+		return " (실시 확인 필요)"
+	}
+	return ""
 }
 
 func writeHeaderRow(f *excelize.File, sheet string, headers []string) {

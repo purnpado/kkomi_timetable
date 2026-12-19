@@ -1,0 +1,286 @@
+import React, { useMemo, useState } from "react";
+import { CalendarX2, History, RotateCcw } from "lucide-react";
+import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
+import MakeupNotHeldModal from "./MakeupNotHeldModal";
+import {
+  buildHeldMakeupIdSet,
+  formatMakeupReplaceSummary,
+  getApprovedMakeupApplicationMeta,
+  isMakeupReplaceRequest,
+  isMakeupRequest,
+} from "./makeupReplaceUtils";
+import {
+  canCorrectMakeupNotHeld,
+  getLatestNotHeldCorrection,
+  getLocalTodayISO,
+  isNotHeldMakeupRequest,
+} from "./makeupNotHeldUtils";
+
+const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
+
+const FILTER_OPTIONS = [
+  { id: "ALL", label: "전체" },
+  { id: "CORRECTABLE", label: "일자 경과" },
+  { id: "NOT_HELD", label: "미실시 정정" },
+  { id: "PLANNED", label: "예정" },
+];
+
+// MakeupNotHeldListCard는 승인(APPROVED) 및 미실시 정정(NOT_HELD) 보강(빈 교시·수업 대체형 전체)의
+// 사후 미실시 정정·복원 및 이력 조회 진입점을 제공합니다.
+export default function MakeupNotHeldListCard({
+  serverUrl,
+  user,
+  isAdmin = false,
+  requests = [],
+  heldMakeupIds = [],
+  teachersMap = {},
+  onRefresh,
+  onNotify,
+}) {
+  const [filter, setFilter] = useState("ALL");
+  const [selectedId, setSelectedId] = useState("");
+  const todayISO = useMemo(() => getLocalTodayISO(), []);
+  const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
+
+  const items = useMemo(() => {
+    return (requests || [])
+      .filter((r) => {
+        if (!isMakeupRequest(r)) return false;
+        const st = String(r.status || "").trim().toUpperCase();
+        return st === "APPROVED" || st === "NOT_HELD";
+      })
+      .map((r) => {
+        const notHeld = isNotHeldMakeupRequest(r);
+        const isReplace = isMakeupReplaceRequest(r);
+        const appMeta = notHeld ? null : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
+        const elig = canCorrectMakeupNotHeld(r, isAdmin, todayISO);
+        const latest = getLatestNotHeldCorrection(r);
+        return { req: r, notHeld, isReplace, appMeta, elig, latest };
+      })
+      .sort((a, b) => {
+        if (a.notHeld !== b.notHeld) return a.notHeld ? -1 : 1;
+        return String(b.req.targetDate || b.req.sourceDate || "").localeCompare(
+          String(a.req.targetDate || a.req.sourceDate || "")
+        );
+      });
+  }, [requests, heldIdSet, todayISO, isAdmin]);
+
+  const counts = useMemo(() => {
+    let notHeld = 0;
+    let notHeldReplace = 0;
+    let passed = 0;
+    let planned = 0;
+    for (const item of items) {
+      if (item.notHeld) {
+        notHeld += 1;
+        if (item.isReplace) notHeldReplace += 1;
+      } else if (item.elig.canMark || (item.appMeta && item.appMeta.state === "DONE")) {
+        passed += 1;
+      } else {
+        planned += 1;
+      }
+    }
+    return { total: items.length, notHeld, notHeldReplace, passed, planned };
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    switch (filter) {
+      case "NOT_HELD":
+        return items.filter((i) => i.notHeld);
+      case "CORRECTABLE":
+        return items.filter((i) => !i.notHeld && (i.elig.canMark || i.appMeta?.state === "DONE"));
+      case "PLANNED":
+        return items.filter((i) => !i.notHeld && i.appMeta?.state !== "DONE" && !i.elig.canMark);
+      case "ALL":
+      default:
+        return items;
+    }
+  }, [items, filter]);
+
+  const selectedRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedId) || null,
+    [requests, selectedId]
+  );
+
+  return (
+    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <h3 style={{ margin: 0, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6 }}>
+            <CalendarX2 size={15} color="#3b5bdb" /> 보강 실시 현황 · 사후 미실시 정정
+          </h3>
+          <HelpTip
+            label="보강 미실시 정정 기준"
+            text="보강은 날짜가 지나면 자동 실시로 처리됩니다. 실제 미실시 사실을 확인하면 일과계 담당자만 날짜가 지난(당일 제외) 승인 보강을 사유(500자 이내)와 함께 NOT_HELD로 정정할 수 있으며, 미실시 건은 원장 시수·나이스 입력에서 제외됩니다."
+          />
+          <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>전체 {counts.total}건</span>
+          {counts.notHeld > 0 && (
+            <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>
+              미실시 정정 {counts.notHeld}건
+            </span>
+          )}
+          <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
+            일자 경과 {counts.passed}건
+          </span>
+        </div>
+
+        <div className="segmented-control" role="tablist" aria-label="보강 미실시 정정 필터">
+          {FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === opt.id}
+              className={`segmented-btn ${filter === opt.id ? "active" : ""}`}
+              style={{ padding: "4px 10px", fontSize: 12 }}
+              onClick={() => setFilter(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {counts.notHeld > 0 && (
+        <AlertBox
+          tone="amber"
+          title="사후 미실시로 정정된 보강이 있습니다"
+          items={[
+            {
+              badge: `미실시 정정 ${counts.notHeld}건 (NOT_HELD)`,
+              tone: "red",
+              message:
+                "미실시 정정 보강은 이력이 보존되며 학기 원장 시수·연결 대강 보충·나이스 입력 도우미에서 자동 제외됩니다.",
+            },
+            ...(counts.notHeldReplace > 0
+              ? [
+                  {
+                    badge: `원수업 실시 확인 필요 ${counts.notHeldReplace}건`,
+                    tone: "amber",
+                    message:
+                      "수업 대체 보강이 미실시로 정정된 교시는 내어준 원수업의 실제 진행 여부가 확정되지 않아 시간표·원장·나이스에서 확인 필요로 구분됩니다.",
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+
+      {filteredItems.length === 0 ? (
+        <div style={{ fontSize: 12.5, color: "#64748b" }}>
+          {items.length === 0
+            ? "승인되거나 미실시 정정된 보강(MAKEUP_CLASS) 내역이 없습니다."
+            : "선택한 조건에 해당하는 보강 내역이 없습니다."}
+        </div>
+      ) : (
+        <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+          <table className="table" style={{ margin: 0 }}>
+            <thead>
+              <tr>
+                <th>일자 · 교시 · 학급</th>
+                <th>보강 유형 · 내용</th>
+                <th>상태</th>
+                <th>최근 정정 사유</th>
+                <th style={{ width: 132 }}>정정 · 이력</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredItems.map(({ req, notHeld, isReplace, appMeta, elig, latest }) => {
+                const mr = isReplace ? formatMakeupReplaceSummary(req, teachersMap) : null;
+                const tgt = req.targetCell || {};
+                const src = req.sourceCell || {};
+                const dateLabel = req.targetDate || req.sourceDate || "-";
+                const dayLabel = DAYS[tgt.dayOfWeek || src.dayOfWeek] || "-";
+                const periodLabel = tgt.period || src.period ? `${tgt.period || src.period}교시` : "-";
+                const classLabel = tgt.className || src.className ? `${tgt.className || src.className}반` : "-";
+                const teacherName = teachersMap[tgt.teacherId]?.name || req.partnerName || req.requesterName || "-";
+                return (
+                  <tr
+                    key={req.id}
+                    style={notHeld ? { background: "#fff5f5", color: "#64748b" } : undefined}
+                  >
+                    <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                      <b>{dateLabel}</b> ({dayLabel}) {periodLabel} · {classLabel}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                        <span className="badge badge-gray">{isReplace ? "수업 대체" : "빈 교시"}</span>
+                        <span style={notHeld ? { textDecoration: "line-through" } : undefined}>
+                          {isReplace
+                            ? `${mr.donorSubject}(${mr.donorTeacherNames}) → ${mr.makeupSubject}(${mr.makeupTeacherNames})`
+                            : `${tgt.subject || src.subject || "-"} (${teacherName})`}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {notHeld ? (
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
+                          <span className="badge badge-red">미실시 정정 (NOT_HELD)</span>
+                          {isReplace && (
+                            <span className="badge badge-amber" style={{ fontSize: 10 }}>
+                              원수업 실시 확인 필요
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className={`badge badge-${appMeta.tone}`}>{appMeta.label}</span>
+                      )}
+                    </td>
+                    <td style={{ fontSize: 12, maxWidth: 220 }}>
+                      {latest ? (
+                        <div>
+                          <div style={{ color: latest.reason ? "#1e293b" : "#64748b" }}>
+                            {latest.reason || (isAdmin ? "-" : "일과계 전용 비공개")}
+                          </div>
+                          <div style={{ fontSize: 11, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                            {latest.decidedBy || (isAdmin ? "-" : "비공개")} · {latest.decidedAt || "-"}
+                          </div>
+                        </div>
+                      ) : (
+                        <span style={{ color: "#94a3b8" }}>-</span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${
+                          notHeld && elig.canRestore
+                            ? "btn-primary"
+                            : elig.canMark
+                              ? "btn-danger"
+                              : ""
+                        }`}
+                        onClick={() => setSelectedId(req.id)}
+                      >
+                        {notHeld && elig.canRestore ? (
+                          <><RotateCcw size={12} /> 복원 · 이력</>
+                        ) : elig.canMark ? (
+                          <><CalendarX2 size={12} /> 미실시 정정</>
+                        ) : (
+                          <><History size={12} /> 이력 보기</>
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <MakeupNotHeldModal
+        open={Boolean(selectedId)}
+        onOpenChange={(open) => { if (!open) setSelectedId(""); }}
+        request={selectedRequest}
+        heldMakeupIds={heldMakeupIds}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onRefresh}
+        onNotify={onNotify}
+      />
+    </div>
+  );
+}

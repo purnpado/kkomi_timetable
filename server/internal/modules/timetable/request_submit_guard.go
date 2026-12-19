@@ -22,6 +22,7 @@ func sanitizeSubmittedRequest(req *protocol.TimetableChangeRequest, isAdmin bool
 	req.ReviewedByID, req.ReviewedBy, req.CommittedAt, req.RejectReason = "", "", "", ""
 	// 예외 확정 여부는 승인 시 입력(forceApprove)으로만 기록합니다(일과계 즉시 반영은 핸들러가 별도로 전달)
 	req.ForceApproved, req.ForceApproveReason = false, ""
+	req.NotHeldHistory = nil // 보강 미실시 정정 이력은 정정 API(makeup_not_held.go)만 기록합니다
 	if !isAdmin {
 		req.ID = ""
 		req.CreatedAt = ""

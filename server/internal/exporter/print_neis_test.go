@@ -44,3 +44,38 @@ func TestPhase2PrintPackAndNEISExport(t *testing.T) {
 		t.Fatalf("나이스 일괄 엑셀은 3개 시트여야 합니다: got=%v", sheets)
 	}
 }
+
+// TestNEISPackUncertainLessonAndStatusLabels는 실시 여부 미확정 수업을 나이스 자료에 비고로 남기되 시수에서 빼는지와
+// 미실시 정정·취소 상태가 한국어로 출력되는지 확인합니다.
+func TestNEISPackUncertainLessonAndStatusLabels(t *testing.T) {
+	if StatusLabel(protocol.StatusNotHeld) != "미실시 정정" || StatusLabel(protocol.StatusCancelled) != "취소됨" {
+		t.Fatalf("상태 한글 표시가 이상합니다: %q %q", StatusLabel(protocol.StatusNotHeld), StatusLabel(protocol.StatusCancelled))
+	}
+	teachers := []protocol.Teacher{{ID: "t1", Name: "김과학", Subject: "과학", Position: "교사"}}
+	cells := []protocol.TimetableCell{
+		{ID: "a", DayOfWeek: 1, Period: 1, ClassName: "1-1", Grade: 1, Subject: "과학", TeacherID: "t1"},
+		{ID: "b", DayOfWeek: 1, Period: 2, ClassName: "1-1", Grade: 1, Subject: "과학", TeacherID: "t1", LessonUncertain: true},
+	}
+	raw, err := BuildNEISPackXLSX("학교", cells, teachers)
+	if err != nil {
+		t.Fatalf("나이스 엑셀 생성 실패: %v", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("나이스 엑셀 파싱 실패: %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	if v, _ := f.GetCellValue("나이스_학급별시간표", "J3"); !strings.Contains(v, "실시 확인 필요") {
+		t.Fatalf("미확정 수업은 비고에 표시되어야 합니다: %q", v)
+	}
+	if v, _ := f.GetCellValue("나이스_교사별시수", "D2"); v != "1" {
+		t.Fatalf("미확정 수업은 교사 시수에서 빠져야 합니다: %q", v)
+	}
+	if v, _ := f.GetCellValue("나이스_과목코드일람", "D2"); v != "1" {
+		t.Fatalf("미확정 수업은 과목 배정 교시에서 빠져야 합니다: %q", v)
+	}
+	out := BuildTimetablePrintPackHTML("by-teacher", "학교", "주간", cells, teachers, nil)
+	if !strings.Contains(out, "주 1시간") || !strings.Contains(out, "실시 확인 필요") {
+		t.Fatalf("교사별 인쇄는 미확정 수업을 표시하되 합계에서 빼야 합니다")
+	}
+}

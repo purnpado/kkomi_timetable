@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FileSpreadsheet, Grid3x3, Printer, Search, Users } from "lucide-react";
 import { hasRegularClasses, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
-import { HelpTip } from "../../components/ui/SmartVisualKit";
+import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import { TeacherNameTrigger } from "../../components/ui/TeacherProfileModal";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
@@ -92,6 +92,11 @@ export default function MasterBoardGridView({
     });
     return m;
   }, [cells, boardMode]);
+
+  const uncertainCount = useMemo(
+    () => (cells || []).filter((c) => Boolean(c?.lessonUncertain)).length,
+    [cells]
+  );
 
   useEffect(() => {
     setCursor((prev) => ({
@@ -235,6 +240,21 @@ export default function MasterBoardGridView({
         </div>
       </div>
 
+      {uncertainCount > 0 && (
+        <AlertBox
+          tone="amber"
+          title="원수업 실시 확인 필요 교시가 있습니다"
+          items={[
+            {
+              badge: `원수업 실시 확인 필요 ${uncertainCount}건`,
+              tone: "amber",
+              message:
+                "수업 대체 보강이 미실시로 정정된 원수업 칸은 점선 테두리와 [확인필요]로 표시됩니다. 실제 실시 확정 수업이 아니며 나이스 일괄 엑셀·교사별 시수 합계에서 제외됩니다.",
+            },
+          ]}
+        />
+      )}
+
       <div
         ref={gridRef}
         tabIndex={0}
@@ -291,27 +311,36 @@ export default function MasterBoardGridView({
                   const isCur = cursor.rowIdx === rIdx && cursor.colIdx === cIdx;
                   const isPicked = pickedSource && pickedSource.rowIdx === rIdx && pickedSource.colIdx === cIdx;
                   const isHi = Boolean(highlightTeacherId && cell && cell.teacherId === highlightTeacherId);
+                  const isUncertain = Boolean(cell?.lessonUncertain);
+                  const cellTitle = cell
+                    ? `${cell.className}반 ${DAYS[col.day]}${col.period}교시 · ${cell.subject} (${teachersMap[cell.teacherId]?.name || cell.teacherId})${isUncertain ? " · [원수업 실시 확인 필요 — 미실시 보강의 원수업]" : ""}`
+                    : "빈 교시";
                   return (
                     <td
                       key={col.key}
                       onClick={() => handleCellActivate(rIdx, cIdx)}
-                      title={cell ? `${cell.className}반 ${DAYS[col.day]}${col.period}교시 · ${cell.subject} (${teachersMap[cell.teacherId]?.name || cell.teacherId})` : "빈 교시"}
+                      title={cellTitle}
                       style={{
                         padding: "3px 2px",
                         textAlign: "center",
                         cursor: "pointer",
                         borderLeft: col.period === 1 ? "2px solid #94a3b8" : undefined,
-                        background: isPicked ? "#fef08a" : isHi ? "#dbeafe" : cell ? "#ffffff" : "#f8fafc",
-                        outline: isCur ? "2px solid #2563eb" : undefined,
+                        background: isPicked ? "#fef08a" : isHi ? "#dbeafe" : isUncertain ? "#fffbeb" : cell ? "#ffffff" : "#f8fafc",
+                        outline: isCur ? "2px solid #2563eb" : isUncertain ? "1.5px dashed #d97706" : undefined,
                         outlineOffset: "-2px",
                       }}
                     >
                       {cell ? (
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 10.5, color: "#0f172a" }}>{shortSubject(cell.subject)}</div>
+                          <div style={{ fontWeight: 700, fontSize: 10.5, color: isUncertain ? "#92400e" : "#0f172a" }}>{shortSubject(cell.subject)}</div>
                           <div style={{ fontSize: 9.5, color: "#475569" }}>
                             {boardMode === "CLASS" ? (teachersMap[cell.teacherId]?.name || "") : cell.className}
                           </div>
+                          {isUncertain && (
+                            <div style={{ fontSize: 8.5, fontWeight: 800, color: "#b45309", lineHeight: 1.15 }}>
+                              확인필요
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <span style={{ color: "#cbd5e1", fontSize: 9 }}>·</span>

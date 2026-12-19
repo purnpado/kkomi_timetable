@@ -97,6 +97,7 @@ func BuildClassTimetableXLSX(schoolName, periodLabel, targetClass string, cells 
 		if tName != "" {
 			label = fmt.Sprintf("%s (%s)", c.Subject, tName)
 		}
+		label += uncertainLessonSuffix(c)
 		if c.Room != "" && c.Room != c.ClassName+"교실" {
 			label += "\n" + c.Room
 		}
@@ -167,7 +168,7 @@ func BuildTeacherTimetableXLSX(schoolName, periodLabel, targetTeacherID string, 
 			if byTeacher[tid][c.DayOfWeek] == nil {
 				byTeacher[tid][c.DayOfWeek] = make(map[int]string)
 			}
-			label := fmt.Sprintf("%s %s", c.ClassName, c.Subject)
+			label := fmt.Sprintf("%s %s%s", c.ClassName, c.Subject, uncertainLessonSuffix(c))
 			if c.Room != "" && c.Room != c.ClassName+"교실" {
 				label += "\n" + c.Room
 			}
@@ -228,6 +229,7 @@ func BuildClassTimetableHWPXData(schoolName, periodLabel, targetClass string, ce
 		if tn := tNames[c.TeacherID]; tn != "" {
 			entry += "(" + tn + ")"
 		}
+		entry += uncertainLessonSuffix(c)
 		if prev := grid[c.DayOfWeek][c.Period]; prev != "" {
 			grid[c.DayOfWeek][c.Period] = prev + "/" + entry
 		} else {
@@ -278,11 +280,13 @@ func BuildTeacherTimetableHWPXData(schoolName, periodLabel, targetTeacherID stri
 		if !matched {
 			continue
 		}
-		totalHours++
+		if !c.LessonUncertain { // 실시 여부 미확정 수업은 합계에서 뺍니다
+			totalHours++
+		}
 		if grid[c.DayOfWeek] == nil {
 			grid[c.DayOfWeek] = make(map[int]string)
 		}
-		entry := fmt.Sprintf("%s %s", c.ClassName, c.Subject)
+		entry := fmt.Sprintf("%s %s%s", c.ClassName, c.Subject, uncertainLessonSuffix(c))
 		if prev := grid[c.DayOfWeek][c.Period]; prev != "" {
 			grid[c.DayOfWeek][c.Period] = prev + "/" + entry
 		} else {

@@ -336,7 +336,7 @@ export default function TimetableView({
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <SemesterLedgerPanel
             serverUrl={serverUrl} user={user} schoolConfig={schoolConfig}
-            requests={requests} teachersMap={teachersMap} onNotify={onNotify}
+            requests={requests} teachersMap={teachersMap} onRefresh={onRefresh} onNotify={onNotify}
             onLedgerLoaded={(rep) => setHeldMakeupIds(Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : [])}
           />
           <TimetableRequestAndNEISPanel

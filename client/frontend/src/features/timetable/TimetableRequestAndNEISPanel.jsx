@@ -7,6 +7,7 @@ import SubstitutionCreditSelector from "./SubstitutionCreditSelector";
 import SubstitutionCreditListCard from "./SubstitutionCreditListCard";
 import MakeupReplaceRequestCard from "./MakeupReplaceRequestCard";
 import ApprovedMakeupReplaceListCard from "./ApprovedMakeupReplaceListCard";
+import MakeupNotHeldListCard from "./MakeupNotHeldListCard";
 import NeisHelperCard from "./NeisHelperCard";
 import {
   buildHeldMakeupIdSet,
@@ -183,6 +184,7 @@ export default function TimetableRequestAndNEISPanel({
   const neisCard = (
     <NeisHelperCard
       approvedList={approvedList}
+      requests={requests}
       heldMakeupIds={heldMakeupIds}
       onNotify={onNotify}
     />
@@ -242,9 +244,14 @@ export default function TimetableRequestAndNEISPanel({
                   onNotify={onNotify}
                 />
                 <ApprovedMakeupReplaceListCard
+                  serverUrl={serverUrl}
+                  user={user}
+                  isAdmin={isAdmin}
                   requests={requests}
                   heldMakeupIds={heldMakeupIds}
                   teachersMap={teachersMap}
+                  onRefresh={onRefresh}
+                  onNotify={onNotify}
                 />
               </div>
             ) : (
@@ -423,6 +430,17 @@ export default function TimetableRequestAndNEISPanel({
         requests={requests}
         teachersMap={teachersMap}
         schoolConfig={schoolConfig}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
+
+      <MakeupNotHeldListCard
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        requests={requests}
+        heldMakeupIds={heldMakeupIds}
+        teachersMap={teachersMap}
         onRefresh={onRefresh}
         onNotify={onNotify}
       />

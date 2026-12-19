@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download } from "lucide-react";
-import { StatusDot } from "../ui/SmartVisualKit";
+import { AlertBox, StatusDot } from "../ui/SmartVisualKit";
 
 const DAYS = ["월", "화", "수", "목", "금"];
 
@@ -104,6 +104,10 @@ export default function TimetableCanvas({
     () => (cells || []).filter((c) => !filterClass || filterClass === "ALL" || c.className === filterClass),
     [cells, filterClass]
   );
+  const uncertainCount = useMemo(
+    () => visibleCells.filter((c) => Boolean(c?.lessonUncertain)).length,
+    [visibleCells]
+  );
 
   const periods = useMemo(() => {
     let maxP = 7;
@@ -194,8 +198,10 @@ export default function TimetableCanvas({
         const sameTeacherHover = hoverInfo?.cell && cell && cell.teacherId === hoverInfo.cell.teacherId;
         const sc = cell ? subjectColor(cell.subject) : null;
 
+        const isUncertain = Boolean(cell?.lessonUncertain);
         let bg = isOffPeriod ? "#f8fafc" : "#ffffff";
         if (cell?.blockedBy) bg = "#fff1f2";
+        else if (isUncertain) bg = "#fffbeb";
         else if (cell?.changeNote) bg = "#fff9db";
         else if (cell?.electiveGroup) bg = "#f3f0ff";
         else if (sameTeacherHover) bg = "#d0ebff";
@@ -209,14 +215,24 @@ export default function TimetableCanvas({
 
         ctx.fillStyle = bg;
         ctx.fillRect(x + 1, y + 1, colW - 2, rowH - 2);
-        if (sc && !cell?.blockedBy) {
+        if (isUncertain && !cell?.blockedBy) {
+          ctx.fillStyle = "#d97706";
+          ctx.fillRect(x + 1, y + 1, 4, rowH - 2);
+        } else if (sc && !cell?.blockedBy) {
           ctx.fillStyle = sc.bar;
           ctx.fillRect(x + 1, y + 1, 4, rowH - 2);
         }
-        ctx.strokeStyle = isHovered ? "#3b5bdb" : "#e2e8f0";
-        ctx.lineWidth = isHovered ? 2 : 1;
+        ctx.save();
+        if (isUncertain && !isHovered) {
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 1.5;
+        } else {
+          ctx.strokeStyle = isHovered ? "#3b5bdb" : "#e2e8f0";
+          ctx.lineWidth = isHovered ? 2 : 1;
+        }
         ctx.strokeRect(x, y, colW, rowH);
-        ctx.lineWidth = 1;
+        ctx.restore();
 
         if (isOffPeriod) {
           ctx.fillStyle = "#94a3b8";
@@ -240,7 +256,11 @@ export default function TimetableCanvas({
           const subMaxChars = Math.max(16, Math.floor((colW - 18) / 7.5));
           ctx.fillText(subLine.slice(0, subMaxChars), x + 10, y + 36);
           const creativeTopic = !cell.blockedBy ? findCreativeTopicForCell(weekEvents, formatDateISO(weekStart, dIdx), p, cell) : "";
-          if (cell.changeNote) {
+          if (isUncertain) {
+            ctx.fillStyle = "#b45309";
+            ctx.font = "bold 10px Pretendard, sans-serif";
+            ctx.fillText("⚠ 원수업 실시 확인 필요".slice(0, subMaxChars + 3), x + 10, y + 50);
+          } else if (cell.changeNote) {
             ctx.fillStyle = "#b86e00";
             ctx.font = "bold 10px Pretendard, sans-serif";
             ctx.fillText(cell.changeNote.slice(0, subMaxChars + 3), x + 10, y + 50);
@@ -391,6 +411,11 @@ export default function TimetableCanvas({
           <span className="badge badge-green"><StatusDot tone="green" label="이동/맞교환 가능" /></span>
           <span className="badge badge-amber"><StatusDot tone="amber" label="삼각·사각 연쇄교환 가능" /></span>
           <span className="badge badge-red"><StatusDot tone="red" label="충돌 불가" /></span>
+          {uncertainCount > 0 && (
+            <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
+              ⚠ 원수업 실시 확인 필요 {uncertainCount}건
+            </span>
+          )}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {copyMsg && <span className="badge badge-blue">{copyMsg}</span>}
@@ -402,6 +427,23 @@ export default function TimetableCanvas({
           </button>
         </div>
       </div>
+
+      {uncertainCount > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <AlertBox
+            tone="amber"
+            title="원수업 실시 확인 필요 교시가 포함되어 있습니다"
+            items={[
+              {
+                badge: `확인 필요 ${uncertainCount}건`,
+                tone: "amber",
+                message:
+                  "수업 대체 보강이 미실시로 정정된 교시는 원수업의 실제 진행 여부가 확정되지 않아 점선 테두리로 구분됩니다. 실시 확정 수업이나 시수 합계로 오인하지 마세요.",
+              },
+            ]}
+          />
+        </div>
+      )}
 
       <div ref={wrapperRef} style={{ position: "relative", overflowX: "auto", border: "1px solid #cbd5e1", borderRadius: 10, background: "#fff" }}>
         <canvas

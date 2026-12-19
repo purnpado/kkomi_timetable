@@ -115,7 +115,8 @@ func projectedClassHours(start, end, className string, cells []protocol.Timetabl
 					return nil, false
 				}
 				slots[cell.Period] = true
-				if strings.Contains(cell.ChangeNote, "[보강 표시 보류]") {
+				// 미실시로 정정된 수업 대체 보강의 원수업은 실제 진행 여부가 미확정이라 자동 계산하지 않습니다(수동 확인)
+				if strings.Contains(cell.ChangeNote, "[보강 표시 보류]") || cell.LessonUncertain {
 					return nil, false
 				}
 			}

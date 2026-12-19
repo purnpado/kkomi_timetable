@@ -120,7 +120,7 @@ func renderAllClassesBoardBody(cells []protocol.TimetableCell, tMap map[string]p
 			for p := 1; p <= maxP; p++ {
 				if c, ok := slotMap[fmt.Sprintf("%s-%d-%d", cls, d, p)]; ok {
 					tName := tMap[c.TeacherID].Name
-					b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s</span></td>`, html.EscapeString(shortSubj(c.Subject)), html.EscapeString(tName)))
+					b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s</span></td>`, html.EscapeString(shortSubj(c.Subject)), html.EscapeString(tName+uncertainLessonSuffix(c))))
 				} else {
 					b.WriteString(`<td></td>`)
 				}
@@ -158,7 +158,7 @@ func renderByClassPrintBody(cells []protocol.TimetableCell, tMap map[string]prot
 				b.WriteString(fmt.Sprintf(`<tr><th>%d교시</th>`, p))
 				for d := 1; d <= 5; d++ {
 					if c, ok := byClass[cls][fmt.Sprintf("%d-%d", d, p)]; ok {
-						b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s</span></td>`, html.EscapeString(c.Subject), html.EscapeString(tMap[c.TeacherID].Name)))
+						b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s</span></td>`, html.EscapeString(c.Subject), html.EscapeString(tMap[c.TeacherID].Name+uncertainLessonSuffix(c))))
 					} else {
 						b.WriteString(`<td></td>`)
 					}
@@ -181,12 +181,14 @@ func renderByTeacherPrintBody(cells []protocol.TimetableCell, teachers []protoco
 				byTeacher[tid] = make(map[string]protocol.TimetableCell)
 			}
 			byTeacher[tid][fmt.Sprintf("%d-%d", c.DayOfWeek, c.Period)] = c
-			countMap[tid]++
+			if !c.LessonUncertain { // 실시 여부 미확정 수업은 주 시간 합계에서 뺍니다
+				countMap[tid]++
+			}
 		}
 	}
 	var active []protocol.Teacher
 	for _, t := range teachers {
-		if countMap[t.ID] > 0 && !protocol.IsSystemAdminAccount(t) {
+		if _, has := byTeacher[t.ID]; has && !protocol.IsSystemAdminAccount(t) {
 			active = append(active, t)
 		}
 	}
@@ -210,7 +212,7 @@ func renderByTeacherPrintBody(cells []protocol.TimetableCell, teachers []protoco
 				b.WriteString(fmt.Sprintf(`<tr><th>%d교시</th>`, p))
 				for d := 1; d <= 5; d++ {
 					if c, ok := byTeacher[t.ID][fmt.Sprintf("%d-%d", d, p)]; ok {
-						b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s반</span></td>`, html.EscapeString(c.Subject), html.EscapeString(c.ClassName)))
+						b.WriteString(fmt.Sprintf(`<td><b>%s</b><span class="sub">%s반%s</span></td>`, html.EscapeString(c.Subject), html.EscapeString(c.ClassName), html.EscapeString(uncertainLessonSuffix(c))))
 					} else {
 						b.WriteString(`<td style="color:#aaa">공강</td>`)
 					}
@@ -261,7 +263,7 @@ func renderByRoomPrintBody(cells []protocol.TimetableCell, tMap map[string]proto
 					}
 					parts := make([]string, 0, len(list))
 					for _, c := range list {
-						parts = append(parts, fmt.Sprintf(`<b>%s</b><span class="sub">%s·%s</span>`, html.EscapeString(c.ClassName), html.EscapeString(c.Subject), html.EscapeString(tMap[c.TeacherID].Name)))
+						parts = append(parts, fmt.Sprintf(`<b>%s</b><span class="sub">%s·%s</span>`, html.EscapeString(c.ClassName), html.EscapeString(c.Subject), html.EscapeString(tMap[c.TeacherID].Name+uncertainLessonSuffix(c))))
 					}
 					b.WriteString(`<td>` + strings.Join(parts, "<hr style='margin:2px 0;border:0;border-top:1px dashed #ccc'/>") + `</td>`)
 				}
