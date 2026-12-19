@@ -74,7 +74,7 @@ export function getSourceLessonStateMeta(result) {
       symbol: "✕",
       countsAsLesson: false,
       description:
-        "시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 실시 수업으로 세지 않습니다. 원장 기존 시수 계산(미차감)은 바꾸지 않습니다.",
+        "시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 실시 수업으로 세지 않습니다. 원장 시수는 설정된 기준에 따라 반영합니다.",
     };
   }
   return {

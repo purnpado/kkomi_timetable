@@ -236,7 +236,7 @@ export default function MakeupNotHeldListCard({
                   {
                     badge: `원수업 미실시 확인 ${counts.sourceNotHeld}건`,
                     tone: "red",
-                    message: "원수업도 진행되지 않음으로 확인된 교시는 시간표·나이스·시수 합계에서 제외됩니다(원장 기존 계산 불변).",
+                    message: "원수업도 진행되지 않음으로 확인된 교시는 시간표·나이스·시수 합계에서 제외됩니다(원장은 설정된 기준에 따라 반영).",
                   },
                 ]
               : []),

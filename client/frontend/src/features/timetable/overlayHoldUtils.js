@@ -388,7 +388,7 @@ export function buildLedgerAlertItems({
     items.push({
       badge: `원수업 미실시 확인 ${notHeldSummary.notHeldSourceCount}건 (원장 미차감 · 참고)`,
       tone: "red",
-      message: "일과계가 미실시로 확인한 원수업은 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 제외됩니다. 원장 실제 시수 차감·결손 기준은 미확정이므로 원장 기존 계산은 바꾸지 않고 건수로만 표시합니다.",
+      message: "일과계가 미실시로 확인한 원수업은 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 제외됩니다. 원장 시수와 결손은 일과계가 정한 반영 기준에 따라 처리합니다.",
     });
   }
   if (notHeldSummary?.hasHeldSource) {
