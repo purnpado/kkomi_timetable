@@ -2,11 +2,14 @@ package api
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/exporter"
+	"kkomi-timetable/server/internal/modules/auth"
+	"kkomi-timetable/server/internal/modules/timetable"
 )
 
 func parsePeriodQuery(r *http.Request) (mode string, year, month int, startDate, endDate string) {
@@ -36,14 +39,20 @@ func (a *ServerApp) handleStatsSummary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "GET 요청만 허용됩니다")
 		return
 	}
-	if _, ok := a.requireAuth(w, r); !ok {
+	actor, ok := a.requireAuth(w, r)
+	if !ok {
 		return
 	}
 	report, err := a.buildPeriodReportFromReq(r)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("[기간 통계] 집계 실패: %v", err)
+		writeError(w, http.StatusInternalServerError, "기간 통계를 집계하지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요")
 		return
 	}
+	// 실적·보류 변경 목록의 비공개 사유·처리자는 변경 목록(/api/timetable/requests)과 같은 기준으로 숨김
+	isAdmin := auth.HasRole(actor, protocol.RoleTimetableAdmin)
+	timetable.RedactSubstitutionCredit(report.ApprovedChanges, actor.ID, isAdmin)
+	timetable.RedactSubstitutionCredit(report.HeldChanges, actor.ID, isAdmin)
 	writeJSON(w, http.StatusOK, report)
 }
 

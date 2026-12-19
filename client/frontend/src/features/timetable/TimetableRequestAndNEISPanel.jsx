@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { CheckSquare, PlusCircle } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
+import { toFriendlyApiError } from "../../utils/friendlyError";
 import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import { HelpTip } from "../../components/ui/SmartVisualKit";
@@ -11,11 +12,18 @@ import ApprovedMakeupReplaceListCard from "./ApprovedMakeupReplaceListCard";
 import MakeupNotHeldListCard from "./MakeupNotHeldListCard";
 import StagingAgreementQueueCard from "./StagingAgreementQueueCard";
 import NeisHelperCard from "./NeisHelperCard";
+import LedgerOverlayHoldsSection from "./LedgerOverlayHoldsSection";
 import {
   buildHeldMakeupIdSet,
   isHeldMakeupRequest,
   isMakeupReplaceRequest,
 } from "./makeupReplaceUtils";
+import {
+  buildOverlayHoldMap,
+  filterVisibleOverlayHoldItems,
+  resolveHeldLinkedMakeupItems,
+  resolveOverlayHoldItems,
+} from "./overlayHoldUtils";
 import { isRescheduleMakeupRequest } from "./makeupRescheduleUtils";
 import {
   AGREEMENT_FLOW_HELP_TEXT,
@@ -45,6 +53,9 @@ export default function TimetableRequestAndNEISPanel({
   requests,
   approvedList,
   heldMakeupIds = [],
+  heldSubstitutionIds = [],
+  heldLinkedMakeupIds = [],
+  overlayHolds = [],
   teachersMap,
   teachers = [],
   partnerTeachers,
@@ -134,7 +145,7 @@ export default function TimetableRequestAndNEISPanel({
       setCreditReason("");
       onRefresh();
     } catch (err) {
-      onNotify("신청 실패", err.message, true);
+      onNotify("신청 실패", toFriendlyApiError(err, "수업 변경 신청을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요."), true);
     }
   };
 
@@ -161,7 +172,7 @@ export default function TimetableRequestAndNEISPanel({
       );
       onRefresh();
     } catch (err) {
-      onNotify("합의 처리 실패", err.message, true);
+      onNotify("합의 처리 실패", toFriendlyApiError(err, "동의 처리에 실패했습니다. 잠시 후 다시 시도해 주세요."), true);
     }
   };
 
@@ -176,7 +187,7 @@ export default function TimetableRequestAndNEISPanel({
       setCancelTarget(null);
       onRefresh();
     } catch (err) {
-      onNotify("신청 취소 실패", err.message, true);
+      onNotify("신청 취소 실패", toFriendlyApiError(err, "신청을 취소하지 못했습니다. 잠시 후 다시 시도해 주세요."), true);
     } finally {
       setCancelling(false);
     }
@@ -196,12 +207,42 @@ export default function TimetableRequestAndNEISPanel({
     () => (requests || []).filter((r) => isMakeupReplaceRequest(r) && isHeldMakeupRequest(r, heldIdSet)).length,
     [requests, heldIdSet]
   );
+  const overlayHoldMap = useMemo(
+    () => buildOverlayHoldMap(overlayHolds, heldSubstitutionIds),
+    [overlayHolds, heldSubstitutionIds]
+  );
+  const visibleOverlayHoldItems = useMemo(() => {
+    const resolved = resolveOverlayHoldItems(overlayHolds, heldSubstitutionIds, requests || []);
+    return filterVisibleOverlayHoldItems(resolved, user, isAdmin);
+  }, [overlayHolds, heldSubstitutionIds, requests, user, isAdmin]);
+  const visibleHeldLinkedMakeupItems = useMemo(() => {
+    const resolved = resolveHeldLinkedMakeupItems(heldLinkedMakeupIds, requests || [], overlayHoldMap);
+    return filterVisibleOverlayHoldItems(
+      resolved.map((it) => ({ ...it, hold: it.linkedHold })),
+      user,
+      isAdmin
+    );
+  }, [heldLinkedMakeupIds, requests, overlayHoldMap, user, isAdmin]);
+  const visibleExcludedOverlayCount = useMemo(
+    () => visibleOverlayHoldItems.filter((it) => !it.isPastReview).length,
+    [visibleOverlayHoldItems]
+  );
+  const visibleReviewOverlayCount = useMemo(
+    () => visibleOverlayHoldItems.filter((it) => it.isPastReview).length,
+    [visibleOverlayHoldItems]
+  );
 
   const neisCard = (
     <NeisHelperCard
+      serverUrl={serverUrl}
+      user={user}
       approvedList={approvedList}
       requests={requests}
       heldMakeupIds={heldMakeupIds}
+      heldSubstitutionIds={heldSubstitutionIds}
+      heldLinkedMakeupIds={heldLinkedMakeupIds}
+      overlayHolds={overlayHolds}
+      teachersMap={teachersMap}
       onNotify={onNotify}
     />
   );
@@ -223,6 +264,16 @@ export default function TimetableRequestAndNEISPanel({
                   onClick={() => setFormTab("manual")}
                 >
                   수업 교환 · 대강 신청
+                  {visibleExcludedOverlayCount > 0 && (
+                    <span className="badge badge-red" style={{ marginLeft: 5, fontVariantNumeric: "tabular-nums" }}>
+                      보류 {visibleExcludedOverlayCount}
+                    </span>
+                  )}
+                  {visibleReviewOverlayCount > 0 && (
+                    <span className="badge badge-amber" style={{ marginLeft: 5, fontVariantNumeric: "tabular-nums" }}>
+                      확인 {visibleReviewOverlayCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -265,6 +316,8 @@ export default function TimetableRequestAndNEISPanel({
                   isAdmin={isAdmin}
                   requests={requests}
                   heldMakeupIds={heldMakeupIds}
+                  heldLinkedMakeupIds={heldLinkedMakeupIds}
+                  overlayHolds={overlayHolds}
                   teachers={teachers.length > 0 ? teachers : partnerTeachers}
                   teachersMap={teachersMap}
                   onRefresh={onRefresh}
@@ -376,11 +429,19 @@ export default function TimetableRequestAndNEISPanel({
         onCancelRequest={setCancelTarget}
       />
 
+      <LedgerOverlayHoldsSection
+        items={visibleOverlayHoldItems}
+        heldLinkedMakeupItems={visibleHeldLinkedMakeupItems}
+        teachersMap={teachersMap}
+      />
+
       <SubstitutionCreditListCard
         serverUrl={serverUrl}
         user={user}
         isAdmin={isAdmin}
         requests={requests}
+        heldSubstitutionIds={heldSubstitutionIds}
+        overlayHolds={overlayHolds}
         teachersMap={teachersMap}
         schoolConfig={schoolConfig}
         onRefresh={onRefresh}
@@ -393,6 +454,8 @@ export default function TimetableRequestAndNEISPanel({
         isAdmin={isAdmin}
         requests={requests}
         heldMakeupIds={heldMakeupIds}
+        heldLinkedMakeupIds={heldLinkedMakeupIds}
+        overlayHolds={overlayHolds}
         teachers={teachers.length > 0 ? teachers : partnerTeachers}
         teachersMap={teachersMap}
         onRefresh={onRefresh}

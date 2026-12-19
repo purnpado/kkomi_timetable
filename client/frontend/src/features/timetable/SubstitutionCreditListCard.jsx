@@ -14,12 +14,23 @@ import {
   getViewerRoleLabel,
   isSubstitutionCreditTarget,
 } from "./substitutionCreditUtils";
+import {
+  buildOverlayHoldMap,
+  formatActualTeachersLabel,
+  getOverlayHoldCodeMeta,
+  getOverlayHoldForRequest,
+  getOverlayHoldStatusMeta,
+  isOverlayHoldExcluded,
+  isOverlayHoldPastReview,
+} from "./overlayHoldUtils";
 
 const FILTER_OPTIONS = [
   { id: "ALL", label: "전체" },
   { id: "APPROVED", label: "승인 완료" },
   { id: "UNCREDITED", label: "시수 미인정" },
   { id: "OVERRIDDEN", label: "예외 · 변경 이력" },
+  { id: "HELD", label: "반영 보류" },
+  { id: "REVIEW", label: "확인 필요" },
 ];
 
 // SubstitutionCreditListCard는 권한이 있는 사용자(일과계 담당자, 원수업 교사, 대강 교사)에게만
@@ -29,6 +40,8 @@ export default function SubstitutionCreditListCard({
   user,
   isAdmin = false,
   requests = [],
+  heldSubstitutionIds = [],
+  overlayHolds = [],
   teachersMap = {},
   schoolConfig = null,
   onRefresh,
@@ -37,6 +50,10 @@ export default function SubstitutionCreditListCard({
   const [filter, setFilter] = useState("ALL");
   const [selectedRequestId, setSelectedRequestId] = useState("");
   const crossSubjectSubCredit = Boolean(schoolConfig?.crossSubjectSubCredit);
+  const overlayHoldMap = useMemo(
+    () => buildOverlayHoldMap(overlayHolds, heldSubstitutionIds),
+    [overlayHolds, heldSubstitutionIds]
+  );
 
   const visibleItems = useMemo(() => {
     return (requests || [])
@@ -48,6 +65,9 @@ export default function SubstitutionCreditListCard({
         const overridden = Boolean(r.creditDecision?.overridden) || credited !== defaultCredited;
         const historyCount = Array.isArray(r.creditHistory) ? r.creditHistory.length : 0;
         const changeCount = (r.creditHistory || []).filter((h) => h.stage === "CHANGE").length;
+        const overlayHold = getOverlayHoldForRequest(r, overlayHoldMap);
+        const isExcludedHold = isOverlayHoldExcluded(overlayHold);
+        const isPastReview = isOverlayHoldPastReview(overlayHold);
         return {
           req: r,
           defaultCredited,
@@ -56,18 +76,24 @@ export default function SubstitutionCreditListCard({
           overridden,
           historyCount,
           changeCount,
+          overlayHold,
+          isExcludedHold,
+          isPastReview,
         };
       })
       .sort((a, b) => String(b.req.createdAt || b.req.targetDate || "").localeCompare(String(a.req.createdAt || a.req.targetDate || "")));
-  }, [requests, user, isAdmin, teachersMap, crossSubjectSubCredit]);
+  }, [requests, user, isAdmin, teachersMap, crossSubjectSubCredit, overlayHoldMap]);
 
   const counts = useMemo(() => {
     const approved = visibleItems.filter((i) => i.req.status === "APPROVED");
+    const activeApproved = approved.filter((i) => !i.isExcludedHold);
     return {
       total: visibleItems.length,
-      credited: approved.filter((i) => i.credited).length,
-      uncredited: approved.filter((i) => !i.credited).length,
+      credited: activeApproved.filter((i) => i.credited).length,
+      uncredited: activeApproved.filter((i) => !i.credited).length,
       overriddenOrChanged: visibleItems.filter((i) => i.overridden || i.changeCount > 0).length,
+      held: approved.filter((i) => i.isExcludedHold).length,
+      review: approved.filter((i) => i.isPastReview).length,
     };
   }, [visibleItems]);
 
@@ -76,9 +102,13 @@ export default function SubstitutionCreditListCard({
       case "APPROVED":
         return visibleItems.filter((i) => i.req.status === "APPROVED");
       case "UNCREDITED":
-        return visibleItems.filter((i) => !i.credited);
+        return visibleItems.filter((i) => !i.credited && !i.isExcludedHold);
       case "OVERRIDDEN":
         return visibleItems.filter((i) => i.overridden || i.changeCount > 0);
+      case "HELD":
+        return visibleItems.filter((i) => i.isExcludedHold);
+      case "REVIEW":
+        return visibleItems.filter((i) => i.isPastReview);
       case "ALL":
       default:
         return visibleItems;
@@ -101,6 +131,12 @@ export default function SubstitutionCreditListCard({
           <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>미인정 {counts.uncredited}건</span>
           {counts.overriddenOrChanged > 0 && (
             <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>예외·변경 {counts.overriddenOrChanged}건</span>
+          )}
+          {counts.held > 0 && (
+            <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>반영 보류 {counts.held}건</span>
+          )}
+          {counts.review > 0 && (
+            <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>실시 확인 필요 {counts.review}건</span>
           )}
         </div>
 
@@ -143,10 +179,13 @@ export default function SubstitutionCreditListCard({
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(({ req, credited, mode, overridden, changeCount }) => {
+              {filteredItems.map(({ req, credited, mode, overridden, changeCount, overlayHold, isExcludedHold, isPastReview }) => {
                 const origId = getOriginalTeacherId(req);
                 const origName = teachersMap[origId]?.name || req.requesterName || origId;
                 const roleLabel = getViewerRoleLabel(req, user, isAdmin);
+                const holdMeta = overlayHold ? getOverlayHoldCodeMeta(overlayHold.code) : null;
+                const holdStatusMeta = overlayHold ? getOverlayHoldStatusMeta(overlayHold) : null;
+                const actualTeachers = overlayHold ? formatActualTeachersLabel(overlayHold, teachersMap) : "";
                 const statusBadge =
                   req.status === "APPROVED"
                     ? { label: "승인 완료", cls: "badge-green" }
@@ -154,7 +193,16 @@ export default function SubstitutionCreditListCard({
                       ? { label: "반려", cls: "badge-red" }
                       : { label: "승인 대기", cls: "badge-amber" };
                 return (
-                  <tr key={req.id}>
+                  <tr
+                    key={req.id}
+                    style={
+                      isExcludedHold
+                        ? { background: "#fff5f5" }
+                        : isPastReview
+                          ? { background: "#fffbeb" }
+                          : undefined
+                    }
+                  >
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>
                       <b>{req.targetDate || "정규"}</b>
                       <div style={{ fontSize: 11.5, color: "#64748b" }}>
@@ -164,14 +212,33 @@ export default function SubstitutionCreditListCard({
                     <td>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                         <span className="badge badge-blue">{formatSubRequestTypeLabel(req.requestType)}</span>
-                        <span>
+                        <span style={isExcludedHold ? { textDecoration: "line-through", color: "#64748b" } : undefined}>
                           <b>{origName}</b> → <b>{req.partnerName || req.partnerId}</b>
                         </span>
                         {!isAdmin && roleLabel && <span className="badge badge-gray">{roleLabel}</span>}
                       </div>
+                      {overlayHold && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                          <span className={`badge badge-${isPastReview ? "amber" : holdMeta.tone}`}>{holdMeta.label}</span>
+                          {actualTeachers && <span className="badge badge-gray">실제 칸: {actualTeachers}</span>}
+                        </div>
+                      )}
                     </td>
                     <td>
-                      <span className={`badge ${statusBadge.cls}`}>{statusBadge.label}</span>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
+                        <span className={`badge ${statusBadge.cls}`}>{statusBadge.label}</span>
+                        {overlayHold && (
+                          <span className={`badge badge-${holdStatusMeta?.tone || (isPastReview ? "amber" : "red")}`}>
+                            {holdStatusMeta?.badge || (isPastReview ? "실시 확인 필요 (집계 유지)" : "반영 보류 (미반영)")}
+                          </span>
+                        )}
+                        {(holdStatusMeta?.subBadges || []).map((sb, idx) => (
+                          <span key={`${req.id}-hsb-${idx}`} className={`badge badge-${sb.tone}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+                            {sb.label}
+                          </span>
+                        ))}
+                        {isExcludedHold && <span className="badge badge-amber">{holdMeta.recheckHint}</span>}
+                      </div>
                     </td>
                     <td>
                       <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
@@ -186,9 +253,23 @@ export default function SubstitutionCreditListCard({
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{formatCreditModeLabel(mode)}</div>
+                      <div style={{ fontSize: 11, color: isExcludedHold ? "#c92a2a" : isPastReview ? "#92400e" : "#64748b", marginTop: 2 }}>
+                        {isExcludedHold
+                          ? "시간표 미반영 · 원장 시수/부채 집계 제외"
+                          : isPastReview
+                            ? `${formatCreditModeLabel(mode)} · 지난 날짜 확인 필요`
+                            : formatCreditModeLabel(mode)}
+                      </div>
                     </td>
                     <td style={{ fontSize: 12, maxWidth: 220 }}>
+                      {overlayHold && (
+                        <div style={{ color: isPastReview ? "#92400e" : "#b91c1c", fontWeight: 600, marginBottom: 3 }}>
+                          {overlayHold.reason ||
+                            (isPastReview
+                              ? "날짜가 지난 건이라 현재 시간표 기준 판정입니다. 실제 실시 여부를 확인하세요."
+                              : "실제 주차 시간표에 반영되지 않았습니다(재확인 필요).")}
+                        </div>
+                      )}
                       {req.creditDecision?.reason ? (
                         req.creditDecision.reason
                       ) : (

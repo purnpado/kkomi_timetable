@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -275,8 +276,14 @@ func (a *ServerApp) handleExportXLSX(w http.ResponseWriter, r *http.Request) {
 		raw, err = exporter.BuildCurriculumTemplateXLSX()
 		fileName = "교육과정_편제표_업로드양식.xlsx"
 	default:
-		reqs, _ := a.Timetable.ListRequests()
-		raw, err = exporter.BuildTimetableChangesXLSX(reqs)
+		reqs, lErr := a.Timetable.ListRequests()
+		holdIdx, hErr := a.Timetable.RequestHoldIndex() // 승인됐지만 시간표에 반영되지 못한 건을 '미반영'으로 구분(나이스 도우미와 같은 기준)
+		if lErr != nil || hErr != nil {
+			log.Printf("[내보내기] 결보강대장 계산 실패: %v / %v", lErr, hErr)
+			writeError(w, http.StatusInternalServerError, "결보강대장을 만들지 못했습니다(반영 보류 판정 실패). 잠시 후 다시 시도하세요")
+			return
+		}
+		raw, err = exporter.BuildTimetableChangesXLSXWithHolds(reqs, holdIdx)
 		fileName = "나이스_결보강대장.xlsx"
 	}
 

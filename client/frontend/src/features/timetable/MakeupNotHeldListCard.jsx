@@ -26,6 +26,7 @@ import {
   canRescheduleApprovedMakeup,
   isCancelledByReschedule,
 } from "./makeupRescheduleUtils";
+import { buildOverlayHoldMap, getLinkedSubstitutionHoldForRequest } from "./overlayHoldUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -45,6 +46,8 @@ export default function MakeupNotHeldListCard({
   isAdmin = false,
   requests = [],
   heldMakeupIds = [],
+  heldLinkedMakeupIds = [],
+  overlayHolds = [],
   teachers = [],
   teachersMap = {},
   onRefresh,
@@ -56,6 +59,8 @@ export default function MakeupNotHeldListCard({
   const [selectedRescheduleId, setSelectedRescheduleId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
   const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
+  const heldLinkedIdSet = useMemo(() => buildHeldMakeupIdSet(heldLinkedMakeupIds), [heldLinkedMakeupIds]);
+  const overlayHoldMap = useMemo(() => buildOverlayHoldMap(overlayHolds), [overlayHolds]);
 
   const items = useMemo(() => {
     return (requests || [])
@@ -69,12 +74,16 @@ export default function MakeupNotHeldListCard({
         const cancelled = isCancelledMakeupRequest(r);
         const isReplace = isMakeupReplaceRequest(r);
         const appMeta = notHeld || cancelled ? null : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
+        const linkedSubHold =
+          !notHeld && !cancelled && !appMeta?.held
+            ? getLinkedSubstitutionHoldForRequest(r, overlayHoldMap, heldLinkedIdSet)
+            : null;
         const elig = canCorrectMakeupNotHeld(r, isAdmin, todayISO);
         const cancelElig = canCancelApprovedMakeup(r, isAdmin, todayISO);
         const rescheduleElig = canRescheduleApprovedMakeup(r, { userId: user?.id, isAdmin, requests, todayISO });
         const cancelledByReschedule = isCancelledByReschedule(r);
         const latest = cancelled ? getLatestMakeupCancellation(r) : getLatestNotHeldCorrection(r);
-        return { req: r, notHeld, cancelled, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest };
+        return { req: r, notHeld, cancelled, linkedSubHold, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest };
       })
       .sort((a, b) => {
         if (a.notHeld !== b.notHeld) return a.notHeld ? -1 : 1;
@@ -83,7 +92,7 @@ export default function MakeupNotHeldListCard({
           String(a.req.targetDate || a.req.sourceDate || "")
         );
       });
-  }, [requests, heldIdSet, todayISO, isAdmin, user?.id]);
+  }, [requests, heldIdSet, heldLinkedIdSet, overlayHoldMap, todayISO, isAdmin, user?.id]);
 
   const counts = useMemo(() => {
     let notHeld = 0;
@@ -226,7 +235,7 @@ export default function MakeupNotHeldListCard({
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(({ req, notHeld, cancelled, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest }) => {
+              {filteredItems.map(({ req, notHeld, cancelled, linkedSubHold, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest }) => {
                 const mr = isReplace ? formatMakeupReplaceSummary(req, teachersMap) : null;
                 const tgt = req.targetCell || {};
                 const src = req.sourceCell || {};
@@ -255,7 +264,9 @@ export default function MakeupNotHeldListCard({
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                         <span className="badge badge-gray">{isReplace ? "수업 대체" : "빈 교시"}</span>
                         {req.linkedSubstitutionId && (
-                          <span className="badge badge-amber" style={{ fontSize: 10 }}>대강 연결</span>
+                          <span className="badge badge-amber" style={{ fontSize: 10 }}>
+                            {linkedSubHold ? "연결 대강 보류 · 결손 보충 미확정" : "대강 연결"}
+                          </span>
                         )}
                         <span style={rowDimmed ? { textDecoration: "line-through" } : undefined}>
                           {isReplace

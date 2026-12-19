@@ -132,7 +132,11 @@ func loadMakeupWeekTx(tx *database.TxStore, mk protocol.TimetableChangeRequest) 
 			others = append(others, rq)
 		}
 	}
-	return buildEffectiveWeekCells(NormalizeMonday(mk.TargetDate), cells, tMap, others, events), tMap, nil
+	frozen, err := loadFrozenHoldsTx(tx, reqs) // 시간표 조회와 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return nil, nil, fmt.Errorf("보강 충돌을 확인하지 못했습니다: %w", err)
+	}
+	return buildEffectiveWeekCells(NormalizeMonday(mk.TargetDate), cells, tMap, others, events, frozen), tMap, nil
 }
 
 // validateMakeupOnSubmit은 보강 신청 등록 전에 형식·날짜 충돌·대강 연결을 한 트랜잭션에서 검증합니다.

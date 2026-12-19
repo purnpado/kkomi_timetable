@@ -57,7 +57,11 @@ func (s *Service) RecheckApprovedMakeupSurplus(today string) (protocol.MakeupSur
 	}
 	school, _ := s.GetSchoolConfig()
 	ledger, _ := s.GetSemesterLedgerConfig()
-	held := heldMakeupIDs(cells, tMap, reqs, events)
+	frozen, err := s.loadFrozenHolds(reqs) // 원장·보류 목록과 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return report, err
+	}
+	held := heldMakeupIDsWith(cells, tMap, reqs, events, frozen)
 	cache := projectionCache{}
 	for _, rq := range targets {
 		cls := strings.TrimSpace(rq.SourceCell.ClassName)
@@ -70,7 +74,7 @@ func (s *Service) RecheckApprovedMakeupSurplus(today string) (protocol.MakeupSur
 			MakeupSubject: strings.TrimSpace(rq.TargetCell.Subject), MakeupTeachers: protocol.AllCellTeachers(rq.TargetCell),
 			Past: makeupExecuted(rq, today), Reasons: []string{},
 		}
-		p := projectDonorSurplus(cache, school, ledger, rq.TargetDate, cls, rq.SourceCell.Grade, item.DonorSubject, cells, tMap, reqs, events)
+		p := projectDonorSurplus(cache, school, ledger, rq.TargetDate, cls, rq.SourceCell.Grade, item.DonorSubject, cells, tMap, reqs, events, frozen)
 		item.Semester, item.Weeks = p.Semester, p.Weeks
 		if p.OK {
 			projected, target, surplus := p.Projected, p.Target, p.Projected-p.Target

@@ -54,9 +54,13 @@ func checkMakeupCancelSafeTx(tx *database.TxStore, mk protocol.TimetableChangeRe
 		}
 		without = append(without, rq)
 	}
+	frozen, err := loadFrozenHoldsTx(tx, reqs) // 시간표 조회와 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return nil, err
+	}
 	mon := NormalizeMonday(mk.TargetDate)
-	withWeek := buildEffectiveWeekCells(mon, cells, tMap, reqs, events)
-	woWeek := buildEffectiveWeekCells(mon, cells, tMap, without, events)
+	withWeek := buildEffectiveWeekCells(mon, cells, tMap, reqs, events, frozen)
+	woWeek := buildEffectiveWeekCells(mon, cells, tMap, without, events, frozen)
 	cls, _ := makeupClassAndSubject(mk)
 	date, period := strings.TrimSpace(mk.TargetDate), mk.TargetCell.Period
 	inSlot := func(c protocol.TimetableCell) bool {
@@ -74,7 +78,7 @@ func checkMakeupCancelSafeTx(tx *database.TxStore, mk protocol.TimetableChangeRe
 		}
 		return pending, nil
 	}
-	baseWeek := buildEffectiveWeekCells(mon, cells, tMap, nil, events)
+	baseWeek := buildEffectiveWeekCells(mon, cells, tMap, nil, events, nil)
 	if msg := restoredTeacherClash(woWeek, baseWeek, inSlot, tMap); msg != "" {
 		return nil, fmt.Errorf("%w: %s", ErrMakeupCancelConflict, msg)
 	}

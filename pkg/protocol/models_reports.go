@@ -47,4 +47,12 @@ type PeriodStatsReport struct {
 	MonthlyTrend     []MonthlyTrendRow        `json:"monthlyTrend"`
 	ApprovedChanges  []TimetableChangeRequest `json:"approvedChanges"`
 	ApprovedEvents   []SchoolEvent            `json:"approvedEvents"`
+	// 승인됐지만 실제 주차 시간표에 반영되지 못한 결보강·교환(반영 보류 대강·주차 교환, 적용 보류 보강).
+	// 위 합계·교사별 실적·월별 추이·approvedChanges에는 넣지 않습니다(원장·나이스 도우미와 같은 기준)
+	TotalHeldChanges int                      `json:"totalHeldChanges"`
+	HeldChanges      []TimetableChangeRequest `json:"heldChanges,omitempty"`
+	HeldReasons      map[string]string        `json:"heldReasons,omitempty"` // 요청 ID → 보류 사유
+	// 지난 날짜라 집계는 유지했지만 현재 시간표 기준으로는 반영되지 않는 건(실제 실시 확인 필요)
+	ReviewChangeIDs []string `json:"reviewChangeIds,omitempty"`
+	HoldIndexError  string   `json:"holdIndexError,omitempty"` // 보류 계산 실패 사유(실패 시 모두 집계)
 }

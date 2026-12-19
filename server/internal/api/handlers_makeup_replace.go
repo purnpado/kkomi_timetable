@@ -52,7 +52,8 @@ func (a *ServerApp) handleMakeupReplaceCandidates(w http.ResponseWriter, r *http
 func makeupCommitErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, timetable.ErrMakeupSlotConflict), errors.Is(err, timetable.ErrMakeupSurplusConfirmRequired),
-		errors.Is(err, timetable.ErrMakeupRescheduleConflict): // 재편성: 기존 보강 상태 변화·당일 미실시 확인 누락·대체 정합성
+		errors.Is(err, timetable.ErrMakeupRescheduleConflict),  // 재편성: 기존 보강 상태 변화·당일 미실시 확인 누락·대체 정합성
+		errors.Is(err, timetable.ErrLessonParticipantMismatch): // 바꿀 수업 교사가 동의 대상과 다름(substitution_overlay_guard.go·overlay_hold.go)
 		return http.StatusConflict
 	default:
 		return http.StatusBadRequest

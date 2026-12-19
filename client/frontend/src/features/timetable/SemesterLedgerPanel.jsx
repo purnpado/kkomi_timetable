@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookOpenCheck, CheckCircle2, RotateCcw, Save } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
+import { toFriendlyApiError } from "../../utils/friendlyError";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import {
   resolveHeldMakeupItems,
@@ -17,7 +18,16 @@ import {
   validateAndBuildLedgerConfigPayload,
 } from "./semesterLedgerUtils";
 import LedgerMakeupExceptionsSection from "./LedgerMakeupExceptionsSection";
+import LedgerOverlayHoldsSection from "./LedgerOverlayHoldsSection";
 import MakeupReplaceRecheckPanel from "./MakeupReplaceRecheckPanel";
+import {
+  buildLedgerAlertItems,
+  buildOverlayHoldMap,
+  getLedgerAlertTitle,
+  resolveHeldLinkedMakeupItems,
+  resolveOverlayHoldItems,
+  summarizeOverlayHolds,
+} from "./overlayHoldUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -34,6 +44,7 @@ export default function SemesterLedgerPanel({
 }) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [report, setReport] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [cfg, setCfg] = useState(() => normalizeLedgerConfigForm(null, schoolConfig));
   const [recheckReloadKey, setRecheckReloadKey] = useState(0);
 
@@ -62,12 +73,15 @@ export default function SemesterLedgerPanel({
 
   const loadLedger = async () => {
     try {
+      setLoadError("");
       const res = await apiFetch(serverUrl, "/api/timetable/ledger", user.id);
       setReport(res);
       onLedgerLoaded?.(res);
       if (res?.config) setCfg(normalizeLedgerConfigForm(res.config, schoolConfig));
     } catch (err) {
-      onNotify?.("시수 원장 조회 실패", err.message, true);
+      const msg = toFriendlyApiError(err, "학기 시수 원장을 불러오지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요.");
+      setLoadError(msg);
+      onNotify?.("시수 원장 조회 실패", msg, true);
     }
   };
 
@@ -94,7 +108,7 @@ export default function SemesterLedgerPanel({
       );
       loadLedger();
     } catch (err) {
-      onNotify?.("설정 저장 실패", err.message, true);
+      onNotify?.("설정 저장 실패", toFriendlyApiError(err, "학기 원장 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."), true);
     }
   };
 
@@ -106,7 +120,7 @@ export default function SemesterLedgerPanel({
       });
       loadLedger();
     } catch (err) {
-      onNotify?.("부채 상태 변경 실패", err.message, true);
+      onNotify?.("부채 상태 변경 실패", toFriendlyApiError(err, "부채 상태를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요."), true);
     }
   };
 
@@ -130,45 +144,38 @@ export default function SemesterLedgerPanel({
     () => resolveNotHeldMakeupItems(notHeldSummary.notHeldIds, requests || []),
     [notHeldSummary.notHeldIds, requests]
   );
+  const overlayHoldSummary = useMemo(() => summarizeOverlayHolds(report), [report]);
+  const overlayHoldMap = useMemo(
+    () => buildOverlayHoldMap(overlayHoldSummary.overlayHolds, overlayHoldSummary.heldSubstitutionIds),
+    [overlayHoldSummary.overlayHolds, overlayHoldSummary.heldSubstitutionIds]
+  );
+  const overlayHoldItems = useMemo(
+    () => resolveOverlayHoldItems(overlayHoldSummary.overlayHolds, overlayHoldSummary.heldSubstitutionIds, requests || []),
+    [overlayHoldSummary.overlayHolds, overlayHoldSummary.heldSubstitutionIds, requests]
+  );
+  const heldLinkedMakeupItems = useMemo(
+    () => resolveHeldLinkedMakeupItems(overlayHoldSummary.heldLinkedMakeupIds, requests || [], overlayHoldMap),
+    [overlayHoldSummary.heldLinkedMakeupIds, requests, overlayHoldMap]
+  );
   const hasUncertainSource = notHeldSummary.hasUncertainSource;
   const hasUnconfirmedActualHours = hasReplaceMakeupLedger || hasUncertainSource;
 
-  const ledgerAlertItems = [];
-  if (hasReplaceMakeupLedger) {
-    ledgerAlertItems.push({
-      badge: `내어준 수업 참고: 예정 ${donatedPlannedTotal}건 · 실시 ${donatedDoneTotal}건`,
-      tone: "amber",
-      message: "현재 원장 합계는 내어준 과목 시수 차감을 반영하지 않으며 예정 보강이 포함될 수 있어 확정된 실제 시수로 볼 수 없습니다.",
-    });
-  }
-  if (heldSummary.hasHeld) {
-    ledgerAlertItems.push({
-      badge: `적용 보류 보강 ${heldSummary.heldCount}건 (미반영)`,
-      tone: "red",
-      message: "승인 기록은 보존되지만 정규 시간표 변경·확정 행사 등으로 실제 주차 시간표에 들어가지 못해 보충·예정·실시·내어준 수업·연결 대강 집계에서 제외되었습니다.",
-    });
-  }
-  if (notHeldSummary.hasNotHeld) {
-    ledgerAlertItems.push({
-      badge: `미실시 정정 보강 ${notHeldSummary.notHeldCount}건 (NOT_HELD)`,
-      tone: "red",
-      message: "날짜 경과 후 일과계가 미실시로 정정한 보강은 기록이 보존되며 추가 시수·예정·실시·내어준 건수·연결 대강 보충·나이스 입력에서 제외되었습니다.",
-    });
-  }
-  if (hasUncertainSource) {
-    ledgerAlertItems.push({
-      badge: `원수업 실시 확인 필요 ${notHeldSummary.uncertainSourceCount}건`,
-      tone: "amber",
-      message: "미실시로 정정된 수업 대체 보강의 내어준 원수업은 실제 진행 여부가 확정되지 않았습니다. 원장 기존 시수 계산(미차감)을 유지하므로 해당 과목의 실확보 시수를 확정된 실제 시수로 오인하지 않도록 확인이 필요합니다.",
-    });
-  }
-  const ledgerAlertTitle = hasUnconfirmedActualHours
-    ? "원장 시수 미확정(참고)·제외 보강 안내 (확정 실제 시수 아님)"
-    : heldSummary.hasHeld && notHeldSummary.hasNotHeld
-      ? "적용 보류 및 미실시 정정 보강 안내 (원장 집계 제외)"
-      : notHeldSummary.hasNotHeld
-        ? "사후 미실시 정정 보강 안내 (원장 집계 제외)"
-        : "적용 보류 보강 안내 (원장 집계 제외)";
+  const ledgerAlertItems = buildLedgerAlertItems({
+    hasReplaceMakeupLedger,
+    donatedPlannedTotal,
+    donatedDoneTotal,
+    heldSummary,
+    notHeldSummary,
+    overlayHoldSummary,
+  });
+  const ledgerAlertTitle = getLedgerAlertTitle({
+    hasUnconfirmedActualHours,
+    hasOverlayHold: overlayHoldSummary.hasOverlayHold,
+    hasOverlayReview: overlayHoldSummary.hasOverlayReview,
+    hasLinkedMakeupHold: overlayHoldSummary.hasLinkedMakeupHold,
+    hasHeldMakeup: heldSummary.hasHeld,
+    hasNotHeldMakeup: notHeldSummary.hasNotHeld,
+  });
 
   const activeSemester = cfg.activeSemester === 2 ? 2 : 1;
   const sem1Effective = computeEffectiveWeeksForSemester(cfg, 1);
@@ -212,34 +219,13 @@ export default function SemesterLedgerPanel({
           </form>
         </div>
 
-        <div
-          style={{
-            marginTop: 10,
-            padding: "7px 10px",
-            borderRadius: 8,
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            flexWrap: "wrap",
-            fontSize: 12,
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
+        <div style={{ marginTop: 10, padding: "7px 10px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
           <span style={{ fontWeight: 700, color: "#475569" }}>적용 기준 주수</span>
           <span style={{ color: "#cbd5e1" }}>|</span>
           <span className="badge badge-blue">현재 {activeSemester}학기 · {serverEffectiveWeeks}주 적용</span>
-          <span className="badge badge-gray">
-            1학기 {sem1Effective.weeks}주 ({sem1Effective.source === "semester" ? "개별" : "공통"})
-          </span>
-          <span className="badge badge-gray">
-            2학기 {sem2Effective.weeks}주 ({sem2Effective.source === "semester" ? "개별" : "공통"})
-          </span>
-          <HelpTip
-            label="학기별 기준 주수 적용 규칙"
-            text="1·2학기 개별 주수를 입력하면 각 학기 원장과 보강 여유 계산에 우선 적용됩니다. 비워 두면 공통 주수(기본 17주)를 그대로 사용합니다."
-          />
+          <span className="badge badge-gray">1학기 {sem1Effective.weeks}주 ({sem1Effective.source === "semester" ? "개별" : "공통"})</span>
+          <span className="badge badge-gray">2학기 {sem2Effective.weeks}주 ({sem2Effective.source === "semester" ? "개별" : "공통"})</span>
+          <HelpTip label="학기별 기준 주수 적용 규칙" text="1·2학기 개별 주수를 입력하면 각 학기 원장과 보강 여유 계산에 우선 적용됩니다. 비워 두면 공통 주수(기본 17주)를 그대로 사용합니다." />
         </div>
 
         <div className="grid-4" style={{ marginTop: 12 }}>
@@ -280,13 +266,11 @@ export default function SemesterLedgerPanel({
         </div>
       </div>
 
-      {ledgerAlertItems.length > 0 && (
-        <AlertBox
-          tone="amber"
-          title={ledgerAlertTitle}
-          items={ledgerAlertItems}
-        />
+      {loadError && (
+        <AlertBox tone="red" title="학기 시수 원장 조회 오류" items={[{ badge: "조회 실패", tone: "red", message: loadError }]} />
       )}
+
+      {ledgerAlertItems.length > 0 && <AlertBox tone="amber" title={ledgerAlertTitle} items={ledgerAlertItems} />}
 
       {isAdmin && (
         <MakeupReplaceRecheckPanel
@@ -298,6 +282,13 @@ export default function SemesterLedgerPanel({
           onNotify={onNotify}
         />
       )}
+
+      <LedgerOverlayHoldsSection
+        items={overlayHoldItems}
+        heldLinkedMakeupItems={heldLinkedMakeupItems}
+        teachersMap={teachersMap}
+        linkedMakeupCount={overlayHoldSummary.linkedMakeupCount}
+      />
 
       <LedgerMakeupExceptionsSection
         heldItems={heldItems}
@@ -327,13 +318,21 @@ export default function SemesterLedgerPanel({
                 <th>담당</th>
                 <th>주당</th>
                 <th>학기목표</th>
-                <th>행사/결손</th>
+                <th>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    행사/결손
+                    <HelpTip
+                      label="행사/결손 및 대강 반영 보류 기준"
+                      text="확정 행사와 실제 반영된 결강·미인정 대강만 집계됩니다. 반영 보류된 일회성 대강은 결손·부채에서 제외되며 별도 뱃지로 표시됩니다."
+                    />
+                  </span>
+                </th>
                 <th>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                     보충
                     <HelpTip
                       label="보충 시수 집계 기준"
-                      text="실제 주차 시간표에 반영된 보강·교환만 보충 시수에 더해집니다. 적용 보류(미반영) 보강, 사후 미실시 정정(NOT_HELD) 보강, 내어준 수업 참고값은 보충·실확보 시수에 반영되지 않습니다."
+                      text="실제 주차 시간표에 반영된 보강·교환만 보충 시수에 더해집니다. 적용 보류·미실시 정정 보강과 내어준 수업 참고값은 제외되며, 보류 대강 연결 보강은 회복할 결손이 미확정이므로 별도 뱃지로 표시됩니다."
                     />
                   </span>
                 </th>
@@ -360,7 +359,16 @@ export default function SemesterLedgerPanel({
                   <td>{r.teacherName}</td>
                   <td>{r.weeklyHours}</td>
                   <td>{r.targetHours}</td>
-                  <td style={{ color: r.blockedHours > 0 ? "#c92a2a" : "#64748b" }}>{r.blockedHours}</td>
+                  <td style={{ color: r.blockedHours > 0 ? "#c92a2a" : "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                    {r.blockedHours}
+                    {(r.heldSubstitutionHours || 0) > 0 && (
+                      <div style={{ marginTop: 2 }}>
+                        <span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
+                          대강 반영 보류 {r.heldSubstitutionHours}건 (미반영)
+                        </span>
+                      </div>
+                    )}
+                  </td>
                   <td style={{ color: r.addedHours > 0 ? "#087f5b" : "#64748b", fontVariantNumeric: "tabular-nums" }}>
                     {r.addedHours}
                     {((r.donatedPlannedHours || 0) > 0 || (r.donatedDoneHours || 0) > 0) && (
@@ -374,6 +382,13 @@ export default function SemesterLedgerPanel({
                       <div style={{ marginTop: 2 }}>
                         <span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
                           적용 보류(미반영) {r.heldMakeupHours}건
+                        </span>
+                      </div>
+                    )}
+                    {(r.heldLinkedMakeupHours || 0) > 0 && (
+                      <div style={{ marginTop: 2 }}>
+                        <span className="badge badge-amber" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
+                          보류 대강 연결 보강 {r.heldLinkedMakeupHours}건 (결손 보충 미확정)
                         </span>
                       </div>
                     )}

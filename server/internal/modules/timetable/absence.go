@@ -53,13 +53,17 @@ func (s *Service) PlanTeacherAbsence(req protocol.AbsencePlanRequest) ([]protoco
 	reqs, _ := s.ListRequests()
 	events, _ := database.LoadCollection[protocol.SchoolEvent](s.store, "school_events")
 	constraints, _ := s.ListConstraints()
+	frozen, err := s.loadFrozenHolds(reqs) // 판정 기록상 보류인 지난 대강·교환은 시간표 조회처럼 미반영(overlay_hold_history.go)
+	if err != nil {
+		return nil, err
+	}
 
 	weekCache := make(map[string][]protocol.TimetableCell)
 	getWeek := func(mon string) []protocol.TimetableCell {
 		if c, ok := weekCache[mon]; ok {
 			return c
 		}
-		res := buildEffectiveWeekCells(mon, baseCells, tMap, reqs, events)
+		res := buildEffectiveWeekCells(mon, baseCells, tMap, reqs, events, frozen)
 		weekCache[mon] = res
 		return res
 	}

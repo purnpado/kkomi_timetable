@@ -1,5 +1,7 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Copy } from "lucide-react";
+import { apiFetch } from "../../events/eventStore";
+import { toFriendlyApiError } from "../../utils/friendlyError";
 import { AlertBox } from "../../components/ui/SmartVisualKit";
 import {
   buildHeldMakeupIdSet,
@@ -11,21 +13,106 @@ import {
   filterNeisEligibleRequests,
   isNotHeldMakeupRequest,
 } from "./makeupNotHeldUtils";
+import {
+  OVERLAY_HOLD_KIND_CROSS_WEEK_SWAP,
+  OVERLAY_HOLD_KIND_SUBSTITUTION,
+  buildOverlayHoldMap,
+  canCopyNeisItem,
+  formatActualTeachersLabel,
+  getLinkedSubstitutionHoldForRequest,
+  getOverlayHoldCodeMeta,
+  getOverlayHoldForRequest,
+  getOverlayHoldKindLabel,
+  getOverlayHoldStatusMeta,
+  isOverlayHoldPastReview,
+  mergeNeisItemsWithFallback,
+} from "./overlayHoldUtils";
 
-// NeisHelperCard는 확정된 수업 변경 내역의 나이스(NEIS) 입력을 돕고,
-// 적용 보류 및 사후 미실시 정정(NOT_HELD) 보강은 입력 대상에서 제외합니다.
+// NeisHelperCard는 서버 /api/timetable/neis 목록을 기준으로 나이스(NEIS) 입력을 돕고,
+// 보강 적용 보류·사후 미실시 정정(NOT_HELD) 및 미래 대강·주차 교환 반영 보류(!pastReview)의 복사를 차단합니다.
+// 지난 날짜 실시 확인 필요(pastReview)는 미반영으로 단정하거나 자동 제외하지 않고 확인 안내와 함께 복사를 허용합니다.
 export default function NeisHelperCard({
+  serverUrl = "",
+  user = null,
   approvedList = [],
   requests = [],
   heldMakeupIds = [],
+  heldSubstitutionIds = [],
+  heldLinkedMakeupIds = [],
+  overlayHolds = [],
+  teachersMap = {},
   onNotify,
 }) {
+  const [neisItems, setNeisItems] = useState(null);
+  const [neisLoadError, setNeisLoadError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    if (!serverUrl || !user?.id) {
+      setNeisItems(null);
+      setNeisLoadError("");
+      return () => { alive = false; };
+    }
+    setNeisLoadError("");
+    apiFetch(serverUrl, "/api/timetable/neis", user.id)
+      .then((list) => {
+        if (alive && Array.isArray(list)) {
+          setNeisItems(list);
+          setNeisLoadError("");
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setNeisItems(null);
+          setNeisLoadError(
+            toFriendlyApiError(
+              err,
+              "나이스 입력 도우미 목록을 불러오지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요."
+            )
+          );
+        }
+      });
+    return () => { alive = false; };
+  }, [serverUrl, user?.id, approvedList, requests]);
+
   const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
-  const eligibleList = useMemo(() => filterNeisEligibleRequests(approvedList), [approvedList]);
-  const heldNeisCount = useMemo(
+  const heldLinkedIdSet = useMemo(() => buildHeldMakeupIdSet(heldLinkedMakeupIds), [heldLinkedMakeupIds]);
+  const overlayHoldMap = useMemo(
+    () => buildOverlayHoldMap(overlayHolds, heldSubstitutionIds),
+    [overlayHolds, heldSubstitutionIds]
+  );
+  const baseList = useMemo(
+    () => mergeNeisItemsWithFallback(neisItems, approvedList),
+    [neisItems, approvedList]
+  );
+  const eligibleList = useMemo(() => filterNeisEligibleRequests(baseList), [baseList]);
+  const heldMakeupCount = useMemo(
     () => eligibleList.filter((r) => isHeldMakeupRequest(r, heldIdSet)).length,
     [eligibleList, heldIdSet]
   );
+  const { heldSubCount, heldSwapCount, reviewOverlayCount, linkedSubHoldCount } = useMemo(() => {
+    let sub = 0;
+    let swap = 0;
+    let review = 0;
+    let linkedSub = 0;
+    for (const r of eligibleList) {
+      const linkedHold = !isHeldMakeupRequest(r, heldIdSet)
+        ? getLinkedSubstitutionHoldForRequest(r, overlayHoldMap, heldLinkedIdSet)
+        : null;
+      if (linkedHold) linkedSub += 1;
+      const h = getOverlayHoldForRequest(r, overlayHoldMap);
+      if (!h) continue;
+      if (isOverlayHoldPastReview(h)) {
+        review += 1;
+        continue;
+      }
+      if (h.kind === OVERLAY_HOLD_KIND_CROSS_WEEK_SWAP) swap += 1;
+      else if (h.kind === OVERLAY_HOLD_KIND_SUBSTITUTION || h.requestId) sub += 1;
+    }
+    return { heldSubCount: sub, heldSwapCount: swap, reviewOverlayCount: review, linkedSubHoldCount: linkedSub };
+  }, [eligibleList, overlayHoldMap, heldIdSet, heldLinkedIdSet]);
+  const overlayHoldCount = heldSubCount + heldSwapCount;
+
   const notHeldCount = useMemo(
     () => (requests || []).filter((r) => isNotHeldMakeupRequest(r)).length,
     [requests]
@@ -36,11 +123,39 @@ export default function NeisHelperCard({
   );
 
   const alertItems = [];
-  if (heldNeisCount > 0) {
+  if (heldSubCount > 0) {
     alertItems.push({
-      badge: `적용 보류 ${heldNeisCount}건 · 미반영`,
+      badge: `대강 반영 보류 ${heldSubCount}건 · 복사 차단`,
       tone: "red",
-      message: "실제 주차 시간표에 반영되지 못한 보류 항목은 실시·확정 수업이 아니므로 나이스에 입력하지 마세요.",
+      message: "원수업 없음·행사·담당 교사 변경 등으로 실제 시간표에 반영되지 못한 일회성 대강은 나이스 복사가 차단되었습니다. 원인을 확인해 재신청·재확인하세요.",
+    });
+  }
+  if (heldSwapCount > 0) {
+    alertItems.push({
+      badge: `주차 교환 반영 보류 ${heldSwapCount}건 · 복사 차단`,
+      tone: "red",
+      message: "교환 칸 수업 변경·교사 불일치 등으로 양쪽 모두 미반영된 주차 교환은 나이스 복사가 차단되었습니다. 재확인·재신청이 필요합니다.",
+    });
+  }
+  if (reviewOverlayCount > 0) {
+    alertItems.push({
+      badge: `지난 대강·교환 실시 확인 필요 ${reviewOverlayCount}건 (복사 가능)`,
+      tone: "amber",
+      message: "날짜가 지난 건은 당시 반영 기록 또는 판정 기록 부재로 미반영으로 단정하지 않았습니다. 실제 실시 여부를 확인한 뒤 나이스에 입력하세요.",
+    });
+  }
+  if (linkedSubHoldCount > 0) {
+    alertItems.push({
+      badge: `보류 대강 연결 보강 ${linkedSubHoldCount}건 (결손 보충 미확정)`,
+      tone: "amber",
+      message: "연결된 대강이 반영 보류(집계 제외)되어 이 보강이 회복할 결손이 확정되지 않았습니다. 확정된 결손 보충으로 처리하지 말고 대강 반영 여부와 시수를 확인한 뒤 입력하세요.",
+    });
+  }
+  if (heldMakeupCount > 0) {
+    alertItems.push({
+      badge: `보강 적용 보류 ${heldMakeupCount}건 · 미반영`,
+      tone: "red",
+      message: "실제 주차 시간표에 반영되지 못한 보류 보강은 실시·확정 수업이 아니므로 나이스에 입력하지 마세요.",
     });
   }
   if (notHeldCount > 0) {
@@ -59,16 +174,35 @@ export default function NeisHelperCard({
     });
   }
 
+  const hasMakeupExclusion = heldMakeupCount > 0 || notHeldCount > 0;
+  const hasReviewNotice = reviewOverlayCount > 0 || linkedSubHoldCount > 0 || uncertainSourceList.length > 0;
   const alertTitle =
-    uncertainSourceList.length > 0 && (heldNeisCount > 0 || notHeldCount > 0)
-      ? "적용 보류·미실시 정정 제외 및 원수업 실시 확인 필요 안내"
-      : uncertainSourceList.length > 0
-        ? "원수업 실시 확인 필요 항목 안내 (실시 확정 아님)"
-        : "적용 보류·미실시 정정 보강은 나이스 입력 대상이 아닙니다";
+    overlayHoldCount > 0 && (hasMakeupExclusion || hasReviewNotice)
+      ? "반영 보류·미실시 정정 복사 차단 및 확인 필요 안내"
+      : overlayHoldCount > 0
+        ? "대강·주차 교환 반영 보류 항목은 나이스 복사가 차단됩니다 (재확인 필요)"
+        : hasReviewNotice && hasMakeupExclusion
+          ? "적용 보류·미실시 정정 제외 및 확인 필요 안내"
+          : linkedSubHoldCount > 0 && reviewOverlayCount === 0 && uncertainSourceList.length === 0
+            ? "보류 대강 연결 보강 확인 필요 안내 (결손 보충 미확정)"
+            : reviewOverlayCount > 0 && uncertainSourceList.length > 0
+              ? "지난 대강·교환 및 원수업 실시 확인 필요 안내"
+              : reviewOverlayCount > 0
+                ? "지난 대강·주차 교환 실시 확인 필요 안내 (자동 제외 안 함)"
+                : uncertainSourceList.length > 0
+                  ? "원수업 실시 확인 필요 항목 안내 (실시 확정 아님)"
+                  : "적용 보류·미실시 정정 보강은 나이스 입력 대상이 아닙니다";
 
   return (
     <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <h3 style={{ margin: 0, fontSize: 15 }}>나이스(NEIS) 입력 도우미 (확정 순 정렬)</h3>
+      {neisLoadError && (
+        <AlertBox
+          tone="red"
+          title="나이스 입력 도우미 조회 오류"
+          items={[{ badge: "조회 실패", tone: "red", message: neisLoadError }]}
+        />
+      )}
       {alertItems.length > 0 && (
         <AlertBox
           tone="amber"
@@ -79,49 +213,131 @@ export default function NeisHelperCard({
       {eligibleList.length === 0 ? (
         <div style={{ fontSize: 13, color: "#64748b" }}>확정된 수업 변경 내역이 없습니다.</div>
       ) : (
-        <div style={{ maxHeight: 260, overflowY: "auto" }}>
+        <div style={{ maxHeight: 280, overflowY: "auto" }}>
           <table className="table">
             <thead>
               <tr><th>구분/일자</th><th>교시</th><th>과목코드</th><th>변경 내역</th></tr>
             </thead>
             <tbody>
               {eligibleList.map((r) => {
-                const held = isHeldMakeupRequest(r, heldIdSet);
+                const makeupHeld = isHeldMakeupRequest(r, heldIdSet);
+                const overlayHold = getOverlayHoldForRequest(r, overlayHoldMap);
+                const linkedSubHold = !makeupHeld
+                  ? getLinkedSubstitutionHoldForRequest(r, overlayHoldMap, heldLinkedIdSet)
+                  : null;
+                const isPastReview = isOverlayHoldPastReview(overlayHold);
+                const isExcludedOverlayHold = Boolean(overlayHold) && !isPastReview;
+                const copyAllowed = canCopyNeisItem(r, heldIdSet, overlayHoldMap);
+                const isHeld = makeupHeld || isExcludedOverlayHold;
+                const isReviewHighlight = isPastReview || Boolean(linkedSubHold);
+                const holdMeta = overlayHold ? getOverlayHoldCodeMeta(overlayHold.code) : null;
+                const holdStatusMeta = overlayHold ? getOverlayHoldStatusMeta(overlayHold) : null;
+                const linkedHoldMeta = linkedSubHold ? getOverlayHoldCodeMeta(linkedSubHold.code) : null;
+                const kindLabel = overlayHold ? getOverlayHoldKindLabel(overlayHold.kind) : "";
+                const actualTeachers = overlayHold ? formatActualTeachersLabel(overlayHold, teachersMap) : "";
                 const cell = r.targetCell?.className ? r.targetCell : r.sourceCell;
+                const displayDate = overlayHold?.date || r.targetDate || r.sourceDate || "정규";
+                const displayClass = overlayHold?.className || cell?.className || "-";
+                const displayPeriod = overlayHold?.period || cell?.period || "-";
+
                 return (
-                  <tr key={r.id} style={held ? { background: "#fff5f5", color: "#64748b" } : undefined}>
-                    <td>
+                  <tr
+                    key={r.id}
+                    style={
+                      isHeld
+                        ? { background: "#fff5f5", color: "#64748b" }
+                        : isReviewHighlight
+                          ? { background: "#fffbeb" }
+                          : undefined
+                    }
+                  >
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
                       <span
-                        className={`badge ${held ? "badge-red" : r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`}
+                        className={`badge ${
+                          isHeld
+                            ? "badge-red"
+                            : isReviewHighlight
+                              ? "badge-amber"
+                              : r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP"
+                                ? "badge-blue"
+                                : "badge-amber"
+                        }`}
                         style={{ marginRight: 4 }}
                       >
-                        {held ? "보류(미반영)" : r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "일회성" : "정규"}
+                        {isExcludedOverlayHold
+                          ? holdStatusMeta?.shortBadge || `${overlayHold.kind === OVERLAY_HOLD_KIND_CROSS_WEEK_SWAP ? "교환" : "대강"} 보류`
+                          : isPastReview
+                            ? holdStatusMeta?.shortBadge || "실시 확인 필요"
+                            : makeupHeld
+                              ? "보강 보류(미반영)"
+                              : linkedSubHold
+                                ? "연결 대강 보류"
+                                : r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP"
+                                  ? "일회성"
+                                  : "정규"}
                       </span>
-                      {r.targetDate || "정규"} · {cell?.className}
+                      {displayDate} · {displayClass}
                     </td>
-                    <td>{cell?.period}교시</td>
+                    <td>{displayPeriod}교시</td>
                     <td>
-                      {held ? (
-                        <span className="badge badge-red">입력 제외</span>
+                      {!copyAllowed ? (
+                        <span className="badge badge-red">
+                          {isExcludedOverlayHold ? "복사 차단" : "입력 제외"}
+                        </span>
                       ) : (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(r.sourceCell?.subjectCode || "");
-                            onNotify?.("나이스 코드 복사", `과목코드 '${r.sourceCell?.subjectCode}'가 복사되었습니다.`);
-                          }}
-                        >
-                          <Copy size={11} /> {r.sourceCell?.subjectCode || "코드"}
-                        </button>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(r.sourceCell?.subjectCode || "");
+                              onNotify?.("나이스 코드 복사", `과목코드 '${r.sourceCell?.subjectCode}'가 복사되었습니다.`);
+                            }}
+                          >
+                            <Copy size={11} /> {r.sourceCell?.subjectCode || "코드"}
+                          </button>
+                          {isPastReview && (
+                            <span style={{ fontSize: 10.5, color: "#92400e", fontWeight: 600 }}>실시 확인 후 입력</span>
+                          )}
+                          {linkedSubHold && (
+                            <span style={{ fontSize: 10.5, color: "#92400e", fontWeight: 600 }}>결손 보충 미확정</span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td>
-                      {held && <span className="badge badge-red" style={{ marginRight: 4 }}>적용 보류</span>}
-                      <span style={held ? { textDecoration: "line-through" } : undefined}>
+                      {isExcludedOverlayHold && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", marginBottom: 3 }}>
+                          <span className="badge badge-red">{kindLabel} {holdStatusMeta?.shortBadge || "반영 보류"}</span>
+                          <span className={`badge badge-${holdMeta.tone}`}>{holdMeta.label}</span>
+                          {(holdStatusMeta?.subBadges || []).map((sb, idx) => (
+                            <span key={`${r.id}-esb-${idx}`} className={`badge badge-${sb.tone}`}>{sb.label}</span>
+                          ))}
+                          {actualTeachers && <span className="badge badge-gray">실제 칸: {actualTeachers}</span>}
+                        </div>
+                      )}
+                      {isPastReview && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", marginBottom: 3 }}>
+                          <span className="badge badge-amber">{kindLabel} 실시 확인 필요</span>
+                          {(holdStatusMeta?.subBadges || []).map((sb, idx) => (
+                            <span key={`${r.id}-psb-${idx}`} className={`badge badge-${sb.tone}`}>{sb.label}</span>
+                          ))}
+                          <span className="badge badge-gray">{holdMeta.label}</span>
+                          {actualTeachers && <span className="badge badge-gray">실제 칸: {actualTeachers}</span>}
+                        </div>
+                      )}
+                      {linkedSubHold && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", marginBottom: 3 }}>
+                          <span className="badge badge-amber">연결 대강 반영 보류 · 결손 보충 미확정</span>
+                          {linkedSubHold.code && <span className="badge badge-gray">{linkedHoldMeta.label}</span>}
+                          {linkedSubHold.date && <span className="badge badge-gray">대강 {linkedSubHold.date}</span>}
+                        </div>
+                      )}
+                      {makeupHeld && <span className="badge badge-red" style={{ marginRight: 4 }}>보강 적용 보류</span>}
+                      <span style={isHeld ? { textDecoration: "line-through" } : undefined}>
                         {isMakeupReplaceRequest(r) ? (
                           <>
-                            <span className={`badge ${held ? "badge-gray" : "badge-blue"}`} style={{ marginRight: 4 }}>
+                            <span className={`badge ${isHeld ? "badge-gray" : "badge-blue"}`} style={{ marginRight: 4 }}>
                               수업대체 보강
                             </span>
                             {r.sourceCell?.subject} → {r.targetCell?.subject}
@@ -130,6 +346,16 @@ export default function NeisHelperCard({
                           `${r.requesterName} → ${r.partnerName}`
                         )}
                       </span>
+                      {overlayHold?.reason && (
+                        <div style={{ fontSize: 11, color: isPastReview ? "#92400e" : "#b91c1c", marginTop: 2 }}>
+                          {overlayHold.reason}
+                        </div>
+                      )}
+                      {linkedSubHold && (
+                        <div style={{ fontSize: 11, color: "#92400e", marginTop: 2 }}>
+                          {linkedSubHold.reason || "연결된 대강이 반영 보류(집계 제외)되어 이 보강이 회복할 결손이 확정되지 않았습니다. 시수 확정 전 확인하세요."}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -180,9 +406,7 @@ export default function NeisHelperCard({
                         <b>{r.targetDate || r.sourceDate || "-"}</b> · {src.className || tgt.className || "-"}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>{src.period || tgt.period || "-"}교시</td>
-                      <td>
-                        <b>{src.subject || "-"}</b>
-                      </td>
+                      <td><b>{src.subject || "-"}</b></td>
                       <td style={{ color: "#64748b", textDecoration: "line-through" }}>
                         {tgt.subject || "-"} (미실시)
                       </td>

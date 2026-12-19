@@ -111,6 +111,7 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"draft_feedbacks",
 		"semester_ledger_config",
 		"semester_debt_resolved",
+		"overlay_hold_history", // 반영 보류 판정 기록(timetable/overlay_hold_history.go)
 	}
 
 	// 신학기 초기화 대상: 교외 시험감독(external_exams)과 생활·안전지도 구역설정(duty_configs)은 보존하고 학기 당번표만 비웁니다.

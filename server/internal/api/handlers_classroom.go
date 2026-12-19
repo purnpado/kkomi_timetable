@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -123,74 +124,61 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	}
 	weeklyChanges := make([]changeBadge, 0)
 	changedCellKey := make(map[string]string) // "dayOfWeek|period" -> note
+	// 시간표에 반영되지 못한(보류) 변경은 학급 알림에 띄우지 않음(원장·나이스 도우미와 같은 기준)
+	holdIdx, hErr := a.Timetable.RequestHoldIndex()
+	if hErr != nil { // 보류 판정을 못 하면 반영되지 않은 변경을 정상 변경처럼 띄울 수 있어 알림을 만들지 않음
+		log.Printf("[교실보드] 반영 보류 판정 실패: %v", hErr)
+		writeError(w, http.StatusServiceUnavailable, "시간표 변경 정보를 확인하지 못했습니다. 잠시 후 다시 시도하세요")
+		return
+	}
 	for _, rq := range reqs {
 		if rq.Status != protocol.StatusApproved {
 			continue
 		}
-		targetDate := strings.TrimSpace(rq.TargetDate)
-		if targetDate == "" {
-			targetDate = strings.TrimSpace(rq.SourceDate)
-		}
-		if targetDate < weekStart || targetDate > weekEnd {
+		if _, held := holdIdx.Held[rq.ID]; held {
 			continue
 		}
-		rqClass := strings.TrimSpace(rq.SourceCell.ClassName)
-		if rqClass == "" {
-			rqClass = strings.TrimSpace(rq.TargetCell.ClassName)
-		}
-		if rqClass != className {
-			continue
-		}
-		dt, err := time.Parse("2006-01-02", targetDate)
-		dayPrefix := targetDate
-		wd := rq.SourceCell.DayOfWeek
-		if err == nil {
-			wd = int(dt.Weekday())
-			switch targetDate {
-			case todayStr:
-				dayPrefix = fmt.Sprintf("오늘(%s)", dayNames[wd])
-			case tomorrowStr:
-				dayPrefix = fmt.Sprintf("내일(%s)", dayNames[wd])
-			default:
-				dayPrefix = fmt.Sprintf("%d/%d(%s)", int(dt.Month()), dt.Day(), dayNames[wd])
+		// 주차 교환은 두 날짜 중 이번 주에 든 쪽을 각각 표시(classroom_board_changes.go)
+		for _, side := range boardChangeSides(rq) {
+			if side.date < weekStart || side.date > weekEnd || side.className != className {
+				continue
 			}
-		}
-		period := rq.SourceCell.Period
-		if period == 0 {
-			period = rq.TargetCell.Period
-		}
-		fromSubj := strings.TrimSpace(rq.SourceCell.Subject)
-		toSubj := strings.TrimSpace(rq.TargetCell.Subject)
-		if toSubj == "" {
-			toSubj = "보강/자습"
-		}
-		tag := "변경"
-		switch rq.RequestType {
-		case "SUBSTITUTE", "ABSENCE_SUBSTITUTE":
-			tag = "보강"
-		case "SWAP", "TRIANGLE", "QUAD", "CROSS_WEEK_SWAP":
-			tag = "교체"
-		}
-		tName := strings.TrimSpace(rq.PartnerName)
-		if tName == "" {
-			tName = teacherNameMap[rq.PartnerID]
-		}
-		if tName == "" {
-			tName = strings.TrimSpace(rq.RequesterName)
-		}
-		if tName != "" {
-			tName += "T"
-		}
-		weeklyChanges = append(weeklyChanges, changeBadge{
-			Day:     fmt.Sprintf("%s %d교시", dayPrefix, period),
-			From:    fromSubj,
-			To:      toSubj,
-			Teacher: tName,
-			Room:    className + " 교실",
-			Tag:     tag,
-		})
-		if wd >= 1 && wd <= 5 && period > 0 {
-			changedCellKey[fmt.Sprintf("%d|%d", wd, period)] = fmt.Sprintf("%s→%s %s", fromSubj, toSubj, tag)
+			dt, err := time.Parse("2006-01-02", side.date)
+			dayPrefix := side.date
+			wd := side.dayOfWeek
+			if err == nil {
+				wd = int(dt.Weekday())
+				switch side.date {
+				case todayStr:
+					dayPrefix = fmt.Sprintf("오늘(%s)", dayNames[wd])
+				case tomorrowStr:
+					dayPrefix = fmt.Sprintf("내일(%s)", dayNames[wd])
+				default:
+					dayPrefix = fmt.Sprintf("%d/%d(%s)", int(dt.Month()), dt.Day(), dayNames[wd])
+				}
+			}
+			tag := boardChangeTag(rq.RequestType)
+			tName := strings.TrimSpace(rq.PartnerName)
+			if tName == "" {
+				tName = teacherNameMap[rq.PartnerID]
+			}
+			if tName == "" {
+				tName = strings.TrimSpace(rq.RequesterName)
+			}
+			if tName != "" {
+				tName += "T"
+			}
+			weeklyChanges = append(weeklyChanges, changeBadge{
+				Day:     fmt.Sprintf("%s %d교시", dayPrefix, side.period),
+				From:    side.from,
+				To:      side.to,
+				Teacher: tName,
+				Room:    className + " 교실",
+				Tag:     tag,
+			})
+			if wd >= 1 && wd <= 5 && side.period > 0 {
+				changedCellKey[fmt.Sprintf("%d|%d", wd, side.period)] = fmt.Sprintf("%s→%s %s", side.from, side.to, tag)
+			}
 		}
 	}
 
@@ -353,10 +341,10 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 			"todayDayIdx": todayWD - 1,
 			"rows":        weeklyRows,
 		},
-		"weeklyChanges":  weeklyChanges,
-		"mealEnabled":    mealConfigured,
-		"todayMeals":     todayMeals,
-		"tomorrowMeals":  tomorrowMeals,
+		"weeklyChanges":       weeklyChanges,
+		"mealEnabled":         mealConfigured,
+		"todayMeals":          todayMeals,
+		"tomorrowMeals":       tomorrowMeals,
 		"events":              publicEvents,
 		"ddays":               ddays,
 		"homeroomNotice":      homeroomNotice,

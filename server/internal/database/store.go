@@ -151,6 +151,13 @@ func BcryptCost() int {
 }
 
 // Close는 DB 커넥션과 직접 기동한 포터블 MariaDB 자식 프로세스를 안전하게 종료합니다.
+// Closed는 저장소가 이미 닫혔는지 알려줍니다(백그라운드 작업이 종료 뒤 접근하지 않도록 확인용).
+func (s *Store) Closed() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.db == nil
+}
+
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

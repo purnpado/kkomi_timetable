@@ -3,6 +3,7 @@ package modules_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -34,7 +35,9 @@ func TestSubstitutionCreditPolicyChange(t *testing.T) {
 	}
 	approve := func(id, date, cls string, period int, credit *protocol.SubstitutionCreditInput) {
 		t.Helper()
-		cell := protocol.TimetableCell{ID: "c-" + id, DayOfWeek: 1, Period: period, ClassName: cls, Grade: 2, Subject: "국어", TeacherID: kor.ID, Room: cls}
+		// 일회성 대강은 그 날짜의 실제 수업에만 반영되므로(원수업이 없으면 반영 보류) 원수업을 대강 날짜 요일에 둡니다
+		day, _ := time.Parse("2006-01-02", date)
+		cell := protocol.TimetableCell{ID: "c-" + id, DayOfWeek: int(day.Weekday()), Period: period, ClassName: cls, Grade: 2, Subject: "국어", TeacherID: kor.ID, Room: cls}
 		_ = store.SaveRecord("timetable_cells", cell.ID, cell)
 		rq, err := svc.SubmitRequest(protocol.TimetableChangeRequest{
 			ID: id, RequestType: "SUBSTITUTE", Scope: "DATE_ONLY", TargetDate: date,

@@ -41,7 +41,8 @@ func curriculumTargetHours(cfg protocol.SchoolConfig, semester, grade, weeks int
 
 // projectedClassHours는 확정 변경과 학사일정을 반영한 평일 시간표를 학기 범위에서 셉니다.
 // 대강의 교과 시수 인정 판정이 필요한 경우에는 잘못된 여유를 추천하지 않도록 계산을 보류합니다.
-func projectedClassHours(start, end, className string, cells []protocol.TimetableCell, teachers map[string]protocol.Teacher, requests []protocol.TimetableChangeRequest, events []protocol.SchoolEvent, breakStart, breakEnd string) (map[string]int, bool) {
+// frozen은 판정 기록으로 확정된 대강·교환 보류(overlay_hold_history.go)로, 시간표 조회와 같은 주차 시간표를 셉니다.
+func projectedClassHours(start, end, className string, cells []protocol.TimetableCell, teachers map[string]protocol.Teacher, requests []protocol.TimetableChangeRequest, events []protocol.SchoolEvent, breakStart, breakEnd string, frozen map[string]protocol.OverlayHold) (map[string]int, bool) {
 	from, err := time.Parse("2006-01-02", start)
 	if err != nil {
 		return nil, false
@@ -105,7 +106,7 @@ func projectedClassHours(start, end, className string, cells []protocol.Timetabl
 		monday := NormalizeMonday(date)
 		week, ok := weeks[monday]
 		if !ok {
-			week = buildEffectiveWeekCells(monday, projectCells, teachers, requests, events)
+			week = buildEffectiveWeekCells(monday, projectCells, teachers, requests, events, frozen)
 			weeks[monday] = week
 		}
 		slots := map[int]bool{}
@@ -171,7 +172,7 @@ type projectionResult struct {
 	ok     bool
 }
 
-func projectDonorSurplus(cache projectionCache, cfg protocol.SchoolConfig, ledger protocol.SemesterLedgerConfig, date, className string, grade int, subject string, cells []protocol.TimetableCell, teachers map[string]protocol.Teacher, requests []protocol.TimetableChangeRequest, events []protocol.SchoolEvent) donorSurplusProjection {
+func projectDonorSurplus(cache projectionCache, cfg protocol.SchoolConfig, ledger protocol.SemesterLedgerConfig, date, className string, grade int, subject string, cells []protocol.TimetableCell, teachers map[string]protocol.Teacher, requests []protocol.TimetableChangeRequest, events []protocol.SchoolEvent, frozen map[string]protocol.OverlayHold) donorSurplusProjection {
 	sem, start, end, ok := semesterWindow(cfg, date)
 	if !ok {
 		return donorSurplusProjection{Reason: "보강 날짜가 학교 설정의 학기 기간 밖이거나 학기 기간이 입력되지 않았습니다"}
@@ -185,7 +186,7 @@ func projectDonorSurplus(cache projectionCache, cfg protocol.SchoolConfig, ledge
 	key := start + "|" + end + "|" + className
 	res, cached := cache[key]
 	if !cached {
-		res.counts, res.ok = projectedClassHours(start, end, className, cells, teachers, requests, events, cfg.WinterBreakStart, cfg.WinterBreakEnd)
+		res.counts, res.ok = projectedClassHours(start, end, className, cells, teachers, requests, events, cfg.WinterBreakStart, cfg.WinterBreakEnd, frozen)
 		if cache != nil {
 			cache[key] = res
 		}
@@ -235,7 +236,11 @@ func checkProjectedSurplusTx(tx *database.TxStore, req protocol.TimetableChangeR
 	for _, t := range teachers {
 		byID[t.ID] = t
 	}
-	p := projectDonorSurplus(nil, cfg, ledger, req.TargetDate, req.SourceCell.ClassName, req.SourceCell.Grade, req.SourceCell.Subject, cells, byID, requests, events)
+	frozen, err := loadFrozenHoldsTx(tx, requests) // 후보 조회와 같은 판정 기록 기준
+	if err != nil {
+		return err
+	}
+	p := projectDonorSurplus(nil, cfg, ledger, req.TargetDate, req.SourceCell.ClassName, req.SourceCell.Grade, req.SourceCell.Subject, cells, byID, requests, events, frozen)
 	if p.OK && p.Projected <= p.Target {
 		return fmt.Errorf("%w: %s 과목의 학기 말 예상 시수 %d시간이 기준 %d시간(%d학기 %d주) 이하여서 수업을 내어줄 여유가 없습니다", ErrMakeupSurplusConfirmRequired, req.SourceCell.Subject, p.Projected, p.Target, p.Semester, p.Weeks)
 	}

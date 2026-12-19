@@ -3,6 +3,7 @@ package exporter
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/xuri/excelize/v2"
 
@@ -112,6 +113,26 @@ func applyColumnWidths(f *excelize.File, sheet string, widths []float64) {
 
 // BuildTimetableChangesXLSX는 나이스(NEIS) 입력 순서에 맞춘 결보강/수업교환 대장을 엑셀(.xlsx)로 생성합니다.
 func BuildTimetableChangesXLSX(reqs []protocol.TimetableChangeRequest) ([]byte, error) {
+	return BuildTimetableChangesXLSXWithHolds(reqs, protocol.RequestHoldIndex{})
+}
+
+// TimetableHoldLabel은 승인 요청의 실제 시간표 반영 상태 표시입니다(승인 건만, 나머지는 빈 값).
+func TimetableHoldLabel(r protocol.TimetableChangeRequest, holds protocol.RequestHoldIndex) string {
+	if r.Status != protocol.StatusApproved {
+		return ""
+	}
+	if reason, ok := holds.Held[r.ID]; ok {
+		return "미반영(보류): " + reason
+	}
+	if reason, ok := holds.Review[r.ID]; ok {
+		return "확인 필요: " + reason
+	}
+	return "반영"
+}
+
+// BuildTimetableChangesXLSXWithHolds는 결보강 대장에 '시간표 반영' 열을 더해, 승인됐지만 실제 주차 시간표에 반영되지 못한
+// 건(보류)을 정상 처리와 구분하고 미반영 건수를 따로 적습니다. 행은 지우지 않습니다(자료 보존).
+func BuildTimetableChangesXLSXWithHolds(reqs []protocol.TimetableChangeRequest, holds protocol.RequestHoldIndex) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 
@@ -125,21 +146,26 @@ func BuildTimetableChangesXLSX(reqs []protocol.TimetableChangeRequest) ([]byte, 
 
 	hStyle := newHeaderCellStyle(f)
 	bStyle := newBodyCellStyle(f)
-	headers := []string{"순번", "적용일자", "학급", "교시", "변경유형", "원수업(과목/교사)", "변경후(과목/교사)", "사유", "승인상태", "확정일시"}
+	headers := []string{"순번", "적용일자", "학급", "교시", "변경유형", "원수업(과목/교사)", "변경후(과목/교사)", "사유", "승인상태", "확정일시", "시간표 반영"}
 	for col, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(col+1, 1)
 		_ = f.SetCellValue(sheet, cell, h)
 		_ = f.SetCellStyle(sheet, cell, cell, hStyle)
 	}
-	applyColumnWidths(f, sheet, []float64{7, 13, 10, 7, 15, 22, 22, 28, 12, 19})
+	applyColumnWidths(f, sheet, []float64{7, 13, 10, 7, 15, 22, 22, 28, 12, 19, 40})
 
+	heldCount := 0
 	for i, r := range reqs {
 		row := i + 2
+		holdLabel := TimetableHoldLabel(r, holds)
+		if strings.HasPrefix(holdLabel, "미반영") {
+			heldCount++
+		}
 		orig := fmt.Sprintf("%s (%s)", r.SourceCell.Subject, r.RequesterName)
 		after := fmt.Sprintf("%s (%s)", r.TargetCell.Subject, r.PartnerName)
 		vals := []interface{}{
 			i + 1, r.TargetDate, r.SourceCell.ClassName, r.SourceCell.Period,
-			RequestTypeLabel(r.RequestType), orig, after, r.Reason, StatusLabel(r.Status), r.CommittedAt,
+			RequestTypeLabel(r.RequestType), orig, after, r.Reason, StatusLabel(r.Status), r.CommittedAt, holdLabel,
 		}
 		for col, v := range vals {
 			cell, _ := excelize.CoordinatesToCellName(col+1, row)
@@ -156,6 +182,8 @@ func BuildTimetableChangesXLSX(reqs []protocol.TimetableChangeRequest) ([]byte, 
 	} else {
 		_ = f.SetCellFormula(sheet, fmt.Sprintf("B%d", summaryRow), fmt.Sprintf("COUNTA(A2:A%d)", len(reqs)+1))
 	}
+	_ = f.SetCellValue(sheet, fmt.Sprintf("A%d", summaryRow+1), "시간표 미반영(보류)")
+	_ = f.SetCellValue(sheet, fmt.Sprintf("B%d", summaryRow+1), heldCount)
 
 	var buf bytes.Buffer
 	if err := f.Write(&buf); err != nil {

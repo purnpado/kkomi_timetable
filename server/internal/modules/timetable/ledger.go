@@ -27,13 +27,20 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	if err != nil {
 		return protocol.SemesterLedgerReport{}, err
 	}
-	teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-	tMap := make(map[string]protocol.Teacher, len(teachers))
-	for _, t := range teachers {
-		tMap[t.ID] = t
+	tMap, allReqs, events, err := s.weekInputs() // 교사·행사를 못 읽으면 막힌 칸·동의 대상 판정이 틀어지므로 오류로 돌려줌
+	if err != nil {
+		return protocol.SemesterLedgerReport{}, err
 	}
-	events, _ := database.LoadCollection[protocol.SchoolEvent](s.store, "school_events")
-	reqs, heldMakeups := s.ledgerRequests(cells, tMap, events) // 적용 보류된 승인 보강은 집계에서 빼고 따로 표시(makeup_guard.go)
+	// 시간표에 반영되지 못한 일회성 대강·주차 교환(overlay_hold.go, 판정 기록 overlay_hold_history.go):
+	// 대강은 결강·대강·결손·부채에서 빼고 보류로 표시. 판정 기록으로 확정된 보류는 보강 적용 판정에도 같은 기준으로 반영
+	overlayHolds, frozen, err := s.loadOverlayHolds(cells, tMap, allReqs, events)
+	if err != nil {
+		return protocol.SemesterLedgerReport{}, err
+	}
+	if !cfg.IncludeCurrent {
+		overlayHolds = map[string]protocol.OverlayHold{}
+	}
+	reqs, heldMakeups := s.ledgerRequests(cells, tMap, allReqs, events, frozen) // 적용 보류된 승인 보강은 집계에서 빼고 따로 표시(makeup_guard.go)
 	resolvedList, _ := database.LoadCollection[resolvedDebtRecord](s.store, "semester_debt_resolved")
 	resolvedMap := make(map[string]bool, len(resolvedList))
 	for _, r := range resolvedList {
@@ -211,6 +218,9 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 				if rAdd, ok := rowAcc[rowKey{cls, subj}]; ok {
 					rAdd.AddedHours++
 				}
+				continue
+			}
+			if h, held := overlayHolds[rq.ID]; held && overlayHoldExcluded(h) && isSubstitutionType(rq.RequestType) { // 지난 날짜 확인 필요 건은 기존 집계 유지
 				continue
 			}
 			if isSubstitutionType(rq.RequestType) {
@@ -401,18 +411,22 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		return balances[i].TeacherName < balances[j].TeacherName
 	})
 
-	annotateMakeupLinks(rows, debts, summary, reqs, tMap, crossSubjectCredit, cfg.IncludeCurrent, todayDate())
+	annotateMakeupLinks(rows, debts, summary, reqs, tMap, crossSubjectCredit, cfg.IncludeCurrent, todayDate(), overlayHolds)
 	annotateReplaceMakeups(rows, summary, reqs, cfg.IncludeCurrent, todayDate())
 	heldIDs := annotateHeldMakeups(rows, summary, heldMakeups, cfg.IncludeCurrent)
 	notHeldIDs := annotateNotHeldMakeupsLedger(rows, summary, reqs, cfg.IncludeCurrent) // 사후 미실시 정정 건수(makeup_not_held.go)
+	heldSubIDs, holdList, heldLinkedIDs := annotateOverlayHolds(rows, summary, reqs, overlayHolds, cfg.IncludeCurrent)
 	return protocol.SemesterLedgerReport{
-		Config:           cfg,
-		Summary:          summary,
-		Rows:             rows,
-		Debts:            debts,
-		TeacherBalances:  balances,
-		HeldMakeupIDs:    heldIDs,
-		NotHeldMakeupIDs: notHeldIDs,
+		Config:              cfg,
+		Summary:             summary,
+		Rows:                rows,
+		Debts:               debts,
+		TeacherBalances:     balances,
+		HeldMakeupIDs:       heldIDs,
+		NotHeldMakeupIDs:    notHeldIDs,
+		HeldSubstitutionIDs: heldSubIDs,
+		OverlayHolds:        holdList,
+		HeldLinkedMakeupIDs: heldLinkedIDs,
 	}, nil
 }
 

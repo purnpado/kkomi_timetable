@@ -25,6 +25,7 @@ import {
   canRescheduleApprovedMakeup,
   isCancelledByReschedule,
 } from "./makeupRescheduleUtils";
+import { buildOverlayHoldMap, getLinkedSubstitutionHoldForRequest } from "./overlayHoldUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -36,6 +37,8 @@ export default function ApprovedMakeupReplaceListCard({
   isAdmin = false,
   requests = [],
   heldMakeupIds = [],
+  heldLinkedMakeupIds = [],
+  overlayHolds = [],
   teachers = [],
   teachersMap = {},
   onRefresh,
@@ -46,6 +49,8 @@ export default function ApprovedMakeupReplaceListCard({
   const [selectedRescheduleId, setSelectedRescheduleId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
   const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
+  const heldLinkedIdSet = useMemo(() => buildHeldMakeupIdSet(heldLinkedMakeupIds), [heldLinkedMakeupIds]);
+  const overlayHoldMap = useMemo(() => buildOverlayHoldMap(overlayHolds), [overlayHolds]);
 
   const items = useMemo(() => {
     return (requests || [])
@@ -57,16 +62,22 @@ export default function ApprovedMakeupReplaceListCard({
       .map((r) => {
         const notHeld = isNotHeldMakeupRequest(r);
         const cancelled = isCancelledMakeupRequest(r);
+        const appMeta = notHeld
+          ? { state: "NOT_HELD", held: false, label: "미실시 정정 (NOT_HELD)", tone: "red" }
+          : cancelled
+            ? { state: "CANCELLED", held: false, label: "취소됨 (CANCELLED)", tone: "gray" }
+            : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
+        const linkedSubHold =
+          !notHeld && !cancelled && !appMeta.held
+            ? getLinkedSubstitutionHoldForRequest(r, overlayHoldMap, heldLinkedIdSet)
+            : null;
         return {
           req: r,
           notHeld,
           cancelled,
+          linkedSubHold,
           info: formatMakeupReplaceSummary(r, teachersMap),
-          meta: notHeld
-            ? { state: "NOT_HELD", held: false, label: "미실시 정정 (NOT_HELD)", tone: "red" }
-            : cancelled
-              ? { state: "CANCELLED", held: false, label: "취소됨 (CANCELLED)", tone: "gray" }
-              : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO),
+          meta: appMeta,
           elig: canCorrectMakeupNotHeld(r, isAdmin, todayISO),
           cancelElig: canCancelApprovedMakeup(r, isAdmin, todayISO),
           rescheduleElig: canRescheduleApprovedMakeup(r, { userId: user?.id, isAdmin, requests, todayISO }),
@@ -80,7 +91,7 @@ export default function ApprovedMakeupReplaceListCard({
         if (a.meta.held !== b.meta.held) return a.meta.held ? -1 : 1;
         return String(b.info.date || "").localeCompare(String(a.info.date || ""));
       });
-  }, [requests, teachersMap, heldIdSet, todayISO, isAdmin, user?.id]);
+  }, [requests, teachersMap, heldIdSet, heldLinkedIdSet, overlayHoldMap, todayISO, isAdmin, user?.id]);
 
   const notHeldCount = items.filter((item) => item.notHeld).length;
   const cancelledCount = items.filter((item) => item.cancelled).length;
@@ -177,7 +188,7 @@ export default function ApprovedMakeupReplaceListCard({
               </tr>
             </thead>
             <tbody>
-              {items.map(({ req, notHeld, cancelled, cancelledByReschedule, info, meta, elig, cancelElig, rescheduleElig, latest }) => {
+              {items.map(({ req, notHeld, cancelled, linkedSubHold, cancelledByReschedule, info, meta, elig, cancelElig, rescheduleElig, latest }) => {
                 const surplusNote = req?.donorSurplus?.note || "";
                 const dimmed = meta.held || notHeld || cancelled;
                 const isPlannedAction = !notHeld && !cancelled && !cancelElig.datePassed;
@@ -208,6 +219,14 @@ export default function ApprovedMakeupReplaceListCard({
                       {meta.held && (
                         <div style={{ fontSize: 11, color: "#c92a2a", marginTop: 2, display: "flex", alignItems: "center", gap: 4 }}>
                           <AlertTriangle size={11} /> 시간표 미반영 · 원장 집계 제외
+                        </div>
+                      )}
+                      {linkedSubHold && (
+                        <div style={{ fontSize: 11, color: "#92400e", marginTop: 2, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                          <span className="badge badge-amber" style={{ fontSize: 10 }}>
+                            연결 대강 보류 · 결손 보충 미확정
+                          </span>
+                          <span>회복할 결손이 확정되지 않아 시수 확인 필요</span>
                         </div>
                       )}
                       {notHeld && (

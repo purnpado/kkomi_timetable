@@ -131,7 +131,11 @@ func (s *Service) ExploreSwapOptions(req protocol.ExploreSwapsRequest) (protocol
 			srcDate = DateForWeekday(curMon, src.DayOfWeek)
 		}
 		reqList, _ := s.ListRequests()
-		srcWkCells := buildEffectiveWeekCells(curMon, cells, tMap, reqList, events)
+		frozen, fErr := s.loadFrozenHolds(reqList) // 주차 시간표 조회(ListWeekCells)와 같은 판정 기록 기준
+		if fErr != nil {
+			return protocol.ExploreSwapsResponse{}, fErr
+		}
+		srcWkCells := buildEffectiveWeekCells(curMon, cells, tMap, reqList, events, frozen)
 		var effSrc protocol.TimetableCell
 		for _, wc := range srcWkCells {
 			if wc.ID == src.ID {
@@ -145,7 +149,7 @@ func (s *Service) ExploreSwapOptions(req protocol.ExploreSwapsRequest) (protocol
 		}
 		for w := 1; w <= req.MaxCrossWeeks; w++ {
 			tMon := AddWeeks(curMon, w)
-			tWkCells := buildEffectiveWeekCells(tMon, cells, tMap, reqList, events)
+			tWkCells := buildEffectiveWeekCells(tMon, cells, tMap, reqList, events, frozen)
 			cands := findCrossWeekForCell(effSrc, srcWkCells, tWkCells, tMap, events, constraints, false)
 			for _, cw := range cands {
 				addOpt(protocol.SwapOption{

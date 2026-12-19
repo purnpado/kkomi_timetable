@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -439,13 +440,18 @@ func (a *ServerApp) handleCommitTimetableRequest(w http.ResponseWriter, r *http.
 }
 
 func (a *ServerApp) handleNEISHelper(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireAuth(w, r); !ok {
+	actor, ok := a.requireAuth(w, r)
+	if !ok {
 		return
 	}
 	list, err := a.Timetable.NEISHelperList()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// DB 내부 오류 문구는 기록만 하고 화면에는 일반 안내만 보냄
+		log.Printf("[나이스 도우미] 목록 계산 실패: %v", err)
+		writeError(w, http.StatusInternalServerError, "나이스 입력 도우미 목록을 불러오지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요")
 		return
 	}
+	// 대강 시수 인정 근거·이력, 보강 처리·미실시 정정·개별 취소 사유와 처리자는 변경 목록과 같은 기준으로 숨김
+	timetable.RedactNEISHelperItems(list, actor.ID, auth.HasRole(actor, protocol.RoleTimetableAdmin))
 	writeJSON(w, http.StatusOK, list)
 }

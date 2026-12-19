@@ -53,6 +53,10 @@ func (s *Service) FindMakeupReplaceCandidates(teacherID, className, subject, fro
 	for _, t := range teachers {
 		tMap[t.ID] = t
 	}
+	frozen, err := s.loadFrozenHolds(reqs) // 시간표 조회·승인 검증과 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return nil, err
+	}
 	pending := map[string][]string{}
 	for _, rq := range reqs {
 		if IsMakeupReplaceRequest(rq) && rq.Status == protocol.StatusStaging {
@@ -78,7 +82,7 @@ func (s *Service) FindMakeupReplaceCandidates(teacherID, className, subject, fro
 		mon := NormalizeMonday(date)
 		week, ok := weeks[mon]
 		if !ok {
-			week = buildEffectiveWeekCells(mon, baseCells, tMap, reqs, events)
+			week = buildEffectiveWeekCells(mon, baseCells, tMap, reqs, events, frozen)
 			weeks[mon] = week
 		}
 		periods := map[int]bool{}
@@ -109,7 +113,7 @@ func (s *Service) FindMakeupReplaceCandidates(teacherID, className, subject, fro
 				DonorTeacherIDs: protocol.AllCellTeachers(orig), SurplusBasis: protocol.MakeupSurplusBasisManual, PendingRequests: ids,
 			}
 			if projectionOK {
-				if p := projectDonorSurplus(cache, school, ledgerConfig, date, className, orig.Grade, orig.Subject, baseCells, tMap, reqs, events); p.OK {
+				if p := projectDonorSurplus(cache, school, ledgerConfig, date, className, orig.Grade, orig.Subject, baseCells, tMap, reqs, events, frozen); p.OK {
 					value, target, surplus := p.Projected, p.Target, p.Projected-p.Target
 					candidate.ProjectedHours, candidate.TargetHours, candidate.SurplusHours = &value, &target, &surplus
 					candidate.SurplusBasis = protocol.MakeupSurplusBasisProjected

@@ -16,15 +16,15 @@ func TestProjectedClassHoursNotHeldReplaceUncertain(t *testing.T) {
 		TargetDate: "2026-03-02", Status: protocol.StatusApproved, SourceCell: cells[0], PartnerID: "t-sci",
 		TargetCell: protocol.TimetableCell{ClassName: "1-1", Grade: 1, Period: 1, Subject: "수학", TeacherID: "t-mth"},
 	}
-	if got, ok := projectedClassHours("2026-03-02", "2026-03-06", "1-1", cells, nil, []protocol.TimetableChangeRequest{rq}, nil, "", ""); !ok || got["수학"] != 1 || got["과학"] != 0 {
+	if got, ok := projectedClassHours("2026-03-02", "2026-03-06", "1-1", cells, nil, []protocol.TimetableChangeRequest{rq}, nil, "", "", nil); !ok || got["수학"] != 1 || got["과학"] != 0 {
 		t.Fatalf("승인 수업 대체 보강은 계산되어야 합니다: %v %v", got, ok)
 	}
 	rq.Status = protocol.StatusNotHeld
-	week := buildEffectiveWeekCells("2026-03-02", cells, nil, []protocol.TimetableChangeRequest{rq}, nil)
+	week := buildEffectiveWeekCells("2026-03-02", cells, nil, []protocol.TimetableChangeRequest{rq}, nil, nil)
 	if len(week) != 1 || !week[0].LessonUncertain || strings.Contains(week[0].ChangeNote, rq.ID) {
 		t.Fatalf("미실시 원수업 칸은 요청 ID 없이 실시 확인 필요여야 합니다: %+v", week)
 	}
-	if _, ok := projectedClassHours("2026-03-02", "2026-03-06", "1-1", cells, nil, []protocol.TimetableChangeRequest{rq}, nil, "", ""); ok {
+	if _, ok := projectedClassHours("2026-03-02", "2026-03-06", "1-1", cells, nil, []protocol.TimetableChangeRequest{rq}, nil, "", "", nil); ok {
 		t.Fatal("미실시 원수업이 있으면 예상 시수는 수동 확인이어야 합니다")
 	}
 }

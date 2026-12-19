@@ -4,12 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"kkomi-timetable/pkg/protocol"
-	"kkomi-timetable/server/internal/database"
 )
 
 // NormalizeMonday는 입력된 날짜(YYYY-MM-DD)가 속한 주의 월요일 날짜(YYYY-MM-DD)를 반환합니다.
@@ -57,177 +55,31 @@ func (s *Service) ListWeekCells(weekStart string) ([]protocol.TimetableCell, err
 	if err != nil {
 		return nil, err
 	}
-	teachersList, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-	reqs, _ := s.ListRequests()
-	events, _ := database.LoadCollection[protocol.SchoolEvent](s.store, "school_events")
-
-	tMap := make(map[string]protocol.Teacher, len(teachersList))
-	for _, t := range teachersList {
-		tMap[t.ID] = t
+	tMap, reqs, events, err := s.weekInputs() // 교사·행사 로딩 실패를 정상 반영으로 간주하지 않음
+	if err != nil {
+		return nil, err
 	}
-	return buildEffectiveWeekCells(NormalizeMonday(weekStart), baseCells, tMap, reqs, events), nil
+	frozen, err := s.loadFrozenHolds(reqs) // 판정 기록상 보류였던 지난 대강·교환은 계속 미반영(overlay_hold_history.go)
+	if err != nil {
+		return nil, err
+	}
+	mon := NormalizeMonday(weekStart)
+	return buildWeeksWith([]string{mon}, baseCells, tMap, reqs, events, nil, frozen)[mon], nil
 }
 
+// buildEffectiveWeekCells는 monStr 주의 실제 적용 시간표입니다. 주차 교환으로 이어진 다른 주도 함께 만들어 교환 반영·보류를
+// 어느 주에서 보든 같게 정하고(week_engine.go), frozen(판정 기록으로 확정된 보류, loadFrozenHolds·loadFrozenHoldsTx)은
+// 현재 상태와 관계없이 반영하지 않습니다. 시간표 조회(ListWeekCells)와 같은 결과가 되도록 모든 후보·검사·승인 경로가 frozen을 넘깁니다.
 func buildEffectiveWeekCells(
 	monStr string,
 	baseCells []protocol.TimetableCell,
 	tMap map[string]protocol.Teacher,
 	reqs []protocol.TimetableChangeRequest,
 	events []protocol.SchoolEvent,
+	frozen map[string]protocol.OverlayHold,
 ) []protocol.TimetableCell {
-	friStr := DateForWeekday(monStr, 5)
-	out := make([]protocol.TimetableCell, len(baseCells))
-	for i, c := range baseCells {
-		c.LessonDate = DateForWeekday(monStr, c.DayOfWeek)
-		out[i] = c
-	}
-
-	// 0. 확정된 요일째 시간표 대체(DAY_SWAP: 예 수요일에 월요일 시간표 운영) 선반영
-	wdNames := []string{"", "월", "화", "수", "목", "금"}
-	for _, ev := range events {
-		if ev.Status != protocol.StatusApproved || ev.LinkType != protocol.EventLinkDaySwap ||
-			ev.SubstituteWeekday < 1 || ev.SubstituteWeekday > 5 || !protocol.EventOverlapsRange(ev, monStr, friStr) {
-			continue
-		}
-		for _, dateStr := range protocol.EventDates(ev) {
-			if dateStr < monStr || dateStr > friStr {
-				continue
-			}
-			parsed, err := time.Parse("2006-01-02", dateStr)
-			if err != nil {
-				continue
-			}
-			origWD := int(parsed.Weekday())
-			if origWD < 1 || origWD > 5 || origWD == ev.SubstituteWeekday {
-				continue
-			}
-			kept := make([]protocol.TimetableCell, 0, len(out))
-			for _, c := range out {
-				if c.DayOfWeek == origWD && matchesEventTarget(ev, c.Grade, c.ClassName) {
-					continue
-				}
-				kept = append(kept, c)
-			}
-			for _, bc := range baseCells {
-				if bc.DayOfWeek != ev.SubstituteWeekday || !matchesEventTarget(ev, bc.Grade, bc.ClassName) {
-					continue
-				}
-				cloned := bc
-				cloned.ID = fmt.Sprintf("dayswap-%s-%s", dateStr, bc.ID)
-				cloned.DayOfWeek = origWD
-				cloned.LessonDate = dateStr
-				cloned.ChangeNote = fmt.Sprintf("[요일대체·%s요일 시간표] %s", wdNames[ev.SubstituteWeekday], ev.Title)
-				kept = append(kept, cloned)
-			}
-			out = kept
-		}
-	}
-
-	// 1. 해당 주차 확정 행사(CLASS_BLOCK) 및 공휴일/휴업일(HOLIDAY) 반영
-	for _, ev := range events {
-		if !protocol.EventBlocksClasses(ev) || !protocol.EventOverlapsRange(ev, monStr, friStr) {
-			continue
-		}
-		notePrefix := "[행사블록]"
-		if ev.LinkType == protocol.EventLinkHoliday {
-			notePrefix = "[휴업일]"
-		}
-		for _, dateStr := range protocol.EventDates(ev) {
-			if dateStr < monStr || dateStr > friStr {
-				continue
-			}
-			parsed, err := time.Parse("2006-01-02", dateStr)
-			if err != nil {
-				continue
-			}
-			wd := int(parsed.Weekday())
-			if wd < 1 || wd > 5 {
-				continue
-			}
-			for i := range out {
-				if out[i].DayOfWeek != wd || !matchesEventTarget(ev, out[i].Grade, out[i].ClassName) {
-					continue
-				}
-				if ev.StartPeriod == 0 || (out[i].Period >= ev.StartPeriod && out[i].Period <= ev.EndPeriod) {
-					out[i].BlockedBy = ev.Title
-					out[i].ChangeNote = fmt.Sprintf("%s %s", notePrefix, ev.Title)
-				}
-			}
-		}
-	}
-
-	// 2. 확정된 일자·주차별 변경 요청(CROSS_WEEK_SWAP / DATE_ONLY 보강)을 확정 시각순 오버레이
-	ordered := make([]protocol.TimetableChangeRequest, len(reqs))
-	copy(ordered, reqs)
-	orderKey := func(r protocol.TimetableChangeRequest) string {
-		if r.CommittedAt != "" {
-			return r.CommittedAt
-		}
-		return r.CreatedAt
-	}
-	sort.Slice(ordered, func(i, j int) bool {
-		ki, kj := orderKey(ordered[i]), orderKey(ordered[j])
-		if ki != kj {
-			return ki < kj
-		}
-		return ordered[i].ID < ordered[j].ID
-	})
-
-	for _, rq := range ordered {
-		if rq.Status != protocol.StatusApproved {
-			continue
-		}
-		switch rq.RequestType {
-		case "CROSS_WEEK_SWAP":
-			if rq.SourceDate >= monStr && rq.SourceDate <= friStr {
-				if idx := findEffectiveSlot(out, rq.SourceDate, rq.SourceCell.ClassName, rq.SourceCell.Period); idx >= 0 {
-					applySwapOverlay(&out[idx], rq.TargetCell, tMap, fmt.Sprintf("[주차교환↔%s] %s", shortMD(rq.TargetDate), rq.TargetCell.Subject))
-				}
-			}
-			if rq.TargetDate >= monStr && rq.TargetDate <= friStr {
-				if idx := findEffectiveSlot(out, rq.TargetDate, rq.TargetCell.ClassName, rq.TargetCell.Period); idx >= 0 {
-					applySwapOverlay(&out[idx], rq.SourceCell, tMap, fmt.Sprintf("[주차교환↔%s] %s", shortMD(rq.SourceDate), rq.SourceCell.Subject))
-				}
-			}
-		case "ABSENCE_SUBSTITUTE", "SUBSTITUTE", "EXTERNAL_TRIP", "EVENT_TRIP":
-			if rq.Scope != "DATE_ONLY" {
-				continue
-			}
-			applyDate := rq.TargetDate
-			if applyDate == "" {
-				applyDate = rq.SourceDate
-			}
-			if applyDate >= monStr && applyDate <= friStr {
-				if idx := findEffectiveSlotByReq(out, applyDate, rq); idx >= 0 {
-					if rq.PartnerID != "" {
-						replaceSlotTeacher(&out[idx], rq.RequesterID, rq.PartnerID)
-					}
-					if rq.TargetCell.Subject != "" {
-						out[idx].Subject = rq.TargetCell.Subject
-					}
-					out[idx].ChangeNote = fmt.Sprintf("[일일보강] %s(%s)", rq.PartnerName, shortMD(applyDate))
-				}
-			}
-		case "MAKEUP_CLASS":
-			if rq.TargetDate >= monStr && rq.TargetDate <= friStr {
-				out = applyMakeupOverlay(out, rq, tMap, events) // 빈 교시 추가 또는 원수업 대체(makeup_replace.go)
-			}
-		case "MOVE", "SWAP", "TRIANGLE", "QUAD", "BLOCK_MOVE":
-			if rq.Scope != "DATE_ONLY" {
-				continue
-			}
-			effDate := rq.SourceDate
-			if effDate == "" {
-				effDate = rq.TargetDate
-			}
-			if effDate == "" || NormalizeMonday(effDate) != monStr {
-				continue
-			}
-			applyDateOnlyChainOverlay(out, monStr, effDate, rq)
-		}
-	}
-	markNotHeldMakeupsInWeek(out, ordered, monStr, friStr) // 사후 미실시로 정정된 수업 대체 보강 표시(makeup_not_held.go)
-	return out
+	mon := NormalizeMonday(monStr)
+	return buildWeeksWith([]string{mon}, baseCells, tMap, reqs, events, nil, frozen)[mon]
 }
 
 func findEffectiveSlotByReq(cells []protocol.TimetableCell, dateStr string, rq protocol.TimetableChangeRequest) int {
@@ -362,17 +214,18 @@ func (s *Service) FindCrossWeekSwapCandidates(sourceCellID, sourceDate, targetWe
 	if err != nil {
 		return nil, err
 	}
-	teachersList, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-	tMap := make(map[string]protocol.Teacher, len(teachersList))
-	for _, t := range teachersList {
-		tMap[t.ID] = t
+	tMap, reqs, events, err := s.weekInputs()
+	if err != nil {
+		return nil, err
 	}
-	reqs, _ := s.ListRequests()
-	events, _ := database.LoadCollection[protocol.SchoolEvent](s.store, "school_events")
+	frozen, err := s.loadFrozenHolds(reqs) // 시간표 조회와 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return nil, err
+	}
 	constraints, _ := s.ListConstraints()
 
-	srcWeekCells := buildEffectiveWeekCells(srcMon, baseCells, tMap, reqs, events)
-	tgtWeekCells := buildEffectiveWeekCells(tgtMon, baseCells, tMap, reqs, events)
+	srcWeekCells := buildEffectiveWeekCells(srcMon, baseCells, tMap, reqs, events, frozen)
+	tgtWeekCells := buildEffectiveWeekCells(tgtMon, baseCells, tMap, reqs, events, frozen)
 
 	var src *protocol.TimetableCell
 	for i := range srcWeekCells {

@@ -25,7 +25,7 @@ import (
 func newDraftServerApp(live *ServerApp) *ServerApp {
 	draftStore := live.Store.DraftView()
 	draftBus := eventbus.New()
-	return &ServerApp{
+	draft := &ServerApp{
 		Store:        draftStore,
 		Bus:          draftBus,
 		Hub:          live.Hub,
@@ -41,6 +41,8 @@ func newDraftServerApp(live *ServerApp) *ServerApp {
 		Stats:        stats.NewService(draftStore),
 		loginLimiter: live.loginLimiter,
 	}
+	draft.Stats.HoldSource = draft.Timetable.RequestHoldIndex
+	return draft
 }
 
 func isDraftWorkspaceRequest(r *http.Request) bool {

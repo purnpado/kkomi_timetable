@@ -1,7 +1,9 @@
 package stats
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -13,11 +15,30 @@ import (
 // Service는 월별·학기별·학년도별 결보강·수업교환·내외부 시험감독·행사 실적을 통합 집계합니다.
 type Service struct {
 	store *database.Store
+	// HoldSource는 승인됐지만 실제 주차 시간표에 반영되지 못한 요청 목록을 돌려줍니다(timetable.Service.RequestHoldIndex).
+	// 설정되면 보류 건을 결보강·교환 실적에서 빼고 heldChanges로, 지난 날짜 확인 필요 건은 reviewChangeIds로 따로 표시합니다.
+	// 계산에 실패하면 보류 건을 실적으로 잘못 넣지 않도록 보고서 계산 자체를 오류로 돌려줍니다.
+	HoldSource func() (protocol.RequestHoldIndex, error)
 }
 
 // NewService는 통합 통계 정산 서비스를 생성합니다.
 func NewService(store *database.Store) *Service {
 	return &Service{store: store}
+}
+
+// loadHoldIndex는 보류 목록을 불러옵니다. HoldSource가 없으면 빈 목록입니다.
+// 계산에 실패하면 보류 건을 정상 실적으로 잘못 집계하지 않도록 오류를 돌려줍니다(내부 오류 문구는 기록만).
+func (s *Service) loadHoldIndex(report *protocol.PeriodStatsReport) (protocol.RequestHoldIndex, error) {
+	report.HeldReasons = map[string]string{}
+	if s.HoldSource == nil {
+		return protocol.RequestHoldIndex{}, nil
+	}
+	idx, err := s.HoldSource()
+	if err != nil {
+		log.Printf("[기간 통계] 반영 보류 판정 실패: %v", err)
+		return protocol.RequestHoldIndex{}, errors.New("시간표 반영 보류 여부를 계산하지 못해 결보강 실적을 집계하지 않았습니다")
+	}
+	return idx, nil
 }
 
 func lastDayOfMonth(year, month int) string {
@@ -158,7 +179,14 @@ func (s *Service) BuildPeriodReport(mode string, year, month int, startDate, end
 	}
 
 	// 1. 확정(APPROVED)된 수업 교환 및 결보강 집계
-	reqs, _ := database.LoadCollection[protocol.TimetableChangeRequest](s.store, "timetable_requests")
+	reqs, err := database.LoadCollection[protocol.TimetableChangeRequest](s.store, "timetable_requests")
+	if err != nil {
+		return report, fmt.Errorf("변경 요청 목록을 불러오지 못했습니다: %w", err)
+	}
+	holdIdx, err := s.loadHoldIndex(&report)
+	if err != nil {
+		return report, err
+	}
 	for _, rq := range reqs {
 		if rq.Status != protocol.StatusApproved {
 			continue
@@ -169,6 +197,15 @@ func (s *Service) BuildPeriodReport(mode string, year, month int, startDate, end
 		}
 		if !inPeriodDate(effDate, start, end) {
 			continue
+		}
+		if reason, held := holdIdx.Held[rq.ID]; held { // 시간표에 반영되지 못한 건은 실적에서 빼고 따로 표시(원장·나이스 도우미와 같은 기준)
+			report.HeldChanges = append(report.HeldChanges, rq)
+			report.HeldReasons[rq.ID] = reason
+			report.TotalHeldChanges++
+			continue
+		}
+		if _, review := holdIdx.Review[rq.ID]; review {
+			report.ReviewChangeIDs = append(report.ReviewChangeIDs, rq.ID)
 		}
 		report.ApprovedChanges = append(report.ApprovedChanges, rq)
 		report.TotalChanges++

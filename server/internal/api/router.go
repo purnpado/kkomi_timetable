@@ -96,6 +96,7 @@ func NewServerApp(store *database.Store, onShutdown func()) *ServerApp {
 		OnShutdown:   onShutdown,
 		loginLimiter: newLoginRateLimiter(),
 	}
+	app.Stats.HoldSource = app.Timetable.RequestHoldIndex // 기간 통계도 원장과 같은 반영 보류 기준(overlay_hold_report.go)
 	app.InternalExam.StartScheduler()
 	app.draftApp = newDraftServerApp(app)
 	return app

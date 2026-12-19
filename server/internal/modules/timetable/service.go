@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"kkomi-timetable/pkg/protocol"
@@ -14,8 +16,12 @@ import (
 // Service는 정규·일일 시간표 조회, 수업 교환/결보강 대기열(STAGING),
 // 담당교사 최종 선택(Commit) 반영 및 나이스(NEIS) 입력 도우미를 담당합니다.
 type Service struct {
-	store *database.Store
-	bus   *eventbus.Bus
+	store  *database.Store
+	bus    *eventbus.Bus
+	holdMu sync.Mutex // 반영 보류 판정 기록 갱신 직렬화(overlay_hold_history.go)
+
+	holdRefreshQueued atomic.Bool    // 이벤트 뒤 판정 기록 갱신이 예약됐는지(중복 실행 합치기)
+	holdRefreshWG     sync.WaitGroup // 예약된 갱신 완료 대기(WaitOverlayHoldRefresh)
 }
 
 // NewService는 시간표 모듈을 초기화하고 타 부서 도메인 이벤트 구독을 연결합니다.
@@ -30,6 +36,10 @@ func NewService(store *database.Store, bus *eventbus.Bus) *Service {
 		bus.Subscribe(protocol.EventSchoolEventPublished, svc.onSchoolEventPublished)
 		// 학교 행사 삭제 시 연동된 미승인 결보강 대기열 자동 정리
 		bus.Subscribe(protocol.EventSchoolEventDeleted, svc.onSchoolEventDeleted)
+		// 시간표에 영향을 주는 변경 직후 반영 보류 판정을 기록(날짜가 지나도 당시 보류 유지, overlay_hold_history.go)
+		for _, et := range overlayHoldRefreshEvents {
+			bus.Subscribe(et, svc.refreshOverlayHoldHistory)
+		}
 	}
 	return svc
 }
@@ -240,6 +250,10 @@ func (s *Service) CommitRequestReschedule(requestID, reviewerID, reviewerName st
 		if aErr := checkParticipantAgreementTx(tx, loaded, forceApprove, forceApproveReason); aErr != nil {
 			return aErr
 		}
+		// 승인 즉시 반영 보류가 될 일회성 대강·주차 교환 중 보강 칸·동의 대상 아님은 거부(overlay_hold.go)
+		if hErr := checkOverlayHoldOnApproveTx(tx, *loaded); hErr != nil {
+			return hErr
+		}
 
 		// 보강(MAKEUP_CLASS)은 범위(Scope) 값과 관계없이 정규 시간표를 영구 변경하지 않음(주차 시간표에만 표시)
 		if loaded.RequestType != "CROSS_WEEK_SWAP" && loaded.Scope != "DATE_ONLY" && !isMakeupRequest(*loaded) {
@@ -431,6 +445,10 @@ func validateAndApplyCellUpdateTx(
 		if !ok {
 			return false, fmt.Errorf("대타 대상 셀(%s)을 찾을 수 없습니다", req.SourceCell.ID)
 		}
+		// 승인 직전 참여 교사 확인과 같은 기준으로, 동의 대상이 아닌 교사의 수업은 바꾸지 않음(substitution_overlay_guard.go)
+		if !substitutionTargetsConsentedLesson(sim[srcIdx], req) {
+			return false, fmt.Errorf("%w: %s반 %d교시 수업 교사가 신청의 동의 대상과 다릅니다. 다시 신청해 주세요", ErrLessonParticipantMismatch, sim[srcIdx].ClassName, sim[srcIdx].Period)
+		}
 		replaceSlotTeacher(&sim[srcIdx], req.RequesterID, req.PartnerID)
 		if req.TargetCell.Subject != "" {
 			sim[srcIdx].Subject = req.TargetCell.Subject
@@ -465,26 +483,4 @@ func validateAndApplyCellUpdateTx(
 	return true, nil
 }
 
-// NEISHelperList는 확정(APPROVED)된 일일 변경 내역을 나이스(NEIS) 입력 순서대로 정렬해 반환합니다.
-func (s *Service) NEISHelperList() ([]protocol.TimetableChangeRequest, error) {
-	reqs, err := s.ListRequests()
-	if err != nil {
-		return nil, err
-	}
-	var approved []protocol.TimetableChangeRequest
-	for _, r := range reqs {
-		if r.Status == protocol.StatusApproved {
-			approved = append(approved, r)
-		}
-	}
-	sort.Slice(approved, func(i, j int) bool {
-		if approved[i].TargetDate != approved[j].TargetDate {
-			return approved[i].TargetDate < approved[j].TargetDate
-		}
-		if approved[i].SourceCell.ClassName != approved[j].SourceCell.ClassName {
-			return approved[i].SourceCell.ClassName < approved[j].SourceCell.ClassName
-		}
-		return approved[i].SourceCell.Period < approved[j].SourceCell.Period
-	})
-	return approved, nil
-}
+// NEISHelperList는 overlay_hold.go에 있습니다(반영 보류 대강·주차 교환 구분).

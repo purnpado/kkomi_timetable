@@ -19,6 +19,8 @@ import (
 //     원수업 교사 전원이 동의 대상입니다. 신청자가 그 수업 교사(협력 교사 포함)면 기존처럼 대강 교사만 동의합니다.
 //   - 보강(MAKEUP_CLASS)은 makeup_replace.go·makeup_reschedule.go가 따로 정합니다.
 //   - 실제 수업을 찾지 못하면 신청 자료의 교사 값을 동의 대상으로 둡니다(lessonTeachersFromRequest, 기존 자료도 같음).
+//     이 폴백 값으로 승인된 일회성 대강이 나중에 그 칸에 들어온 다른 교사 수업을 바꾸지 않도록,
+//     반영 시점마다 수업 교사가 신청자 본인 또는 참여 교사인지 다시 확인합니다(substitution_overlay_guard.go).
 // 승인 때 다시 확인해, 신청 뒤 원수업 교사가 바뀌어 새 참여 교사가 생기면 미동의로 기록하고 사유 있는 예외 확정만 허용합니다.
 // 일과계 신청의 사전 합의 확인(partnerAgreed=true)은 확인된 원수업 교사까지 포함한 대리 확인으로 보고,
 // 일과계가 등록하는 대강형 신청은 원수업 교사(결근·출장 교사) 확인을 일과계 등록으로 갈음합니다(교환형은 원수업 교사 동의 필요).
@@ -60,6 +62,7 @@ type lessonResolver struct {
 	others []protocol.TimetableChangeRequest
 	events []protocol.SchoolEvent
 	weeks  map[string][]protocol.TimetableCell
+	frozen map[string]protocol.OverlayHold // 판정 기록으로 확정된 보류(시간표 조회와 같은 기준)
 }
 
 // newLessonResolverTx는 excludeID 요청 자신을 뺀 승인 변경으로 실제 시간표를 만드는 조회기를 준비합니다.
@@ -89,6 +92,9 @@ func newLessonResolverTx(tx *database.TxStore, excludeID string) (*lessonResolve
 			r.others = append(r.others, rq)
 		}
 	}
+	if r.frozen, err = loadFrozenHoldsTx(tx, reqs); err != nil {
+		return nil, fmt.Errorf("원수업 참여 교사를 확인하지 못했습니다: %w", err)
+	}
 	return r, nil
 }
 
@@ -102,7 +108,7 @@ func (r *lessonResolver) cellsFor(dateOnly bool, date string) []protocol.Timetab
 	if cached, ok := r.weeks[mon]; ok {
 		return cached
 	}
-	week := buildEffectiveWeekCells(mon, r.base, r.tMap, r.others, r.events)
+	week := buildEffectiveWeekCells(mon, r.base, r.tMap, r.others, r.events, r.frozen)
 	r.weeks[mon] = week
 	return week
 }

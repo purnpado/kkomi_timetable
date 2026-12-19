@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BarChart3, FileSpreadsheet, FileText, Printer, RefreshCw } from "lucide-react";
 import { apiFetch, isFacultyTeacher } from "../../events/eventStore";
 import { downloadAuthenticatedFile } from "../../events/downloadHelper";
+import { toFriendlyApiError } from "../../utils/friendlyError";
 import ActionMenu from "../../components/ui/ActionMenu";
-import { FoldCard, HelpTip } from "../../components/ui/SmartVisualKit";
+import { AlertBox, FoldCard, HelpTip } from "../../components/ui/SmartVisualKit";
 import { InlineActivityBar, MonthlyTrendBarChart } from "./ReportsCharts";
+import ReportHoldNoticesSection from "./ReportHoldNoticesSection";
+import { summarizeReportHolds } from "./reportHoldUtils";
 
 // ReportsSettlementView는 월별·학기별·학년도별 결보강, 수업교환, 내외부 시험감독 및 행사 실적을
 // 교원별로 통합 집계하고 공문 결재용 한글(.hwpx)·엑셀(.xlsx)·고대비 인쇄물을 생성합니다.
@@ -17,6 +20,7 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, schoo
   const [endDate, setEndDate] = useState(now.toISOString().slice(0, 10));
   const [certTeacherId, setCertTeacherId] = useState("");
   const [report, setReport] = useState(null);
+  const [loadError, setLoadError] = useState("");
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
@@ -32,10 +36,16 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, schoo
 
   const loadReport = useCallback(async () => {
     try {
+      setLoadError("");
       const data = await apiFetch(serverUrl, `/api/stats/summary?${queryParams}`, user.id);
       setReport(data);
     } catch (err) {
-      onNotifyRef.current?.("통합 통계 조회 실패", err.message, true);
+      const msg = toFriendlyApiError(
+        err,
+        "통합 통계를 불러오지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요."
+      );
+      setLoadError(msg);
+      onNotifyRef.current?.("통합 통계 조회 실패", msg, true);
     }
   }, [serverUrl, user?.id, queryParams]);
 
@@ -44,10 +54,22 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, schoo
   }, [loadReport]);
 
   const regularTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
+  const teachersMap = useMemo(() => {
+    const map = {};
+    for (const t of teachers || []) {
+      if (t?.id) map[t.id] = t;
+    }
+    return map;
+  }, [teachers]);
+  const holdSummary = useMemo(() => summarizeReportHolds(report), [report]);
 
   const handleDownload = (path, fileName, options) => {
     downloadAuthenticatedFile(serverUrl, path, fileName, options).catch((err) =>
-      onNotifyRef.current?.("보고서 출력 실패", err.message, true)
+      onNotifyRef.current?.(
+        "보고서 출력 실패",
+        toFriendlyApiError(err, "보고서를 출력하지 못했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해 주세요."),
+        true
+      )
     );
   };
 
@@ -140,6 +162,14 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, schoo
         </div>
       </div>
 
+      {loadError && (
+        <AlertBox
+          tone="red"
+          title="통합 통계 조회 오류"
+          items={[{ badge: "조회 실패", tone: "red", message: loadError }]}
+        />
+      )}
+
       {report && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10 }}>
@@ -148,7 +178,29 @@ export default function ReportsSettlementView({ serverUrl, user, teachers, schoo
             <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>교내 시험감독</div><div style={{ fontSize: 20, fontWeight: 800, color: "#b45309", fontVariantNumeric: "tabular-nums" }}>{report.totalInternal}회</div></div>
             <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>외부 시험파견</div><div style={{ fontSize: 20, fontWeight: 800, color: "#047857", fontVariantNumeric: "tabular-nums" }}>{report.totalExternal}명</div></div>
             <div className="card" style={{ padding: "12px 14px" }}><div style={{ fontSize: 12, color: "#64748b" }}>확정 학사행사</div><div style={{ fontSize: 20, fontWeight: 800, color: "#6d28d9", fontVariantNumeric: "tabular-nums" }}>{report.totalEvents}건</div></div>
+            {holdSummary.hasHeldChanges && (
+              <div className="card" style={{ padding: "12px 14px", background: "#fff5f5", borderColor: "#fecaca" }}>
+                <div style={{ fontSize: 12, color: "#b91c1c" }}>반영 보류 (집계 제외)</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "#c92a2a", fontVariantNumeric: "tabular-nums" }}>
+                  {holdSummary.totalHeldChanges}건
+                </div>
+              </div>
+            )}
+            {holdSummary.hasReviewChanges && (
+              <div className="card" style={{ padding: "12px 14px", background: "#fffbeb", borderColor: "#fde68a" }}>
+                <div style={{ fontSize: 12, color: "#92400e" }}>
+                  {holdSummary.hasLinkedMakeupReviewChanges && !holdSummary.hasPastReviewChanges
+                    ? "연결 보강 확인 필요"
+                    : "확인 필요 (집계 유지)"}
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: "#b45309", fontVariantNumeric: "tabular-nums" }}>
+                  {holdSummary.reviewCount}건
+                </div>
+              </div>
+            )}
           </div>
+
+          <ReportHoldNoticesSection holdSummary={holdSummary} teachersMap={teachersMap} />
 
           <div className="card">
             <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>월별 교무 실적 추이 ({report.monthlyTrend?.length || 0}개월)</h3>

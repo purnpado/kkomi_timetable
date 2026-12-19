@@ -264,6 +264,12 @@ type SemesterLedgerRow struct {
 	// 미실시로 정정된 수업 대체 보강이 내어받았던 원수업 건수(이 행 = 원수업 학급·과목). 실제 진행 여부가 미확정이라
 	// 원장 기존 계산(ActualHours)은 바꾸지 않고 확인이 필요한 건수로만 표시합니다
 	NotHeldSourceUncertainHours int `json:"notHeldSourceUncertainHours"`
+	// 승인됐지만 원수업이 없거나 동의하지 않은 교사 수업으로 바뀌어 실제 시간표에 반영되지 못한(보류) 일회성 대강 건수(이 행 = 원수업 학급·과목).
+	// BlockedHours·결손·부채에는 넣지 않습니다(models_overlay_hold.go). 보강 보류(HeldMakeupHours)와 별개입니다
+	HeldSubstitutionHours int `json:"heldSubstitutionHours"`
+	// 반영 보류(집계 제외) 대강에 연결된 승인 보강 건수(이 행 = 보강 학급·과목). 회복할 결손이 확정되지 않아 확인이 필요합니다.
+	// 기존 시수 계산(AddedHours)은 바꾸지 않고, 인정 대강 연결 추가 시수(ExtraMakeup*)에서는 뺍니다
+	HeldLinkedMakeupHours int `json:"heldLinkedMakeupHours"`
 }
 
 // MakeupDebtItem은 행사·결강으로 발생하여 보강이 필요한 미보충 수업 부채 항목입니다.
@@ -302,4 +308,9 @@ type SemesterLedgerReport struct {
 	TeacherBalances []TeacherMakeupBalance `json:"teacherBalances"`
 	HeldMakeupIDs   []string               `json:"heldMakeupIds,omitempty"` // 승인됐지만 실제 시간표에 적용되지 못한(보류) 보강 요청 ID
 	NotHeldMakeupIDs []string              `json:"notHeldMakeupIds,omitempty"` // 사후 미실시로 정정된 보강 요청 ID
+	// 승인됐지만 실제 시간표에 반영되지 못한(보류) 일회성 대강 요청 ID와, 대강·주차 교환 보류 상세(models_overlay_hold.go)
+	HeldSubstitutionIDs []string      `json:"heldSubstitutionIds,omitempty"`
+	OverlayHolds        []OverlayHold `json:"overlayHolds,omitempty"`
+	// 반영 보류(집계 제외) 대강에 연결된 승인 보강 요청 ID(시수 확정 전 확인 필요)
+	HeldLinkedMakeupIDs []string `json:"heldLinkedMakeupIds,omitempty"`
 }

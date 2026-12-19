@@ -86,7 +86,11 @@ func makeupHeldAsTx(tx *database.TxStore, probe protocol.TimetableChangeRequest)
 	for _, t := range teachers {
 		tMap[t.ID] = t
 	}
-	week := buildEffectiveWeekCells(NormalizeMonday(probe.TargetDate), cells, tMap, withProbe, events)
+	frozen, err := loadFrozenHoldsTx(tx, reqs) // 원장·시간표 조회와 같은 판정 기록 기준
+	if err != nil {
+		return false, fmt.Errorf("보강 적용 상태를 확인하지 못했습니다: %w", err)
+	}
+	week := buildEffectiveWeekCells(NormalizeMonday(probe.TargetDate), cells, tMap, withProbe, events, frozen)
 	return !makeupAppliedIn(week, probe), nil
 }
 

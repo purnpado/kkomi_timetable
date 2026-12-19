@@ -18,6 +18,13 @@ import SemesterLedgerPanel from "./SemesterLedgerPanel";
 import { useTimetableHistory } from "./useTimetableHistory";
 
 const ALLOWED_TABS = new Set(["board", "mastergrid", "multiweek", "requests", "ledger"]);
+const EMPTY_LEDGER_HOLDS = { heldMakeupIds: [], heldSubstitutionIds: [], heldLinkedMakeupIds: [], overlayHolds: [] };
+const extractLedgerHolds = (rep) => ({
+  heldMakeupIds: Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : [],
+  heldSubstitutionIds: Array.isArray(rep?.heldSubstitutionIds) ? rep.heldSubstitutionIds : [],
+  heldLinkedMakeupIds: Array.isArray(rep?.heldLinkedMakeupIds) ? rep.heldLinkedMakeupIds : [],
+  overlayHolds: Array.isArray(rep?.overlayHolds) ? rep.overlayHolds : [],
+});
 
 // TimetableView는 그룹 2 [결보강 · 시간표 운영] 전용 화면입니다.
 // 주간·다주간 시간표(Canvas), 주중 미출근 일괄 대책, 결보강 신청·승인함, 학기 시수 원장·나이스 4개 탭으로 슬림화되어
@@ -45,7 +52,7 @@ export default function TimetableView({
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [selectedCellId, setSelectedCellId] = useState("");
   const [workflowState, setWorkflowState] = useState({ phase: "COLLECTING" });
-  const [heldMakeupIds, setHeldMakeupIds] = useState([]);
+  const [ledgerHolds, setLedgerHolds] = useState(EMPTY_LEDGER_HOLDS);
   const [weekCells, setWeekCells] = useState(null);
   const [filterClass, setFilterClass] = useState("ALL");
   const [activeChain, setActiveChain] = useState(null);
@@ -118,7 +125,7 @@ export default function TimetableView({
     if (subTab !== "requests" || !user?.id) return () => { alive = false; };
     apiFetch(serverUrl, "/api/timetable/ledger", user.id)
       .then((rep) => {
-        if (alive) setHeldMakeupIds(Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : []);
+        if (alive) setLedgerHolds(extractLedgerHolds(rep));
       })
       .catch(() => {});
     return () => { alive = false; };
@@ -311,7 +318,10 @@ export default function TimetableView({
           cells={cells}
           requests={requests}
           approvedList={approvedList}
-          heldMakeupIds={heldMakeupIds}
+          heldMakeupIds={ledgerHolds.heldMakeupIds}
+          heldSubstitutionIds={ledgerHolds.heldSubstitutionIds}
+          heldLinkedMakeupIds={ledgerHolds.heldLinkedMakeupIds}
+          overlayHolds={ledgerHolds.overlayHolds}
           teachers={facultyTeachers}
           teachersMap={teachersMap}
           partnerTeachers={partnerTeachers}
@@ -337,33 +347,21 @@ export default function TimetableView({
           <SemesterLedgerPanel
             serverUrl={serverUrl} user={user} schoolConfig={schoolConfig}
             requests={requests} teachersMap={teachersMap} onRefresh={onRefresh} onNotify={onNotify}
-            onLedgerLoaded={(rep) => setHeldMakeupIds(Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : [])}
+            onLedgerLoaded={(rep) => setLedgerHolds(extractLedgerHolds(rep))}
           />
           <TimetableRequestAndNEISPanel
             mode="neis"
-            serverUrl={serverUrl}
-            user={user}
-            isAdmin={isAdmin}
-            isLocked={isLocked}
-            cells={cells}
-            requests={requests}
-            approvedList={approvedList}
-            heldMakeupIds={heldMakeupIds}
-            teachersMap={teachersMap}
-            partnerTeachers={partnerTeachers}
-            reqType={reqType}
-            setReqType={setReqType}
-            sourceId={sourceId}
-            setSourceId={setSourceId}
-            partnerId={partnerId}
-            setPartnerId={setPartnerId}
-            reason={reason}
-            setReason={setReason}
-            changeScope={changeScope}
-            setChangeScope={setChangeScope}
-            selectedWeekStart={selectedWeekStart}
-            onRefresh={onRefresh}
-            onNotify={onNotify}
+            serverUrl={serverUrl} user={user} isAdmin={isAdmin} isLocked={isLocked}
+            cells={cells} requests={requests} approvedList={approvedList}
+            heldMakeupIds={ledgerHolds.heldMakeupIds}
+            heldSubstitutionIds={ledgerHolds.heldSubstitutionIds}
+            heldLinkedMakeupIds={ledgerHolds.heldLinkedMakeupIds}
+            overlayHolds={ledgerHolds.overlayHolds}
+            teachersMap={teachersMap} partnerTeachers={partnerTeachers}
+            reqType={reqType} setReqType={setReqType} sourceId={sourceId} setSourceId={setSourceId}
+            partnerId={partnerId} setPartnerId={setPartnerId} reason={reason} setReason={setReason}
+            changeScope={changeScope} setChangeScope={setChangeScope}
+            selectedWeekStart={selectedWeekStart} onRefresh={onRefresh} onNotify={onNotify}
           />
         </div>
       ) : (

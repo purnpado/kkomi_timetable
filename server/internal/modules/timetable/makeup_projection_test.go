@@ -21,11 +21,11 @@ func TestCurriculumTargetHours(t *testing.T) {
 
 func TestProjectedClassHoursSemesterAndVacation(t *testing.T) {
 	cells := []protocol.TimetableCell{{ClassName: "1-1", Subject: "수학", DayOfWeek: 1, Period: 1}}
-	got, ok := projectedClassHours("2026-03-02", "2026-03-16", "1-1", cells, nil, nil, nil, "2026-03-09", "2026-03-09")
+	got, ok := projectedClassHours("2026-03-02", "2026-03-16", "1-1", cells, nil, nil, nil, "2026-03-09", "2026-03-09", nil)
 	if !ok || got["수학"] != 2 {
 		t.Fatalf("학기·방학 반영 결과 = %v, 확인 = %v", got, ok)
 	}
-	if _, ok := projectedClassHours("2026-03-16", "2026-03-02", "1-1", cells, nil, nil, nil, "", ""); ok {
+	if _, ok := projectedClassHours("2026-03-16", "2026-03-02", "1-1", cells, nil, nil, nil, "", "", nil); ok {
 		t.Fatal("역순 학기 기간을 허용하면 안 됩니다")
 	}
 }
@@ -49,7 +49,7 @@ func TestProjectionCountsClassBlock(t *testing.T) {
 
 func TestProjectedClassHoursLongHolidayUncertain(t *testing.T) {
 	event := protocol.SchoolEvent{EventDate: "2026-03-01", EndDate: "2026-05-20", Status: protocol.StatusApproved, LinkType: protocol.EventLinkHoliday}
-	if _, ok := projectedClassHours("2026-03-02", "2026-06-01", "1-1", nil, nil, nil, []protocol.SchoolEvent{event}, "", ""); ok {
+	if _, ok := projectedClassHours("2026-03-02", "2026-06-01", "1-1", nil, nil, nil, []protocol.SchoolEvent{event}, "", "", nil); ok {
 		t.Fatal("60일 초과 휴업일은 자동 산정을 보류해야 합니다")
 	}
 }
@@ -58,7 +58,7 @@ func TestProjectedClassHoursInfersGradeForEvents(t *testing.T) {
 	cells := []protocol.TimetableCell{{ClassName: "1-1", Subject: "수학", DayOfWeek: 1, Period: 1}}
 	no := false
 	event := protocol.SchoolEvent{Title: "행사", EventDate: "2026-03-02", Status: protocol.StatusApproved, LinkType: protocol.EventLinkClassBlock, TargetGrades: []int{1}, CountsAsClass: &no}
-	got, ok := projectedClassHours("2026-03-02", "2026-03-02", "1-1", cells, nil, nil, []protocol.SchoolEvent{event}, "", "")
+	got, ok := projectedClassHours("2026-03-02", "2026-03-02", "1-1", cells, nil, nil, []protocol.SchoolEvent{event}, "", "", nil)
 	if !ok || got["수학"] != 0 {
 		t.Fatalf("학년별 행사 누락: %v %v", got, ok)
 	}

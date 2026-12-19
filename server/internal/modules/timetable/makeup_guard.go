@@ -5,7 +5,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -61,25 +60,35 @@ func eventBlocksSlot(events []protocol.SchoolEvent, date string, grade int, clas
 	return ""
 }
 
-// heldMakeupIDs는 승인됐지만 실제 주차 시간표에 적용되지 못한(보류) 보강 ID를 돌려줍니다.
-func heldMakeupIDs(cells []protocol.TimetableCell, tMap map[string]protocol.Teacher, reqs []protocol.TimetableChangeRequest, events []protocol.SchoolEvent) map[string]bool {
+// heldMakeupIDsWith는 승인됐지만 실제 주차 시간표에 적용되지 못한(보류) 보강 ID를 돌려줍니다.
+// 판정 기록으로 확정된 대강·교환 보류(frozen, overlay_hold_history.go)를 같은 기준으로 반영합니다.
+func heldMakeupIDsWith(cells []protocol.TimetableCell, tMap map[string]protocol.Teacher, reqs []protocol.TimetableChangeRequest,
+	events []protocol.SchoolEvent, frozen map[string]protocol.OverlayHold) map[string]bool {
 	held := map[string]bool{}
-	weeks := map[string][]protocol.TimetableCell{}
+	var mons []string
+	var makeups []protocol.TimetableChangeRequest
+	seen := map[string]bool{}
 	for _, rq := range reqs {
 		if !isMakeupRequest(rq) || rq.Status != protocol.StatusApproved {
 			continue
 		}
 		// 주차 시간표는 평일만 만들므로 주말·날짜 오류 보강은 적용 여부를 판정할 수 없어 기존 집계를 유지합니다
-		if d, err := time.Parse("2006-01-02", strings.TrimSpace(rq.TargetDate)); err != nil || d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
+		mon, ok := weekdayMonday(rq.TargetDate)
+		if !ok {
 			continue
 		}
-		mon := NormalizeMonday(rq.TargetDate)
-		week, ok := weeks[mon]
-		if !ok {
-			week = buildEffectiveWeekCells(mon, cells, tMap, reqs, events)
-			weeks[mon] = week
+		makeups = append(makeups, rq)
+		if !seen[mon] {
+			seen[mon] = true
+			mons = append(mons, mon)
 		}
-		if !makeupAppliedIn(week, rq) {
+	}
+	if len(makeups) == 0 {
+		return held
+	}
+	weeks := buildWeeksWith(mons, cells, tMap, reqs, events, nil, frozen) // 관련 주를 한 번에 만듦(week_engine.go)
+	for _, rq := range makeups {
+		if !makeupAppliedIn(weeks[NormalizeMonday(rq.TargetDate)], rq) {
 			held[rq.ID] = true
 		}
 	}
@@ -87,9 +96,9 @@ func heldMakeupIDs(cells []protocol.TimetableCell, tMap map[string]protocol.Teac
 }
 
 // ledgerRequests는 원장 계산용 요청 목록(보류 보강 제외)과 보류 보강 목록을 돌려줍니다.
-func (s *Service) ledgerRequests(cells []protocol.TimetableCell, tMap map[string]protocol.Teacher, events []protocol.SchoolEvent) ([]protocol.TimetableChangeRequest, []protocol.TimetableChangeRequest) {
-	reqs, _ := s.ListRequests()
-	held := heldMakeupIDs(cells, tMap, reqs, events)
+func (s *Service) ledgerRequests(cells []protocol.TimetableCell, tMap map[string]protocol.Teacher, reqs []protocol.TimetableChangeRequest,
+	events []protocol.SchoolEvent, frozen map[string]protocol.OverlayHold) ([]protocol.TimetableChangeRequest, []protocol.TimetableChangeRequest) {
+	held := heldMakeupIDsWith(cells, tMap, reqs, events, frozen)
 	if len(held) == 0 {
 		return reqs, nil
 	}
@@ -178,12 +187,16 @@ func checkMakeupOverwriteTx(tx *database.TxStore, rq protocol.TimetableChangeReq
 	for _, t := range teachers {
 		tMap[t.ID] = t
 	}
+	frozen, err := loadFrozenHoldsTx(tx, reqs) // 시간표 조회와 같은 판정 기록 기준(overlay_hold_history.go)
+	if err != nil {
+		return fmt.Errorf("승인된 보강과의 충돌을 확인하지 못했습니다: %w", err)
+	}
 	probe := rq
 	probe.Status = protocol.StatusApproved
 	withProbe := append(append([]protocol.TimetableChangeRequest(nil), others...), probe)
 	for mon := range weeks {
-		before := buildEffectiveWeekCells(mon, cells, tMap, others, events)
-		after := buildEffectiveWeekCells(mon, cells, tMap, withProbe, events)
+		before := buildEffectiveWeekCells(mon, cells, tMap, others, events, frozen)
+		after := buildEffectiveWeekCells(mon, cells, tMap, withProbe, events, frozen)
 		for _, mk := range guarded {
 			if NormalizeMonday(mk.TargetDate) != mon || !makeupAppliedIn(before, mk) {
 				continue
