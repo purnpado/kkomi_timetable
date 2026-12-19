@@ -263,6 +263,15 @@ func (s *Service) loadFrozenHolds(reqs []protocol.TimetableChangeRequest) (map[s
 // loadFrozenHoldsTx는 트랜잭션 안(승인·취소·신청 검증)에서 같은 기준의 확정 보류를 읽습니다(읽기 전용).
 // Store.WithTx가 저장소 잠금을 쥐고 있으므로 반드시 트랜잭션 조회를 씁니다(교착 방지).
 func loadFrozenHoldsTx(tx *database.TxStore, reqs []protocol.TimetableChangeRequest) (map[string]protocol.OverlayHold, error) {
+	hist, err := loadOverlayHoldHistoryTx(tx)
+	if err != nil {
+		return nil, err
+	}
+	return frozenHoldsFrom(reqs, hist, todayDate()), nil
+}
+
+// loadOverlayHoldHistoryTx는 트랜잭션 안에서 판정 기록을 요청 ID별로 읽습니다(읽기 전용).
+func loadOverlayHoldHistoryTx(tx *database.TxStore) (map[string]overlayHoldRecord, error) {
 	list, err := database.LoadCollectionTx[overlayHoldRecord](tx, overlayHoldHistoryCollection)
 	if err != nil {
 		return nil, fmt.Errorf("반영 보류 판정 기록을 불러오지 못했습니다: %w", err)
@@ -271,5 +280,5 @@ func loadFrozenHoldsTx(tx *database.TxStore, reqs []protocol.TimetableChangeRequ
 	for _, r := range list {
 		hist[r.ID] = r
 	}
-	return frozenHoldsFrom(reqs, hist, todayDate()), nil
+	return hist, nil
 }

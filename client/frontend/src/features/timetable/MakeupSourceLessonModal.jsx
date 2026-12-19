@@ -5,6 +5,7 @@ import { apiFetch } from "../../events/eventStore";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import { countReasonChars, MAX_NOT_HELD_REASON_LEN } from "./makeupNotHeldUtils";
 import { formatMakeupReplaceSummary } from "./makeupReplaceUtils";
+import { getSourceNotHeldModeMeta, getSourceNotHeldSkipMeta } from "./sourceNotHeldPolicyUtils";
 import {
   buildSourceLessonConfirmPayload,
   canConfirmSourceLesson,
@@ -45,6 +46,7 @@ export default function MakeupSourceLessonModal({
   const [errorInfo, setErrorInfo] = useState(null);
   const [lastWarnings, setLastWarnings] = useState([]);
   const [lastSlotFound, setLastSlotFound] = useState(null);
+  const [lastLedgerEffect, setLastLedgerEffect] = useState(null);
 
   useEffect(() => {
     setLocalRequest(request || null);
@@ -67,12 +69,14 @@ export default function MakeupSourceLessonModal({
       setErrorInfo(null);
       setLastWarnings([]);
       setLastSlotFound(null);
+      setLastLedgerEffect(null);
       setSelectedAction("");
       return;
     }
     setErrorInfo(null);
     setLastWarnings([]);
     setLastSlotFound(null);
+    setLastLedgerEffect(null);
     const first = eligibility.availableActions[0] || "";
     setSelectedAction(first);
   }, [open, activeId]);
@@ -129,6 +133,7 @@ export default function MakeupSourceLessonModal({
     setSaving(true);
     setErrorInfo(null);
     setLastWarnings([]);
+    setLastLedgerEffect(null);
     try {
       const payload = buildSourceLessonConfirmPayload({
         requestId: activeId,
@@ -143,6 +148,7 @@ export default function MakeupSourceLessonModal({
       if (typeof res?.confirmation?.slotFound === "boolean") {
         setLastSlotFound(res.confirmation.slotFound);
       }
+      setLastLedgerEffect(res?.ledgerEffect || null);
       const warnings = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean) : [];
       setLastWarnings(warnings);
       setReason("");
@@ -167,7 +173,7 @@ export default function MakeupSourceLessonModal({
   const quickChips = SOURCE_LESSON_REASON_CHIPS[selectedAction] || [];
   const actionButtons = [
     { id: SOURCE_LESSON_HELD, label: "원수업 실시 확인 (HELD)", desc: "정상 수업으로 집계", icon: CheckCircle2, activeBg: "#ebfbee", activeBorder: "#2f9e44", activeColor: "#2b8a3e" },
-    { id: SOURCE_LESSON_NOT_HELD, label: "원수업 미실시 확인 (NOT_HELD)", desc: "실시 수업 제외 · 원장 미차감", icon: XCircle, activeBg: "#fff5f5", activeBorder: "#e03131", activeColor: "#c92a2a" },
+    { id: SOURCE_LESSON_NOT_HELD, label: "원수업 미실시 확인 (NOT_HELD)", desc: "실시 수업 제외 · 원장 기준 반영", icon: XCircle, activeBg: "#fff5f5", activeBorder: "#e03131", activeColor: "#c92a2a" },
     { id: SOURCE_LESSON_ACTION_CLEAR, label: "확인 취소 (CLEAR)", desc: "다시 '확인 필요'로 되돌림", icon: RotateCcw, activeBg: "#fff9db", activeBorder: "#f59f00", activeColor: "#b86e00" },
   ];
 
@@ -238,13 +244,32 @@ export default function MakeupSourceLessonModal({
               )}
 
               {/* 처리 후 서버 안내 경고 */}
-              {lastWarnings.length > 0 && (
-                <AlertBox
-                  tone="blue"
-                  title="원수업 실시 확인 처리 결과 안내"
-                  items={lastWarnings.map((w, idx) => ({ badge: `안내 ${idx + 1}`, tone: w.includes("찾지 못했습니다") ? "amber" : "blue", message: w }))}
-                />
-              )}
+              {(lastWarnings.length > 0 || lastLedgerEffect?.skipReason || lastLedgerEffect?.deducted) && (() => {
+                const effBadge = lastLedgerEffect?.deducted
+                  ? { badge: `원장 차감 · ${getSourceNotHeldModeMeta(lastLedgerEffect.mode).shortLabel}`, tone: "green" }
+                  : lastLedgerEffect?.skipReason
+                    ? (() => {
+                        const m = getSourceNotHeldSkipMeta(lastLedgerEffect.skipReason);
+                        return { badge: `${m.symbol} ${m.label}`, tone: m.tone };
+                      })()
+                    : null;
+                let effApplied = false;
+                const items = lastWarnings.map((w, idx) => {
+                  if (effBadge && !effApplied && w.includes("원장") && !w.includes("보충완료로 표시했던")) {
+                    effApplied = true;
+                    return { badge: effBadge.badge, tone: effBadge.tone, message: w };
+                  }
+                  return { badge: `안내 ${idx + 1}`, tone: w.includes("찾지 못했습니다") ? "amber" : "blue", message: w };
+                });
+                if (effBadge && !effApplied) {
+                  const fallbackMsg = lastLedgerEffect?.deducted
+                    ? (lastLedgerEffect.debtId ? `원장 실제 시수에서 차감되고 결손 항목(${lastLedgerEffect.debtId})으로 등록되었습니다.` : "원장 실제 시수에서 차감되었습니다.")
+                    : getSourceNotHeldSkipMeta(lastLedgerEffect?.skipReason).description;
+                  items.push({ badge: effBadge.badge, tone: effBadge.tone, message: fallbackMsg });
+                }
+                const boxTone = lastLedgerEffect?.skipReason && lastLedgerEffect.skipReason !== "REFERENCE_MODE" ? "amber" : "blue";
+                return <AlertBox tone={boxTone} title="원수업 실시 확인 처리 결과 안내" items={items} />;
+              })()}
 
               {/* 오류 표시 */}
               {errorInfo && (

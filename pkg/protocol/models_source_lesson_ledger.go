@@ -16,7 +16,12 @@ package protocol
 //
 // 차감·결손 대상(DEDUCT 계열): 현재 효력 있는 원수업 미실시 확인(보강 상태 NOT_HELD + 결과 NOT_HELD) 중
 //   - 원장 '현재 변동 포함'(IncludeCurrent)일 때만,
-//   - 학교 설정에 현재 학기 기간이 있으면 그 기간 안의 날짜만(밖은 makeupNotHeldSourceOutsideSemesterCount),
+//   - 학교 설정에 현재 학기 기간이 있으면 그 기간 안의 날짜만(밖은 makeupNotHeldSourceOutsideSemesterCount).
+//     현재 학기 기간이 없는데 다른 학기 기간만 있으면 그 기간 안 날짜는 학기 밖, 나머지는 학기를 판정할 수 없어
+//     차감하지 않고 수동 확인으로 둡니다(makeupNotHeldSourceTermUnknownCount, 지난 학기 건 소급 차감 방지),
+//   - 원수업 학급·과목의 정규 원장 행이 있을 때만(없으면 makeupNotHeldSourceNoRowCount, 미리보기·보충완료 판정도 같음),
+//   - 같은 날짜·학급·교시·과목에 미인정 대강·미보강 결강 결손이 이미 있으면 그 결손으로 처리되므로 다시 빼지 않음
+//     (makeupNotHeldSourceAlreadyDeficitCount, 이중 차감 방지),
 //   - 현재 주차 시간표에서 같은 원수업 칸이 그대로 있고 행사·휴업일로 막히지 않은 경우만
 //     (칸이 바뀌었거나 행사로 이미 결손 처리된 경우는 makeupNotHeldSourceSlotMissingCount, 이중 차감 방지),
 //   - 같은 날짜·학급·교시는 1건만(그 밖은 makeupNotHeldSourceDuplicateCount),
@@ -33,7 +38,7 @@ package protocol
 // 미확정 기준(추측해 확정하지 않음, 학교가 고르거나 별도 결정 필요):
 //   - 원수업 미실시 결손을 보강(MAKEUP_CLASS linkedSubstitutionId)으로 연결해 갚는 흐름(현재는 수동 보충완료 표시만).
 //   - 부채를 원수업 교사·보강 교사 중 누구에게 지울지(현재 원수업 교사로 표시만, 교사 순잔고 MissedHours는 바꾸지 않음).
-//   - 학기 기간이 설정되지 않은 학교의 학기 경계(현재는 기존 원장처럼 날짜로 거르지 않음).
+//   - 두 학기 기간이 모두 설정되지 않은 학교의 학기 경계(현재는 기존 원장처럼 날짜로 거르지 않음).
 
 // 원수업 미실시 확인의 원장 반영 방식
 const (
@@ -47,12 +52,15 @@ const SourceNotHeldDebtPrefix = "debt-srcnh-"
 
 // 차감 제외 사유(SourceNotHeldLedgerEffect.SkipReason, SourceNotHeldImpactItem.SkipReason)
 const (
-	SourceNotHeldSkipNotCurrent    = "NOT_INCLUDED"     // 원장이 현재 변동을 포함하지 않음
-	SourceNotHeldSkipOutsideTerm   = "OUTSIDE_SEMESTER" // 현재 학기 기간 밖
-	SourceNotHeldSkipSlotMissing   = "SLOT_MISSING"     // 현재 시간표에 같은 원수업 칸이 없거나 행사로 막힘
-	SourceNotHeldSkipDuplicate     = "DUPLICATE"        // 같은 날짜·학급·교시를 이미 다른 건이 차감
-	SourceNotHeldSkipConflict      = "CONFLICT"         // 같은 날짜·학급·교시에 실시(HELD) 확인 건이 함께 있어 기록끼리 모순
-	SourceNotHeldSkipReferenceOnly = "REFERENCE_MODE"   // 참고 표시 방식이라 차감하지 않음
+	SourceNotHeldSkipNotCurrent     = "NOT_INCLUDED"     // 원장이 현재 변동을 포함하지 않음
+	SourceNotHeldSkipOutsideTerm    = "OUTSIDE_SEMESTER" // 현재 학기 기간 밖
+	SourceNotHeldSkipSlotMissing    = "SLOT_MISSING"     // 현재 시간표에 같은 원수업 칸이 없거나 행사로 막힘
+	SourceNotHeldSkipDuplicate      = "DUPLICATE"        // 같은 날짜·학급·교시를 이미 다른 건이 차감
+	SourceNotHeldSkipConflict       = "CONFLICT"         // 같은 날짜·학급·교시에 실시(HELD) 확인 건이 함께 있어 기록끼리 모순
+	SourceNotHeldSkipReferenceOnly  = "REFERENCE_MODE"   // 참고 표시 방식이라 차감하지 않음
+	SourceNotHeldSkipTermUnknown    = "TERM_UNKNOWN"     // 현재 학기 기간이 없고 다른 학기 기간만 있어 학기 판정 불가(수동 확인)
+	SourceNotHeldSkipNoLedgerRow    = "NO_LEDGER_ROW"    // 원수업 학급·과목의 정규 원장 행이 없음
+	SourceNotHeldSkipAlreadyDeficit = "ALREADY_DEFICIT"  // 같은 날짜·학급·교시·과목에 미인정 대강·미보강 결강 결손이 이미 있음
 )
 
 // SourceNotHeldLedgerEffect는 원수업 실시 확인 1건이 처리 시점 원장 설정에서 어떻게 반영되는지 알려 줍니다(응답 전용).

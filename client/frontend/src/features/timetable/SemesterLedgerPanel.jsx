@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, CheckCircle2, RotateCcw, Save } from "lucide-react";
+import { BookOpenCheck, Save } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
 import { toFriendlyApiError } from "../../utils/friendlyError";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
@@ -17,6 +17,7 @@ import {
   normalizeLedgerConfigForm,
   validateAndBuildLedgerConfigPayload,
 } from "./semesterLedgerUtils";
+import LedgerDebtsAndBalancesSection from "./LedgerDebtsAndBalancesSection";
 import LedgerMakeupExceptionsSection from "./LedgerMakeupExceptionsSection";
 import LedgerOverlayHoldsSection from "./LedgerOverlayHoldsSection";
 import MakeupReplaceRecheckPanel from "./MakeupReplaceRecheckPanel";
@@ -30,8 +31,11 @@ import {
   resolveOverlayHoldItems,
   summarizeOverlayHolds,
 } from "./overlayHoldUtils";
-
-const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
+import {
+  buildRowSourceNotHeldBadges,
+  getRowSourceNotHeldBreakdown,
+  summarizeSourceNotHeldLedger,
+} from "./sourceNotHeldPolicyUtils";
 
 // SemesterLedgerPanel은 학기당 과목별 필수 시수 확보 원장 및 미보충 행사/결강 부채 잔고를 관리합니다.
 export default function SemesterLedgerPanel({
@@ -123,6 +127,7 @@ export default function SemesterLedgerPanel({
       loadLedger();
     } catch (err) {
       onNotify?.("부채 상태 변경 실패", toFriendlyApiError(err, "부채 상태를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요."), true);
+      if (Number(err?.status) === 409) loadLedger();
     }
   };
 
@@ -159,8 +164,10 @@ export default function SemesterLedgerPanel({
     () => resolveHeldLinkedMakeupItems(overlayHoldSummary.heldLinkedMakeupIds, requests || [], overlayHoldMap),
     [overlayHoldSummary.heldLinkedMakeupIds, requests, overlayHoldMap]
   );
+  const sourceNotHeldLedger = useMemo(() => summarizeSourceNotHeldLedger(report), [report]);
   const hasUncertainSource = notHeldSummary.hasUncertainSource;
-  const hasUnconfirmedActualHours = hasReplaceMakeupLedger || hasUncertainSource || notHeldSummary.hasNotHeldSource;
+  const hasUnconfirmedActualHours =
+    hasReplaceMakeupLedger || hasUncertainSource || sourceNotHeldLedger.hasUndeducted;
 
   const ledgerAlertItems = buildLedgerAlertItems({
     hasReplaceMakeupLedger,
@@ -168,6 +175,7 @@ export default function SemesterLedgerPanel({
     donatedDoneTotal,
     heldSummary,
     notHeldSummary,
+    sourceNotHeldLedger,
     overlayHoldSummary,
   });
   const ledgerAlertTitle = getLedgerAlertTitle({
@@ -193,7 +201,7 @@ export default function SemesterLedgerPanel({
             <BookOpenCheck size={17} color="#3b5bdb" /> 학기당 과목별 필수 시수 원장 & 미보충 부채 추적
           </h3>
           <form onSubmit={handleSaveConfig} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <input className="input" style={{ width: 146 }} disabled={!isAdmin} value={cfg.semesterName} onChange={(e) => setCfg({ ...cfg, semesterName: e.target.value })} />
+            <input className="input" aria-label="학기명" style={{ width: 146 }} disabled={!isAdmin} value={cfg.semesterName} onChange={(e) => setCfg({ ...cfg, semesterName: e.target.value })} />
             <label style={{ fontSize: 12 }}>
               공통주수
               <input className="input" type="number" min={1} max={30} disabled={!isAdmin} style={{ width: 54, marginLeft: 4 }} value={cfg.totalWeeks} onChange={(e) => setCfg({ ...cfg, totalWeeks: e.target.value })} />
@@ -246,8 +254,19 @@ export default function SemesterLedgerPanel({
               {hasUncertainSource && (
                 <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 확인 필요 {notHeldSummary.uncertainSourceCount}건</span>
               )}
-              {notHeldSummary.hasNotHeldSource && (
-                <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 미실시 {notHeldSummary.notHeldSourceCount}건</span>
+              {sourceNotHeldLedger.hasAny && (
+                <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {sourceNotHeldLedger.deductedCount > 0 && sourceNotHeldLedger.undeductedCount > 0
+                    ? `원수업 미실시 차감 ${sourceNotHeldLedger.deductedCount} · 미차감 ${sourceNotHeldLedger.undeductedCount}`
+                    : sourceNotHeldLedger.deductedCount > 0
+                      ? `원수업 미실시 차감 ${sourceNotHeldLedger.deductedCount}건`
+                      : `원수업 미실시 미차감 ${sourceNotHeldLedger.undeductedCount || sourceNotHeldLedger.totalCount}건`}
+                </span>
+              )}
+              {sourceNotHeldLedger.hasConflict && (
+                <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  원수업 기록 충돌 {sourceNotHeldLedger.conflictCount}건
+                </span>
               )}
               {notHeldSummary.hasHeldSource && (
                 <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 실시 {notHeldSummary.heldSourceCount}건</span>
@@ -289,7 +308,23 @@ export default function SemesterLedgerPanel({
         />
       )}
 
-      {isAdmin && <SourceNotHeldPolicy serverUrl={serverUrl} user={user} mode={report?.sourceNotHeldLedgerMode} onChanged={(result) => { loadLedger(); onRefresh?.(); onNotify?.("원장 기준 변경", (result?.warnings || []).join(" ") || "원장 기준을 변경했습니다."); }} />}
+      {isAdmin && (
+        <SourceNotHeldPolicy
+          serverUrl={serverUrl}
+          user={user}
+          mode={report?.sourceNotHeldLedgerMode}
+          teachersMap={teachersMap}
+          ledgerSummary={sourceNotHeldLedger}
+          onConflictRefresh={loadLedger}
+          onNotify={onNotify}
+          onChanged={(result) => {
+            loadLedger();
+            setRecheckReloadKey((k) => k + 1);
+            onRefresh?.();
+            onNotify?.("원장 기준 변경", (result?.warnings || []).join(" ") || "원장 기준을 변경했습니다.");
+          }}
+        />
+      )}
       {isAdmin && (
         <MakeupSourceLessonPanel serverUrl={serverUrl} user={user} requests={requests || []} teachersMap={teachersMap} reloadKey={recheckReloadKey} onChanged={() => { loadLedger(); setRecheckReloadKey((k) => k + 1); onRefresh?.(); }} onNotify={onNotify} />
       )}
@@ -334,7 +369,7 @@ export default function SemesterLedgerPanel({
                     행사/결손
                     <HelpTip
                       label="행사/결손 및 대강 반영 보류 기준"
-                      text="확정 행사와 실제 반영된 결강·미인정 대강만 집계됩니다. 반영 보류된 일회성 대강은 결손·부채에서 제외되며 별도 뱃지로 표시됩니다."
+                      text="확정 행사와 실제 반영된 결강·미인정 대강이 집계되며, 원수업 미실시 반영 기준이 차감 계열이면 차감 대상 원수업도 포함됩니다. 반영 보류된 일회성 대강은 결손·부채에서 제외됩니다."
                     />
                   </span>
                 </th>
@@ -353,7 +388,7 @@ export default function SemesterLedgerPanel({
                     {hasUnconfirmedActualHours && (
                       <HelpTip
                         label="실확보 시수 참고 기준"
-                        text="내어준 수업 참고나 '원수업 실시 확인 필요' 표시가 있는 행은 원수업 실제 진행 여부·차감이 확정되지 않은 참고값입니다."
+                        text="내어준 수업 참고, '원수업 확인 필요', 또는 미차감 원수업 미실시 건이 있는 행은 시간표·나이스 합계와 다를 수 있는 참고값입니다."
                       />
                     )}
                   </span>
@@ -363,8 +398,11 @@ export default function SemesterLedgerPanel({
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.className}-${r.subject}`} style={(r.notHeldSourceUncertainHours || 0) > 0 ? { background: "#fffbeb" } : (r.notHeldSourceNotHeldHours || 0) > 0 ? { background: "#fff5f5" } : undefined}>
+              {rows.map((r) => {
+                const srcNotHeld = getRowSourceNotHeldBreakdown(r, sourceNotHeldLedger.mode);
+                const srcNotHeldBadges = buildRowSourceNotHeldBadges(r, sourceNotHeldLedger.mode);
+                return (
+                <tr key={`${r.className}-${r.subject}`} style={(r.notHeldSourceUncertainHours || 0) > 0 ? { background: "#fffbeb" } : srcNotHeld.hasAny ? { background: "#fff5f5" } : undefined}>
                   <td><b>{r.className}</b></td>
                   <td>{r.subject}</td>
                   <td>{r.teacherName}</td>
@@ -419,8 +457,12 @@ export default function SemesterLedgerPanel({
                     {(r.notHeldSourceHeldHours || 0) > 0 && (
                       <div style={{ marginTop: 2 }}><span className="badge badge-green" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 실시 확인 {r.notHeldSourceHeldHours}건</span></div>
                     )}
-                    {(r.notHeldSourceNotHeldHours || 0) > 0 && (
-                      <div style={{ marginTop: 2 }}><span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 미실시 {r.notHeldSourceNotHeldHours}건 · 차감 {r.sourceNotHeldDeductedHours || 0}건 · 미차감 {r.sourceNotHeldUndeductedHours || 0}건</span></div>
+                    {srcNotHeldBadges.length > 0 && (
+                      <div style={{ marginTop: 2, display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {srcNotHeldBadges.map((b, idx) => (
+                          <span key={idx} className={`badge badge-${b.tone}`} style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{b.text}</span>
+                        ))}
+                      </div>
                     )}
                   </td>
                   <td>{r.achievedPct}%</td>
@@ -430,67 +472,19 @@ export default function SemesterLedgerPanel({
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>행사 · 미보강 결손 부채 목록 ({debts.length}건)</h3>
-          {debts.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "#64748b" }}>현재 추적된 미보충 수업 부채가 없습니다.</div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto" }}>
-              {debts.map((d) => (
-                <div key={d.id} style={{ padding: "8px 10px", background: "#f8fafc", borderRadius: 8, fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <div>
-                    <span className={`badge ${d.status === "RESOLVED" ? "badge-green" : "badge-red"}`} style={{ marginRight: 6 }}>
-                      {d.status === "RESOLVED" ? "보충완료" : "미보충"}
-                    </span>
-                    <b>{d.date} ({DAYS[d.dayOfWeek]} {d.period}교시)</b> · {d.className} {d.subject} ({d.teacherName})
-                    <div style={{ color: "#64748b", marginTop: 2 }}>{d.reason}</div>
-                  </div>
-                  {isAdmin && (
-                    <button type="button" className={`btn btn-sm ${d.status === "RESOLVED" ? "" : "btn-green"}`} onClick={() => handleToggleDebt(d.id, d.status !== "RESOLVED")}>
-                      {d.status === "RESOLVED" ? <><RotateCcw size={12} /> 복원</> : <><CheckCircle2 size={12} /> 보충완료</>}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="card">
-          <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>교사별 결강 · 대강 보충 잔고</h3>
-          {balances.length === 0 ? (
-            <div style={{ fontSize: 12.5, color: "#64748b" }}>결강 및 대강 누적 이력이 아직 없습니다.</div>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr><th>교사</th><th>결강(차감)</th><th>대강/보강(가산)</th><th>순잔고</th><th>미해결부채</th></tr>
-              </thead>
-              <tbody>
-                {balances.map((b) => (
-                  <tr key={b.teacherId}>
-                    <td><b>{b.teacherName}</b></td>
-                    <td>{b.missedHours}</td>
-                    <td>{b.coveredHours}</td>
-                    <td>
-                      <span className={`badge ${b.netBalance >= 0 ? "badge-green" : "badge-amber"}`}>
-                        {b.netBalance >= 0 ? `+${b.netBalance}` : b.netBalance}
-                      </span>
-                    </td>
-                    <td>{b.pendingDebts}건</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+      <LedgerDebtsAndBalancesSection
+        debts={debts}
+        balances={balances}
+        isAdmin={isAdmin}
+        onToggleDebt={handleToggleDebt}
+      />
     </div>
   );
 }

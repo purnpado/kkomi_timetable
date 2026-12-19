@@ -340,7 +340,7 @@ func (s *Service) calculateSemesterLedger(srcModeOverride string) (protocol.Seme
 	// 3. 원수업 미실시 확인: 일과계가 고른 반영 방식에 따라 실제 시수 차감·결손 항목 생성(ledger_source_not_held.go, 기본은 건수만)
 	school, _ := s.GetSchoolConfig()
 	srcMode := effectiveSourceNotHeldMode(cfg, srcModeOverride)
-	srcCands := evalSourceNotHeld(sourceNotHeldInputs{cells: cells, tMap: tMap, reqs: allReqs, events: events, frozen: frozen, school: school}, cfg.IncludeCurrent)
+	srcCands := evalSourceNotHeld(sourceNotHeldInputs{cells: cells, tMap: tMap, reqs: allReqs, events: events, frozen: frozen, holds: overlayHolds, school: school}, cfg.IncludeCurrent)
 	srcIDs, srcStats := applySourceNotHeldLedger(srcMode, srcCands, func(cls, subj string) *protocol.SemesterLedgerRow { return rowAcc[rowKey{cls, subj}] },
 		resolvedMap, &debts, ensureBal, tMap)
 

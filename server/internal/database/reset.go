@@ -111,6 +111,9 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		"draft_feedbacks",
 		"semester_ledger_config",
 		"semester_debt_resolved",
+		// 원수업 미실시 반영 방식 변경 이력(timetable/source_not_held_policy.go): 방식을 담은 semester_ledger_config와
+		// 대상 요청이 함께 지워지므로 이력만 남으면 현재 방식(REFERENCE)과 어긋남. 감사 로그(audit_logs)와 초기화 전 백업에는 남음
+		"semester_ledger_source_policy",
 		"overlay_hold_history", // 반영 보류 판정 기록(timetable/overlay_hold_history.go)
 	}
 

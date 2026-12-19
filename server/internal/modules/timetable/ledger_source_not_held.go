@@ -24,6 +24,7 @@ type sourceNotHeldInputs struct {
 	reqs   []protocol.TimetableChangeRequest
 	events []protocol.SchoolEvent
 	frozen map[string]protocol.OverlayHold
+	holds  map[string]protocol.OverlayHold // 반영 보류 판정(원장 2단계 결손 제외 판정용, 없으면 보류 없음으로 봄)
 	school protocol.SchoolConfig
 }
 
@@ -60,7 +61,7 @@ func sourceNotHeldDebtID(rq protocol.TimetableChangeRequest) string {
 	return fmt.Sprintf("%s%s-%d", protocol.SourceNotHeldDebtPrefix, rq.ID, seq)
 }
 
-// activeTermWindow는 학교 설정의 현재 학기 기간을 돌려줍니다(기간이 없으면 ok=false: 날짜로 거르지 않음).
+// activeTermWindow는 학교 설정의 현재 학기 기간을 돌려줍니다(기간이 없으면 ok=false, 판정은 sourceNotHeldTermSkip).
 func activeTermWindow(school protocol.SchoolConfig) (string, string, bool) {
 	start, end := school.Semester1Start, school.Semester1End
 	if school.Semester == 2 {
@@ -97,7 +98,8 @@ func evalSourceNotHeld(in sourceNotHeldInputs, include bool) []sourceNotHeldCand
 		}
 		return a.ID < b.ID
 	})
-	start, end, hasTerm := activeTermWindow(in.school)
+	rowKeys := sourceNotHeldRowKeys(in.cells)
+	deficitKeys := sourceNotHeldDeficitKeys(in)
 	weeks := map[string][]protocol.TimetableCell{}
 	used := map[string]bool{}
 	out := make([]sourceNotHeldCandidate, 0, len(list))
@@ -105,15 +107,20 @@ func evalSourceNotHeld(in sourceNotHeldInputs, include bool) []sourceNotHeldCand
 		c := sourceNotHeldCandidate{rq: rq, debtID: sourceNotHeldDebtID(rq)}
 		cls, _ := makeupClassAndSubject(rq)
 		key := sourceSlotKey(rq)
+		termSkip := sourceNotHeldTermSkip(in.school, rq.TargetDate)
 		switch {
 		case !include:
 			c.skip = protocol.SourceNotHeldSkipNotCurrent
-		case hasTerm && (rq.TargetDate < start || rq.TargetDate > end):
-			c.skip = protocol.SourceNotHeldSkipOutsideTerm
+		case termSkip != "":
+			c.skip = termSkip
 		case heldKeys[key]:
 			c.skip = protocol.SourceNotHeldSkipConflict
 		case used[key]:
 			c.skip = protocol.SourceNotHeldSkipDuplicate
+		case deficitKeys[sourceNotHeldDeficitKey(rq.TargetDate, cls, rq.TargetCell.Period, rq.SourceCell.Subject)]:
+			c.skip = protocol.SourceNotHeldSkipAlreadyDeficit // 미인정 대강·미보강 결강 결손으로 이미 차감됨
+		case !rowKeys[sourceNotHeldRowKey(rq.SourceCell.ClassName, rq.SourceCell.Subject)]:
+			c.skip = protocol.SourceNotHeldSkipNoLedgerRow // 원장 행이 없어 차감할 곳이 없음(applySourceNotHeldLedger와 같은 기준)
 		default:
 			mon := NormalizeMonday(rq.TargetDate)
 			week, ok := weeks[mon]
@@ -153,6 +160,9 @@ func applySourceNotHeldLedger(mode string, cands []sourceNotHeldCandidate, rowFo
 		"makeupNotHeldSourceSlotMissingCount":     0,
 		"makeupNotHeldSourceDuplicateCount":       0,
 		"makeupNotHeldSourceConflictCount":        0,
+		"makeupNotHeldSourceTermUnknownCount":     0,
+		"makeupNotHeldSourceNoRowCount":           0,
+		"makeupNotHeldSourceAlreadyDeficitCount":  0,
 		"makeupNotHeldSourceDebtCount":            0,
 	}
 	var ids []string
@@ -166,6 +176,12 @@ func applySourceNotHeldLedger(mode string, cands []sourceNotHeldCandidate, rowFo
 			stats["makeupNotHeldSourceDuplicateCount"]++
 		case protocol.SourceNotHeldSkipConflict:
 			stats["makeupNotHeldSourceConflictCount"]++
+		case protocol.SourceNotHeldSkipTermUnknown:
+			stats["makeupNotHeldSourceTermUnknownCount"]++
+		case protocol.SourceNotHeldSkipNoLedgerRow:
+			stats["makeupNotHeldSourceNoRowCount"]++
+		case protocol.SourceNotHeldSkipAlreadyDeficit:
+			stats["makeupNotHeldSourceAlreadyDeficitCount"]++
 		}
 		cls, subj := strings.TrimSpace(c.rq.SourceCell.ClassName), strings.TrimSpace(c.rq.SourceCell.Subject)
 		row := rowFor(cls, subj)
@@ -238,6 +254,13 @@ func loadSourceNotHeldInputsTx(tx *database.TxStore, override *protocol.Timetabl
 		in.tMap[t.ID] = t
 	}
 	in.school = loadSchoolConfigTx(tx)
+	// 원장 2단계와 같은 반영 보류 판정(판정 기록은 읽기만 하고 쓰지 않음, 트랜잭션 안이므로 Tx 조회)
+	hist, err := loadOverlayHoldHistoryTx(tx)
+	if err != nil {
+		return in, wrap(err)
+	}
+	today := todayDate()
+	in.holds = overlayHoldsWith(in.cells, in.tMap, in.reqs, in.events, hist, in.frozen, today)
 	return in, nil
 }
 
@@ -280,6 +303,12 @@ func sourceNotHeldEffectWarning(eff protocol.SourceNotHeldLedgerEffect) string {
 		return "같은 날짜·학급·교시를 실시로 확인한 다른 기록이 있어 원장에서 빼지 않습니다. 두 기록을 확인해 주세요"
 	case eff.SkipReason == protocol.SourceNotHeldSkipDuplicate:
 		return "같은 날짜·학급·교시를 다른 확인 건이 이미 차감해 원장에서 다시 빼지 않습니다"
+	case eff.SkipReason == protocol.SourceNotHeldSkipTermUnknown:
+		return "현재 학기 기간이 설정되지 않아(다른 학기 기간만 있음) 학기를 판정할 수 없어 원장에서 빼지 않습니다. 학교 설정의 학기 기간을 확인해 주세요(수동 확인)"
+	case eff.SkipReason == protocol.SourceNotHeldSkipNoLedgerRow:
+		return "원수업 학급·과목이 정규 시간표 원장 행에 없어 원장 실제 시수는 바꾸지 않습니다"
+	case eff.SkipReason == protocol.SourceNotHeldSkipAlreadyDeficit:
+		return "같은 날짜·학급·교시·과목이 미인정 대강·미보강 결강 결손으로 이미 원장에서 빠져 다시 빼지 않습니다(이중 차감 방지)"
 	}
 	return "원장이 현재 변동을 포함하지 않는 설정이라 원장 실제 시수는 바꾸지 않습니다"
 }

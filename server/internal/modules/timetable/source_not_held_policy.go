@@ -36,12 +36,13 @@ type sourceNotHeldPolicyRecord struct {
 	History []protocol.SourceNotHeldPolicyChange `json:"history"`
 }
 
-// sourceNotHeldImpactKey는 방식 쌍과 평가 결과로 확인값을 만듭니다(영향 건·차감 가능 여부가 바뀌면 달라짐).
-func sourceNotHeldImpactKey(cur, next string, cands []sourceNotHeldCandidate) string {
+// sourceNotHeldImpactKey는 방식 쌍과 평가 결과로 확인값을 만듭니다(영향 건·차감 가능 여부·결손 보충완료 표시가 바뀌면 달라짐).
+// 보충완료 표시는 결손 방식 전환 때 실제 시수(AddedHours)와 경고 문구를 바꾸므로 확인값에 넣습니다.
+func sourceNotHeldImpactKey(cur, next string, cands []sourceNotHeldCandidate, resolved map[string]bool) string {
 	lines := make([]string, 0, len(cands)+1)
 	lines = append(lines, cur+">"+next)
 	for _, c := range cands {
-		lines = append(lines, fmt.Sprintf("%s|%s|%t|%s", c.rq.ID, c.debtID, c.deductible, c.skip))
+		lines = append(lines, fmt.Sprintf("%s|%s|%t|%s|%t", c.rq.ID, c.debtID, c.deductible, c.skip, resolved[c.debtID]))
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return hex.EncodeToString(sum[:8])
@@ -62,6 +63,17 @@ func sourceNotHeldImpactItems(cands []sourceNotHeldCandidate, resolved map[strin
 		}
 	}
 	return items, deductible
+}
+
+// resolvedDebtMap은 보충완료 표시 기록을 결손 ID별 표시 여부로 바꿉니다(원장 계산과 같이 Resolved=true만).
+func resolvedDebtMap(list []resolvedDebtRecord) map[string]bool {
+	out := make(map[string]bool, len(list))
+	for _, r := range list {
+		if r.Resolved {
+			out[r.ID] = true
+		}
+	}
+	return out
 }
 
 func loadSourceNotHeldPolicyHistory(rec *sourceNotHeldPolicyRecord) []protocol.SourceNotHeldPolicyChange {
@@ -98,25 +110,24 @@ func (s *Service) PreviewSourceNotHeldPolicy(next string) (protocol.SourceNotHel
 	if err != nil {
 		return protocol.SourceNotHeldPolicyImpact{}, err
 	}
-	_, frozen, err := s.loadOverlayHolds(cells, tMap, reqs, events)
+	holds, frozen, err := s.loadOverlayHolds(cells, tMap, reqs, events)
 	if err != nil {
 		return protocol.SourceNotHeldPolicyImpact{}, err
 	}
 	school, _ := s.GetSchoolConfig()
-	cands := evalSourceNotHeld(sourceNotHeldInputs{cells: cells, tMap: tMap, reqs: reqs, events: events, frozen: frozen, school: school}, cfg.IncludeCurrent)
-	resolved := map[string]bool{}
-	if list, rErr := database.LoadCollection[resolvedDebtRecord](s.store, "semester_debt_resolved"); rErr == nil {
-		for _, r := range list {
-			resolved[r.ID] = r.Resolved
-		}
+	cands := evalSourceNotHeld(sourceNotHeldInputs{cells: cells, tMap: tMap, reqs: reqs, events: events, frozen: frozen, holds: holds, school: school}, cfg.IncludeCurrent)
+	resolvedList, rErr := database.LoadCollection[resolvedDebtRecord](s.store, "semester_debt_resolved")
+	if rErr != nil {
+		return protocol.SourceNotHeldPolicyImpact{}, fmt.Errorf("결손 보충완료 표시를 확인하지 못했습니다: %w", rErr)
 	}
+	resolved := resolvedDebtMap(resolvedList)
 	items, deductible := sourceNotHeldImpactItems(cands, resolved)
 	rec, _ := database.LoadRecord[sourceNotHeldPolicyRecord](s.store, sourceNotHeldPolicyCollection, "default")
 	return protocol.SourceNotHeldPolicyImpact{
 		CurrentMode: cur, NextMode: nm, Items: items, DeductibleCount: deductible,
 		ActualHoursDelta: nextRep.Summary["totalActualHours"] - curRep.Summary["totalActualHours"],
 		DebtCountDelta:   len(nextRep.Debts) - len(curRep.Debts),
-		ImpactKey:        sourceNotHeldImpactKey(cur, nm, cands),
+		ImpactKey:        sourceNotHeldImpactKey(cur, nm, cands, resolved),
 		History:          loadSourceNotHeldPolicyHistory(rec),
 	}, nil
 }
@@ -154,8 +165,13 @@ func (s *Service) ChangeSourceNotHeldPolicy(in protocol.SourceNotHeldPolicyChang
 			return err
 		}
 		cands := evalSourceNotHeld(inputs, cfg.IncludeCurrent)
-		if sourceNotHeldImpactKey(cur, next, cands) != strings.TrimSpace(in.ImpactKey) {
-			return fmt.Errorf("%w: 미리보기 뒤 원수업 확인·시간표·설정이 바뀌었습니다. 영향을 다시 확인해 주세요", ErrSourceNotHeldPolicyStale)
+		resolvedList, rErr := database.LoadCollectionTx[resolvedDebtRecord](tx, "semester_debt_resolved")
+		if rErr != nil {
+			return fmt.Errorf("결손 보충완료 표시를 확인하지 못했습니다: %w", rErr)
+		}
+		resolved := resolvedDebtMap(resolvedList)
+		if sourceNotHeldImpactKey(cur, next, cands, resolved) != strings.TrimSpace(in.ImpactKey) {
+			return fmt.Errorf("%w: 미리보기 뒤 원수업 확인·시간표·설정·결손 보충완료 표시가 바뀌었습니다. 영향을 다시 확인해 주세요", ErrSourceNotHeldPolicyStale)
 		}
 		change := protocol.SourceNotHeldPolicyChange{
 			PrevMode: cur, NewMode: next, AffectedIDs: []string{}, Reason: reason,
@@ -167,11 +183,7 @@ func (s *Service) ChangeSourceNotHeldPolicy(in protocol.SourceNotHeldPolicyChang
 				continue
 			}
 			change.DeductedCount++
-			rec, rErr := database.LoadRecordTx[resolvedDebtRecord](tx, "semester_debt_resolved", c.debtID)
-			if rErr != nil && !errors.Is(rErr, sql.ErrNoRows) {
-				return fmt.Errorf("결손 보충완료 표시를 확인하지 못했습니다: %w", rErr)
-			}
-			if rErr == nil && rec != nil && rec.Resolved {
+			if resolved[c.debtID] {
 				resolvedDeducted++
 			}
 		}
@@ -214,7 +226,7 @@ func (s *Service) ChangeSourceNotHeldPolicy(in protocol.SourceNotHeldPolicyChang
 		res.Warnings = append(res.Warnings, fmt.Sprintf("보충완료로 표시된 원수업 미실시 결손 %d건이 원장에서 빠집니다(표시 기록은 보존되어 다시 결손 방식으로 바꾸면 반영됩니다)", resolvedDeducted))
 	}
 	if res.Change.DeductedCount < len(res.Change.AffectedIDs) {
-		res.Warnings = append(res.Warnings, "학기 기간 밖·현재 시간표에 원수업 칸이 없음·같은 칸 중복인 확인 건은 차감 방식에서도 원장 실제 시수를 바꾸지 않습니다")
+		res.Warnings = append(res.Warnings, "학기 기간 밖·학기 판정 불가(수동 확인)·원장 행 없음·미인정 대강·결강 결손과 같은 칸·현재 시간표에 원수업 칸이 없음·같은 칸 중복인 확인 건은 차감 방식에서도 원장 실제 시수를 바꾸지 않습니다")
 	}
 	if s.bus != nil {
 		s.bus.Publish(protocol.DomainEvent{Type: protocol.EventSourceNotHeldPolicyChanged, Title: "원장 설정 변경",
