@@ -145,7 +145,13 @@ func TestTeacherMoveRoomAndClassroomBoard(t *testing.T) {
 // 타 학년 전용 행사는 숨기는지 검증합니다.
 func TestClassroomBoardEventGradeFilter(t *testing.T) {
 	app, h := newTestServerApp(t)
-	today := time.Now().Format("2006-01-02")
+	// 교실보드는 이번 주 월~토 행사만 보여 주므로(일요일은 지난 월요일 기준) 요일과 무관하게 그 주 월요일 날짜를 씁니다.
+	now := time.Now()
+	wdOffset := int(now.Weekday()) - 1
+	if wdOffset < 0 {
+		wdOffset = 6
+	}
+	today := now.AddDate(0, 0, -wdOffset).Format("2006-01-02")
 
 	_ = app.Store.SaveRecord("school_events", "ev-grade1-only", protocol.SchoolEvent{
 		ID: "ev-grade1-only", Title: "1학년 수련활동", EventDate: today,

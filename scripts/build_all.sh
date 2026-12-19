@@ -173,6 +173,11 @@ rm -rf "$STAGE_DIR"
   fi
 )
 
+# 버전별 릴리즈 노트 원본(docs/release-notes/v<VERSION>.md)이 있으면 그것을 쓰고, 없으면 기본 안내문을 만듭니다.
+NOTES_SRC="$ROOT_DIR/docs/release-notes/v${VERSION}.md"
+if [ -f "$NOTES_SRC" ]; then
+  cp "$NOTES_SRC" "$ROOT_DIR/dist/release/RELEASE_NOTES.md"
+else
 cat << NOTES > "$ROOT_DIR/dist/release/RELEASE_NOTES.md"
 # 꼬미시간 v${VERSION} 프리뷰 · Windows 배포 안내
 
@@ -189,6 +194,7 @@ cat << NOTES > "$ROOT_DIR/dist/release/RELEASE_NOTES.md"
 - 백신(V3 등)에서 "처음 보는 프로그램 분석" 안내가 표시될 수 있으나 외부로 자료를 전송하지 않는 로컬 포터블 프로그램입니다.
 - \`Program Files\` 대신 쓰기 권한이 있는 사용자 폴더에 압축 해제해 실행하세요.
 NOTES
+fi
 
 echo "============================================================"
 echo "✅ 빌드 및 Windows 릴리즈 완료!"

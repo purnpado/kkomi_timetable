@@ -14,7 +14,7 @@
 * **Windows 릴리즈 전용 (`dist/release/`):**
   * **메인 서버:** `꼬미시간서버.exe` (교무실 공용 PC 1대에 배치. Wails v3 GUI 컨트롤 센터 및 시스템 트레이 상주로 LAN 주소 복사·초기화 진행률·즉시 백업·로그 뷰어를 제공하며 `--headless` 콘솔 모드도 지원)
   * **교사 클라이언트:** `꼬미시간.exe` (교사 개인 PC에 배치, Wails v3 GUI, 트레이 상주, 260px 사이드 도킹 위젯, 마스터/담당자용 학년별·학급별 기초 시간표 작성 및 교사 관리 지원)
-  * **통합 포터블 배포판:** `꼬미시간_v0.2.28_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.28.zip`)
+  * **통합 포터블 배포판:** `꼬미시간_v0.2.29-rc.1_windows_portable.zip` (영문 호환본 `kkomi-timetable_v0.2.29-rc.1.zip`)
 
 * **macOS 개발/검증 빌드 (`bin/darwin/`):**
   * `꼬미시간서버`, `꼬미시간서버.app`, `꼬미시간`, `꼬미시간.app` (Apple `codesign` 호환을 위해 `.app/Contents/MacOS/` 내부 실행 파일은 `kkomi-timetable-server`, `kkomi-timetable` 영문 식별자 사용)
@@ -125,8 +125,9 @@ go test -v ./...
 * **로컬/현장 테스트 시 파일 이동 안내:**
   * 본 프로그램은 `os.Executable()` 기준 절대 경로를 사용하는 **완전 포터블** 구조이므로, `bin/` 폴더 안의 실행 파일(`꼬미시간서버.exe`, `꼬미시간.exe` 또는 `꼬미시간서버.app`, `꼬미시간.app`)을 **다른 테스트 폴더(예: `바탕화면\테스트서버`, `바탕화면\테스트클라이언트`)로 그대로 복사하여 실행**하면 소스 폴더를 오염시키지 않고 깔끔하게 테스트할 수 있습니다. (단, macOS에서 `꼬미시간서버.app` / `꼬미시간.app`은 번들이므로 내부 파일만 빼지 말고 `.app` 폴더 전체를 복사해야 합니다.)
 * **Windows 정식/프리뷰 릴리즈 산출물 (`dist/release/`, `--release` 실행 시 생성):**
-  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.28_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.28.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
-  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.28` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
+  * `dist/release/꼬미시간서버.exe`, `dist/release/꼬미시간.exe`, `dist/release/kkomi-timetable-server.exe`, `dist/release/kkomi-timetable-client.exe`, `dist/release/꼬미시간_v0.2.29-rc.1_windows_portable.zip`, `dist/release/kkomi-timetable_v0.2.29-rc.1.zip`, `dist/release/SHA256SUMS.txt`, `dist/release/RELEASE_NOTES.md`
+  * Gitea 프리뷰 업로드: `GITEA_TOKEN=... ./scripts/release_gitea_preview.sh v0.2.29-rc.1` (`prerelease=true` 생성 및 다운로드 SHA-256 검증, `VERSION` 파일과 태그 일치 자동 확인)
+  * 릴리즈 노트 원본: `docs/release-notes/v<VERSION>.md`가 있으면 `build_all.sh --release`가 `dist/release/RELEASE_NOTES.md`로 복사하고, 없으면 기본 안내문을 생성합니다.
 
 ### 5.3. 초기 최고관리자 접속 및 개발용 예시 계정 (`--seed-demo` 옵션 실행 시)
 > * **기본 실사용 기동 (`꼬미시간서버`):** `admin` (`최고관리자`, 초기 비밀번호 `1234`) 1개 계정과 기본 일과·학교설정만 깨끗하게 초기화됩니다. 로그인 후 비밀번호를 변경하고 교사 명렬표 및 시수표를 등록하세요.
@@ -198,7 +199,8 @@ go test -v ./...
   * [x] **설문조사 응답자 화면 미리보기 및 원클릭 교사 교체·인수인계(휴직·전출입) (`v0.2.26` 정식):** 설문 폼빌더·목록 카드 즉시 미리보기(`SurveyRespondModal.jsx`, `SurveyBuilderModal.jsx`), 학기 중 휴직·기간제 교체 및 다음 학년도 전출→전입 시 시간표·시수표·담임·공강 제약·예정 시험감독·권한 일괄 이관 및 과거 정산 이력 보존·전임 교사 비활성(로그인 차단·대타 제외) 처리(`handlers_teacher_replace.go`, `TeacherReplaceModal.jsx`) 완료
   * [x] **설문 통계 인터랙티브 차트·Motion Prompt 풀스윕 게이지·인쇄/PDF 업그레이드 (`v0.2.27` 정식):** 응답률 풀스윕(`0%→100%→실제값`) 게이지 차트(`#229`)·숫자 카운트업(`#007`)·도넛 차트·5점 척도 세로 히스토그램·100% 누적 가로 막대(`#232`) ↔ 대각선 웨이브 히트맵(`#227`) 전환 및 통계 한 장 인쇄/PDF 출력(`SurveyStatsCharts.jsx`, `SurveyStatsModal.jsx`, `motion-prompt.css`) 완료
   * [x] **교육메신저 공개 링크 설문 응답, 설문 시작~마감 기간 설정 및 참고 파일 첨부 (`v0.2.28` 정식):** 무로그인 보안 토큰 링크(`/?survey=토큰`)·원클릭 메신저 안내문 복사·익명/기명(교사 명단 드롭다운·성명 수기 입력) 응답(`PublicSurveyPage.jsx`, `public.go`), 달력·시간 시작~마감 기간 제어 및 한글·PDF·엑셀 등 최대 15MB 참고 파일 첨부·다운로드(`SurveyBuilderModal.jsx`, `handlers_survey.go`) 완료
-* **🔄 운영 및 현장 검증 (`v0.2.28` 정식 릴리즈):**
+  * [x] **수업운영(수업교환·대강·보강) 재정비 1차 Gitea 프리뷰 (`v0.2.29-rc.1` 프리뷰):** 대강 건별 시수 인정·사후 변경 이력·학교 정책 변경 영향 확인, 미인정 대강 연결 보강, 수업 대체형 보강 신청·동의·승인과 학기별 예상 여유 시수, 승인 보강 보류·미실시 정정·개별 취소·일정 재편성, 수업교환 참여 교사 동의 보호, 원수업 미실시 원장 반영 방식 선택과 중복 차감 방지 (상세: `docs/release-notes/v0.2.29-rc.1.md`)
+* **🔄 운영 및 현장 검증 (`v0.2.29-rc.1` Gitea 프리뷰 · 최신 정식 `v0.2.28`):**
   * [ ] Windows 교무실 환경(`꼬미시간서버.exe` + `꼬미시간.exe`) 및 웹 체험 서버(`https://time.gguk.link`) 실사용 운영 및 원클릭 자동 업데이트 검증
   * **알려진 사항:** `gorilla/websocket v1.5.3`의 `GO-2026-6278`은 아직 업스트림 패치 버전이 없으며, 공개 체험 모드에서는 `KKOMI_ALLOWED_ORIGINS`로 허용 출처를 제한해 운영합니다. 리버스 프록시 뒤에서 실제 클라이언트 IP 기반 로그인 잠금을 쓰려면 환경변수 `KKOMI_TRUSTED_PROXIES`(쉼표 구분 IP/CIDR)를 설정하세요.
 * **📋 구현 예정 (우선순위별 확정 백로그 · 상세: [ROADMAP.md](ROADMAP.md)):**
