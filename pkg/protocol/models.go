@@ -295,6 +295,8 @@ type TimetableChangeRequest struct {
 	DonorSurplus         *MakeupDonorSurplusCheck `json:"donorSurplus,omitempty"` // 수업 대체형 보강의 내어주는 과목 여유 확인 근거 (서버 관리)
 	NotHeldHistory       []MakeupNotHeldCorrection `json:"notHeldHistory,omitempty"` // 보강 사후 미실시 정정·되돌리기 이력 (서버 관리, models_makeup_not_held.go)
 	CancelHistory        []MakeupCancellation      `json:"cancelHistory,omitempty"`  // 승인 보강 개별 취소 이력 (서버 관리, models_makeup_cancel.go)
+	ReschedulesMakeupID  string                    `json:"reschedulesMakeupId,omitempty"` // 이 보강 신청이 일정을 재편성(대체)하는 기존 승인 보강 ID (models_makeup_reschedule.go)
+	RescheduleRecord     *MakeupRescheduleRecord   `json:"rescheduleRecord,omitempty"`    // 재편성 대상 기존 보강의 모습·승인 확인 (서버 관리)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
 	ReviewedBy         string          `json:"reviewedBy"`
 	CreatedAt          string          `json:"createdAt"`

@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarCheck2, CheckCircle2, Lock, XCircle } from "luci
 import { HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupSameDayConfirmBox from "./MakeupSameDayConfirmBox";
 import {
-  formatMakeupActionLabel,
+  formatMakeupLinkDecisionMeta,
   formatMakeupStatusMeta,
   isActionableLinkedMakeup,
   isExecutedLinkedMakeup,
@@ -243,20 +243,35 @@ export default function LinkedMakeupsSection({
                           <span className="badge badge-gray">처리 대상 아님</span>
                         )
                       ) : mk.lastDecision ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                            <span className={`badge ${mk.lastDecision.action === MAKEUP_ACTION_CANCEL ? "badge-red" : "badge-blue"}`}>
-                              {formatMakeupActionLabel(mk.lastDecision.action, mk.lastDecision.executed)}
-                            </span>
-                            {mk.lastDecision.sameDay && <span className="badge badge-red">당일 취소</span>}
-                            {mk.lastDecision.sameDayNotHeldConfirmed && (
-                              <span className="badge badge-amber">미실시 확인</span>
-                            )}
-                          </div>
-                          <span style={{ color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
-                            {mk.lastDecision.decidedBy || "-"} · {mk.lastDecision.decidedAt || "-"}
-                          </span>
-                        </div>
+                        (() => {
+                          const meta = formatMakeupLinkDecisionMeta(mk.lastDecision);
+                          return (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                                <span className={`badge ${mk.lastDecision.action === MAKEUP_ACTION_CANCEL ? "badge-red" : "badge-blue"}`}>
+                                  {meta.actionLabel}
+                                </span>
+                                {meta.originLabel && (
+                                  <span className={`badge ${meta.isRescheduleInherited ? "badge-blue" : "badge-gray"}`}>
+                                    {meta.originLabel}
+                                  </span>
+                                )}
+                                {mk.lastDecision.sameDay && <span className="badge badge-red">당일 취소</span>}
+                                {mk.lastDecision.sameDayNotHeldConfirmed && (
+                                  <span className="badge badge-amber">미실시 확인</span>
+                                )}
+                              </div>
+                              {meta.inheritedLabel && (
+                                <span style={{ color: "#1d4ed8", fontSize: 11, fontVariantNumeric: "tabular-nums" }}>
+                                  {meta.inheritedLabel}
+                                </span>
+                              )}
+                              <span style={{ color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                                {mk.lastDecision.decidedBy || "-"} · {mk.lastDecision.decidedAt || "-"}
+                              </span>
+                            </div>
+                          );
+                        })()
                       ) : (
                         <span style={{ fontSize: 11.5, color: "#94a3b8" }}>이력 없음</span>
                       )}

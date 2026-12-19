@@ -4,6 +4,8 @@ import {
   buildConfirmSameDayNotHeldMakeupIds,
   buildLinkedMakeupActionsPayload,
   formatLinkedSameDayConflictMessage,
+  formatMakeupLinkDecisionMeta,
+  formatMakeupLinkOriginLabel,
   formatMakeupLinkResultSummary,
   formatMakeupStatusMeta,
   isActionableLinkedMakeup,
@@ -12,6 +14,9 @@ import {
   isSameDayConfirmRequiredMakeup,
   MAKEUP_ACTION_CANCEL,
   MAKEUP_ACTION_KEEP,
+  MAKEUP_ORIGIN_CREDIT_CHANGE,
+  MAKEUP_ORIGIN_POLICY_APPLY,
+  MAKEUP_ORIGIN_RESCHEDULE,
   reconcileMakeupActions,
   reconcileSameDayConfirmIds,
   toggleSameDayConfirmId,
@@ -233,4 +238,38 @@ test("409 서버 날짜 변경으로 당일 연결 보강 확인이 필요해진
   assert.equal(formatLinkedSameDayConflictMessage(err409Other), err409Other.message);
 
   assert.equal(isLinkedSameDayConfirmConflictError({ status: 400, message: "confirmSameDayNotHeldMakeupIds" }), false);
+});
+
+test("MakeupLinkDecision의 RESCHEDULE 경로와 inheritedFromId 승계 정보를 한글로 변환한다", () => {
+  assert.equal(formatMakeupLinkOriginLabel(MAKEUP_ORIGIN_CREDIT_CHANGE), "사후 인정 변경");
+  assert.equal(formatMakeupLinkOriginLabel(MAKEUP_ORIGIN_POLICY_APPLY), "학교 정책 소급 적용");
+  assert.equal(formatMakeupLinkOriginLabel(MAKEUP_ORIGIN_RESCHEDULE), "재편성 승계");
+  assert.equal(formatMakeupLinkOriginLabel(""), "");
+
+  const meta = formatMakeupLinkDecisionMeta({
+    action: MAKEUP_ACTION_KEEP,
+    executed: false,
+    origin: MAKEUP_ORIGIN_RESCHEDULE,
+    inheritedFromId: "mk-orig-10",
+  });
+  assert.equal(meta.actionLabel, "유지");
+  assert.equal(meta.originLabel, "재편성 승계");
+  assert.equal(meta.isRescheduleInherited, true);
+  assert.equal(meta.inheritedFromId, "mk-orig-10");
+  assert.equal(meta.inheritedLabel, "기존 보강(mk-orig-10) 유지 승계");
+
+  const withoutId = formatMakeupLinkDecisionMeta({
+    action: MAKEUP_ACTION_KEEP,
+    origin: MAKEUP_ORIGIN_RESCHEDULE,
+  });
+  assert.equal(withoutId.inheritedLabel, "기존 보강 유지 승계");
+
+  const creditMeta = formatMakeupLinkDecisionMeta({
+    action: MAKEUP_ACTION_CANCEL,
+    origin: MAKEUP_ORIGIN_CREDIT_CHANGE,
+  });
+  assert.equal(creditMeta.actionLabel, "취소");
+  assert.equal(creditMeta.originLabel, "사후 인정 변경");
+  assert.equal(creditMeta.isRescheduleInherited, false);
+  assert.equal(creditMeta.inheritedLabel, "");
 });

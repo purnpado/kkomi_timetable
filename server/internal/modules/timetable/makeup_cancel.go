@@ -3,6 +3,7 @@ package timetable
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -87,7 +88,19 @@ func (s *Service) CancelApprovedMakeup(in protocol.MakeupCancelInput, actorID, a
 		if gErr != nil {
 			return gErr
 		}
+		resched, rErr := pendingReschedulesTx(tx, mk.ID)
+		if rErr != nil {
+			return rErr
+		}
 		res.PendingRelatedIDs = pending
+		if len(resched) > 0 {
+			for _, id := range resched {
+				if !slices.Contains(res.PendingRelatedIDs, id) {
+					res.PendingRelatedIDs = append(res.PendingRelatedIDs, id)
+				}
+			}
+			res.Warnings = append(res.Warnings, fmt.Sprintf("이 보강을 옮기려던 승인 대기 재편성 신청 %s은(는) 기존 보강이 취소되어 승인할 수 없습니다. 반려하거나 새 보강으로 다시 신청하게 하세요", strings.Join(resched, ", ")))
+		}
 		cancel := protocol.MakeupCancellation{
 			PrevStatus: mk.Status, NewStatus: protocol.StatusCancelled, WasHeld: held, SameDay: sameDay, SameDayNotHeldConfirmed: sameDay,
 			LinkedSubstitutionID: strings.TrimSpace(mk.LinkedSubstitutionID),

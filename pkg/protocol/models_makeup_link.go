@@ -19,6 +19,7 @@ const (
 const (
 	MakeupLinkOriginCreditChange = "CREDIT_CHANGE" // 대강 1건의 시수 인정 사후 변경
 	MakeupLinkOriginPolicyApply  = "POLICY_APPLY"  // 학교 설정 변경의 소급 적용(APPLY) 선택
+	MakeupLinkOriginReschedule   = "RESCHEDULE"    // 보강 일정 재편성 승인 때 기존 보강의 유지(KEEP) 결정을 새 보강이 이어받음
 )
 
 // MakeupLinkDecision은 연결 대강의 인정 변경 때 보강 1건에 내린 처리 기록입니다.
@@ -29,12 +30,14 @@ type MakeupLinkDecision struct {
 	Origin         string         `json:"origin"`         // CREDIT_CHANGE, POLICY_APPLY
 	PrevStatus     ApprovalStatus `json:"prevStatus"`     // 처리 전 보강 상태
 	// SameDay는 승인 보강을 보강 당일에 취소(CANCEL)했는지입니다. 당일 취소는 실제 미실시 확인이 필수라 이때 SameDayNotHeldConfirmed도 항상 true입니다.
-	SameDay                 bool `json:"sameDay,omitempty"`
-	SameDayNotHeldConfirmed bool `json:"sameDayNotHeldConfirmed,omitempty"`
-	Reason         string         `json:"reason,omitempty"`
-	DecidedByID    string         `json:"decidedById,omitempty"`
-	DecidedBy      string         `json:"decidedBy,omitempty"`
-	DecidedAt      string         `json:"decidedAt"`
+	SameDay                 bool   `json:"sameDay,omitempty"`
+	SameDayNotHeldConfirmed bool   `json:"sameDayNotHeldConfirmed,omitempty"`
+	Reason                  string `json:"reason,omitempty"`
+	DecidedByID             string `json:"decidedById,omitempty"`
+	DecidedBy               string `json:"decidedBy,omitempty"`
+	DecidedAt               string `json:"decidedAt"`
+	// InheritedFromID는 Origin=RESCHEDULE일 때 유지 결정을 물려준 기존 보강 ID입니다.
+	InheritedFromID string `json:"inheritedFromId,omitempty"`
 }
 
 // SubstitutionLinkedMakeup은 대강에 연결된 보강 1건의 조회 정보입니다.

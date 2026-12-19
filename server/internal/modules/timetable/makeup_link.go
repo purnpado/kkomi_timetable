@@ -129,11 +129,13 @@ func checkMakeupLink(mk protocol.TimetableChangeRequest, reqs []protocol.Timetab
 		return fmt.Errorf("%w: 보강 학급·과목(%s·%s)이 대강 원수업(%s·%s)과 다릅니다", ErrMakeupLinkInvalid,
 			cls, subj, sub.SourceCell.ClassName, sub.SourceCell.Subject)
 	}
-	if effectiveSubstitutionCredit(*sub, tMap, cross) && !(approving && lastMakeupKeptFor(mk, subID)) {
+	replaces := strings.TrimSpace(mk.ReschedulesMakeupID) // 재편성 신청이 대체할 기존 보강(makeup_reschedule.go)
+	keptOrig := rescheduleInheritsKeep(mk, reqs, subID)   // 인정 변경 때 유지된 보강을 옮기는 재편성은 유지 결정을 이어받음
+	if effectiveSubstitutionCredit(*sub, tMap, cross) && !(approving && lastMakeupKeptFor(mk, subID)) && !keptOrig {
 		return fmt.Errorf("%w: 연결한 대강(%s)은 이미 시수 인정되어 보충할 결손이 없습니다", ErrMakeupLinkInvalid, subID)
 	}
 	for _, other := range reqs {
-		if other.ID == mk.ID || strings.TrimSpace(other.LinkedSubstitutionID) != subID || !isActiveMakeup(other) {
+		if other.ID == mk.ID || (replaces != "" && other.ID == replaces) || strings.TrimSpace(other.LinkedSubstitutionID) != subID || !isActiveMakeup(other) {
 			continue
 		}
 		return fmt.Errorf("%w: 대강(%s)에는 이미 연결된 보강(%s)이 있습니다", ErrMakeupLinkInvalid, subID, other.ID)
@@ -261,7 +263,7 @@ func applyMakeupPlansTx(tx *database.TxStore, plans []plannedMakeupAction, subID
 
 // makeupNotifyIDs는 보강 취소 알림을 받을 관련 교사입니다(신청 취소 알림과 같은 범위 + 보강 수업 교사).
 func makeupNotifyIDs(mk protocol.TimetableChangeRequest) []string {
-	return compactIDs(append([]string{mk.RequesterID, mk.TargetCell.TeacherID}, CollectParticipantTeacherIDs(mk)...)...)
+	return uniqueIDs(append(append([]string{mk.RequesterID}, protocol.AllCellTeachers(mk.TargetCell)...), CollectParticipantTeacherIDs(mk)...)) // 협력 교사 포함
 }
 
 // publishMakeupCancellations는 연결 대강 인정 변경으로 취소된 보강을 관련 교사에게 알립니다(별도 동의 불필요).

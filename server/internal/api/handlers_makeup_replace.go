@@ -51,7 +51,8 @@ func (a *ServerApp) handleMakeupReplaceCandidates(w http.ResponseWriter, r *http
 // makeupCommitErrorStatus는 승인(반영) 오류의 HTTP 상태입니다. 실제 수업 충돌·추가 확인 필요는 409입니다.
 func makeupCommitErrorStatus(err error) int {
 	switch {
-	case errors.Is(err, timetable.ErrMakeupSlotConflict), errors.Is(err, timetable.ErrMakeupSurplusConfirmRequired):
+	case errors.Is(err, timetable.ErrMakeupSlotConflict), errors.Is(err, timetable.ErrMakeupSurplusConfirmRequired),
+		errors.Is(err, timetable.ErrMakeupRescheduleConflict): // 재편성: 기존 보강 상태 변화·당일 미실시 확인 누락·대체 정합성
 		return http.StatusConflict
 	default:
 		return http.StatusBadRequest

@@ -424,12 +424,13 @@ func (a *ServerApp) handleCommitTimetableRequest(w http.ResponseWriter, r *http.
 		ForceApproveReason string `json:"forceApproveReason"`
 		protocol.SubstitutionCreditInput
 		protocol.MakeupDonorSurplusInput
+		protocol.MakeupRescheduleApproveInput // 보강 일정 재편성: 기존 보강이 오늘이면 confirmOriginalSameDayNotHeld 필수
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	updated, err := a.Timetable.CommitRequestFull(body.RequestID, actor.ID, actor.Name, body.Approve, body.RejectReason, body.ForceApprove, body.ForceApproveReason, creditInputOrNil(body.SubstitutionCreditInput), &body.MakeupDonorSurplusInput)
+	updated, err := a.Timetable.CommitRequestReschedule(body.RequestID, actor.ID, actor.Name, body.Approve, body.RejectReason, body.ForceApprove, body.ForceApproveReason, creditInputOrNil(body.SubstitutionCreditInput), &body.MakeupDonorSurplusInput, &body.MakeupRescheduleApproveInput)
 	if err != nil {
 		writeError(w, makeupCommitErrorStatus(err), err.Error())
 		return

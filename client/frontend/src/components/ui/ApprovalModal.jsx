@@ -1,9 +1,20 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
-import { getRequestParticipants } from "./PartnerAgreementBanner";
+import { getRequestParticipants, isRequestAllParticipantsAgreed } from "./PartnerAgreementBanner";
+import { AlertBox } from "./SmartVisualKit";
 import SubstitutionCreditSelector from "../../features/timetable/SubstitutionCreditSelector";
 import MakeupDonorSurplusBox from "../../features/timetable/MakeupDonorSurplusBox";
+import MakeupSameDayConfirmBox from "../../features/timetable/MakeupSameDayConfirmBox";
+import MakeupRescheduleCompareBox from "../../features/timetable/MakeupRescheduleCompareBox";
+import { getLocalTodayISO } from "../../features/timetable/makeupNotHeldUtils";
+import {
+  formatMakeupRescheduleError,
+  getRescheduleNextSummary,
+  getRescheduleOriginalSummary,
+  isRescheduleMakeupRequest,
+  isRescheduleOriginalSameDay,
+} from "../../features/timetable/makeupRescheduleUtils";
 import {
   formatMakeupReplaceSummary,
   isMakeupReplaceRequest,
@@ -39,6 +50,9 @@ const REQUEST_TYPE_LABELS = {
 };
 
 function formatRequestTypeLabel(type, item = null) {
+  if (item && isRescheduleMakeupRequest(item)) {
+    return isMakeupReplaceRequest(item) ? "보강 재편성 (수업 대체형)" : "보강 일정 재편성";
+  }
   if (item && isMakeupReplaceRequest(item)) return "수업 대체형 보강";
   return REQUEST_TYPE_LABELS[String(type || "").toUpperCase()] || type || "수업 변경";
 }
@@ -61,6 +75,10 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const [creditReason, setCreditReason] = useState("");
   const [donorSurplusConfirmed, setDonorSurplusConfirmed] = useState(false);
   const [donorSurplusNote, setDonorSurplusNote] = useState("");
+  const [confirmOriginalSameDayNotHeld, setConfirmOriginalSameDayNotHeld] = useState(false);
+  const [serverSameDayRequired, setServerSameDayRequired] = useState(false);
+  const [commitError, setCommitError] = useState(null);
+  const todayISO = useMemo(() => getLocalTodayISO(), [open]);
   const item = queue && queue.length > 0 ? queue[Math.min(currentIndex, queue.length - 1)] : null;
 
   useEffect(() => {
@@ -71,6 +89,9 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
     setCreditReason("");
     setDonorSurplusConfirmed(false);
     setDonorSurplusNote("");
+    setConfirmOriginalSameDayNotHeld(false);
+    setServerSameDayRequired(false);
+    setCommitError(null);
   }, [item?.id, open]);
 
   if (!item) return null;
@@ -81,10 +102,15 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const isMultiChain = chainSteps.length >= 2;
   const participants = getRequestParticipants(item, teachersMap);
   const agreedCount = participants.filter((p) => p.agreed).length;
-  const needsForceApprove = participants.length > 0 && !item.partnerAgreed;
+  const allParticipantsAgreed = isRequestAllParticipantsAgreed(item, participants);
+  const needsForceApprove = participants.length > 0 && !allParticipantsAgreed;
   const isSubTarget = isSubstitutionCreditTarget(item);
   const isMakeupReplace = isMakeupReplaceRequest(item);
+  const isReschedule = isRescheduleMakeupRequest(item);
   const makeupReplaceInfo = isMakeupReplace ? formatMakeupReplaceSummary(item, teachersMap) : null;
+  const rescheduleOrigSummary = isReschedule ? getRescheduleOriginalSummary(item, [], teachersMap) : null;
+  const rescheduleNextSummary = isReschedule ? getRescheduleNextSummary(item, teachersMap) : null;
+  const requiresOrigSameDayConfirm = isReschedule && (isRescheduleOriginalSameDay(item, [], todayISO) || serverSameDayRequired);
   const crossSubjectSubCredit = Boolean(schoolConfig?.crossSubjectSubCredit);
   const sameSubject = isSubTarget ? autoSameSubjectSubstitution(item, teachersMap) : true;
   const defaultCredited = isSubTarget ? getDefaultSubstitutionCredit(item, teachersMap, crossSubjectSubCredit) : true;
@@ -97,11 +123,27 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const canApprove =
     (!needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0)) &&
     creditValidation.valid &&
-    surplusValidation.valid;
+    surplusValidation.valid &&
+    (!requiresOrigSameDayConfirm || confirmOriginalSameDayNotHeld);
   const approveOpts = {
     ...(needsForceApprove ? { forceApprove: true, forceApproveReason: forceApproveReason.trim() } : {}),
     ...(isSubTarget ? { creditMode, creditReason: creditReason.trim() } : {}),
     ...(isMakeupReplace ? { donorSurplusConfirmed, donorSurplusNote: donorSurplusNote.trim() } : {}),
+    ...(requiresOrigSameDayConfirm && confirmOriginalSameDayNotHeld ? { confirmOriginalSameDayNotHeld: true } : {}),
+  };
+  const runCommit = async (approve, reasonText, openNext, opts) => {
+    setCommitError(null);
+    const res = await onCommit(item.id, approve, reasonText, openNext, opts);
+    if (res && res.ok === false && res.error) {
+      const formatted = isReschedule
+        ? formatMakeupRescheduleError(res.error)
+        : { status: Number(res.error?.status || 0), title: "승인 처리 실패", message: res.error?.message || "오류가 발생했습니다.", hint: "", needsSameDayConfirm: false };
+      setCommitError(formatted);
+      if (formatted.needsSameDayConfirm) {
+        setServerSameDayRequired(true);
+        setConfirmOriginalSameDayNotHeld(false);
+      }
+    }
   };
   const originalTeacherId = getOriginalTeacherId(item);
   const originalTeacherName = teachersMap[originalTeacherId]?.name || item.requesterName;
@@ -139,12 +181,12 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             ) : (
               <span className="badge badge-amber">정규 시간표 영구 수정</span>
             )}
-            <span className={`badge ${item.partnerAgreed ? "badge-green" : "badge-red"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+            <span className={`badge ${allParticipantsAgreed ? "badge-green" : "badge-red"}`} style={{ fontVariantNumeric: "tabular-nums" }}>
               {participants.length > 0
-                ? item.partnerAgreed
+                ? allParticipantsAgreed
                   ? `참여 교사 전원 동의 (${agreedCount}/${participants.length}명)`
                   : `참여 교사 동의 대기 (${agreedCount}/${participants.length}명 완료)`
-                : item.partnerAgreed
+                : allParticipantsAgreed
                   ? "본인 이동 · 합의 완료"
                   : "상대 교사 합의 확인 필요"}
             </span>
@@ -164,8 +206,8 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 gap: 6,
                 padding: "8px 12px",
                 borderRadius: 10,
-                background: item.partnerAgreed ? "#ebfbee" : "#fff5f5",
-                border: `1px solid ${item.partnerAgreed ? "#8ce99a" : "#ffa8a8"}`,
+                background: allParticipantsAgreed ? "#ebfbee" : "#fff5f5",
+                border: `1px solid ${allParticipantsAgreed ? "#8ce99a" : "#ffa8a8"}`,
                 marginBottom: 14,
                 fontSize: 12,
               }}
@@ -179,6 +221,21 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                   {p.name}: {p.agreed ? "동의 완료" : "동의 대기"}
                 </span>
               ))}
+              {isReschedule && (
+                <span style={{ fontSize: 11.5, color: "#475569", marginLeft: "auto" }}>
+                  기존·새 보강(협력 포함)·새 내어주는 교사 동의 필요 (기존 내어준 교사는 알림만 발송)
+                </span>
+              )}
+            </div>
+          )}
+
+          {commitError && (
+            <div style={{ marginBottom: 12 }}>
+              <AlertBox
+                tone="red"
+                title={commitError.title}
+                items={[{ badge: commitError.status ? `HTTP ${commitError.status}` : "오류", tone: "red", message: commitError.hint ? `${commitError.message} — ${commitError.hint}` : commitError.message }]}
+              />
             </div>
           )}
 
@@ -245,6 +302,14 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 ))}
               </div>
             </div>
+          ) : isReschedule ? (
+            <div style={{ marginBottom: 16 }}>
+              <MakeupRescheduleCompareBox
+                originalSummary={rescheduleOrigSummary}
+                nextSummary={rescheduleNextSummary}
+                originalSameDay={requiresOrigSameDayConfirm}
+              />
+            </div>
           ) : (
             <div className="grid-2" style={{ marginBottom: 16 }}>
               <div className="card" style={{ background: "#f8fafc" }}>
@@ -303,6 +368,19 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 note={donorSurplusNote}
                 onChangeConfirmed={setDonorSurplusConfirmed}
                 onChangeNote={setDonorSurplusNote}
+              />
+            </div>
+          )}
+
+          {requiresOrigSameDayConfirm && (
+            <div style={{ marginBottom: 14 }}>
+              <MakeupSameDayConfirmBox
+                idPrefix="approval-reschedule-orig-same-day"
+                checked={confirmOriginalSameDayNotHeld}
+                onChange={setConfirmOriginalSameDayNotHeld}
+                dateLabel={rescheduleOrigSummary?.date || "-"}
+                classLabel={rescheduleOrigSummary?.className ? `${rescheduleOrigSummary.className}반` : "-"}
+                periodLabel={rescheduleOrigSummary?.period ? `${rescheduleOrigSummary.period}교시` : "-"}
               />
             </div>
           )}
@@ -383,10 +461,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
             <button
               className="btn btn-danger"
-              onClick={() => {
-                onCommit(item.id, false, rejectReason || "담당교사 반려", false);
-                setRejectReason("");
-              }}
+              onClick={() => { runCommit(false, rejectReason || "담당교사 반려", false); setRejectReason(""); }}
             >
               <XCircle size={15} /> 반려
             </button>
@@ -395,19 +470,11 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
               <Dialog.Close asChild>
                 <button className="btn">닫기</button>
               </Dialog.Close>
-              <button
-                className="btn btn-green"
-                disabled={!canApprove}
-                onClick={() => onCommit(item.id, true, "", false, approveOpts)}
-              >
+              <button className="btn btn-green" disabled={!canApprove} onClick={() => runCommit(true, "", false, approveOpts)}>
                 <CheckCircle2 size={15} /> {needsForceApprove ? "예외 확정(서버 반영)" : "최종 선택(서버 반영)"}
               </button>
               {queue.length > 1 && (
-                <button
-                  className="btn btn-primary"
-                  disabled={!canApprove}
-                  onClick={() => onCommit(item.id, true, "", true, approveOpts)}
-                >
+                <button className="btn btn-primary" disabled={!canApprove} onClick={() => runCommit(true, "", true, approveOpts)}>
                   {needsForceApprove ? "예외 확정 후 다음 건" : "승인 후 다음 건 열기"}
                 </button>
               )}

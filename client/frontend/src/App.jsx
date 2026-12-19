@@ -247,18 +247,17 @@ export default function App() {
       await apiFetch(serverUrl, "/api/timetable/commit", user.id, {
         method: "POST",
         body: JSON.stringify({
-          requestId, approve, rejectReason,
-          forceApprove: Boolean(opts.forceApprove), forceApproveReason: opts.forceApproveReason || "",
+          requestId, approve, rejectReason, forceApprove: Boolean(opts.forceApprove), forceApproveReason: opts.forceApproveReason || "",
           ...(approve && opts.creditMode ? { creditMode: opts.creditMode, creditReason: opts.creditReason || "" } : {}),
           ...(approve && opts.donorSurplusConfirmed ? { donorSurplusConfirmed: true, donorSurplusNote: opts.donorSurplusNote || "" } : {}),
+          ...(approve && opts.confirmOriginalSameDayNotHeld ? { confirmOriginalSameDayNotHeld: true } : {}),
         }),
       });
       pushToast(approve ? "서버 최종 반영 완료" : "요청 반려", "변경 내역이 마스터 DB에 처리되었습니다.");
       await refreshAll();
       if (!openNext) setApprovalOpen(false);
-    } catch (err) {
-      pushToast("승인 처리 실패", err.message, true);
-    }
+      return { ok: true };
+    } catch (err) { pushToast("승인 처리 실패", err.message, true); return { ok: false, error: err }; }
   };
 
   const handleRespondAgreement = async (reqItem, agreed, decline = false) => {

@@ -39,6 +39,7 @@ type MakeupCancellation struct {
 	// SameDayNotHeldConfirmed는 당일 취소 때 일과계가 '실제로 실시하지 않았음'을 확인했는지입니다(당일 취소면 항상 true).
 	SameDayNotHeldConfirmed bool   `json:"sameDayNotHeldConfirmed,omitempty"`
 	LinkedSubstitutionID    string `json:"linkedSubstitutionId,omitempty"` // 취소 시점에 연결된 대강
+	RescheduledToID         string `json:"rescheduledToId,omitempty"`      // 일정 재편성 승인으로 취소됐으면 대체한 새 보강 ID
 	Reason                  string `json:"reason"`                         // 필수 사유
 	DecidedByID             string `json:"decidedById"`
 	DecidedBy               string `json:"decidedBy"`

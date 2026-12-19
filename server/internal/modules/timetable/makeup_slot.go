@@ -103,7 +103,7 @@ func checkMakeupSlotTx(tx *database.TxStore, mk protocol.TimetableChangeRequest)
 	return nil
 }
 
-// loadMakeupWeekTx는 보강 mk 자신을 뺀 승인 변경을 반영한 보강 날짜 주차의 실제 적용 시간표를 만듭니다.
+// loadMakeupWeekTx는 보강 mk 자신(재편성이면 대체할 기존 보강도)을 뺀 승인 변경을 반영한 보강 날짜 주차의 실제 적용 시간표를 만듭니다.
 func loadMakeupWeekTx(tx *database.TxStore, mk protocol.TimetableChangeRequest) ([]protocol.TimetableCell, map[string]protocol.Teacher, error) {
 	cells, err := database.LoadCollectionTx[protocol.TimetableCell](tx, "timetable_cells")
 	if err != nil {
@@ -126,8 +126,9 @@ func loadMakeupWeekTx(tx *database.TxStore, mk protocol.TimetableChangeRequest) 
 		tMap[t.ID] = t
 	}
 	others := make([]protocol.TimetableChangeRequest, 0, len(reqs))
+	replaces := strings.TrimSpace(mk.ReschedulesMakeupID) // 재편성 신청은 대체할 기존 보강이 빠진 상태로 확인
 	for _, rq := range reqs {
-		if rq.ID != mk.ID {
+		if rq.ID != mk.ID && (replaces == "" || rq.ID != replaces) {
 			others = append(others, rq)
 		}
 	}

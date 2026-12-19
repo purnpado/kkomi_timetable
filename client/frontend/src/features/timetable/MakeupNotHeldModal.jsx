@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, CalendarX2, CheckCircle2, History, Lock, RotateCcw } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
+import MakeupLinkHistoryBox from "./MakeupLinkHistoryBox";
 import { formatMakeupReplaceSummary, isHeldMakeupRequest, isMakeupReplaceRequest } from "./makeupReplaceUtils";
 import {
   buildMakeupNotHeldPayload,
@@ -432,6 +433,8 @@ export default function MakeupNotHeldModal({
                   </div>
                 )}
               </div>
+
+              <MakeupLinkHistoryBox history={activeReq?.makeupLinkHistory} isAdmin={isAdmin} />
             </div>
           )}
         </Dialog.Content>

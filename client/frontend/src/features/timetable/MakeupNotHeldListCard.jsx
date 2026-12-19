@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { Ban, CalendarX2, History, RotateCcw } from "lucide-react";
+import { Ban, CalendarClock, CalendarX2, History, RotateCcw } from "lucide-react";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupNotHeldModal from "./MakeupNotHeldModal";
 import MakeupCancelModal from "./MakeupCancelModal";
+import MakeupRescheduleModal from "./MakeupRescheduleModal";
 import {
   buildHeldMakeupIdSet,
   formatMakeupReplaceSummary,
@@ -21,6 +22,10 @@ import {
   getLatestMakeupCancellation,
   isCancelledMakeupRequest,
 } from "./makeupCancelUtils";
+import {
+  canRescheduleApprovedMakeup,
+  isCancelledByReschedule,
+} from "./makeupRescheduleUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -40,6 +45,7 @@ export default function MakeupNotHeldListCard({
   isAdmin = false,
   requests = [],
   heldMakeupIds = [],
+  teachers = [],
   teachersMap = {},
   onRefresh,
   onNotify,
@@ -47,6 +53,7 @@ export default function MakeupNotHeldListCard({
   const [filter, setFilter] = useState("ALL");
   const [selectedNotHeldId, setSelectedNotHeldId] = useState("");
   const [selectedCancelId, setSelectedCancelId] = useState("");
+  const [selectedRescheduleId, setSelectedRescheduleId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
   const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
 
@@ -64,8 +71,10 @@ export default function MakeupNotHeldListCard({
         const appMeta = notHeld || cancelled ? null : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
         const elig = canCorrectMakeupNotHeld(r, isAdmin, todayISO);
         const cancelElig = canCancelApprovedMakeup(r, isAdmin, todayISO);
+        const rescheduleElig = canRescheduleApprovedMakeup(r, { userId: user?.id, isAdmin, requests, todayISO });
+        const cancelledByReschedule = isCancelledByReschedule(r);
         const latest = cancelled ? getLatestMakeupCancellation(r) : getLatestNotHeldCorrection(r);
-        return { req: r, notHeld, cancelled, isReplace, appMeta, elig, cancelElig, latest };
+        return { req: r, notHeld, cancelled, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest };
       })
       .sort((a, b) => {
         if (a.notHeld !== b.notHeld) return a.notHeld ? -1 : 1;
@@ -74,7 +83,7 @@ export default function MakeupNotHeldListCard({
           String(a.req.targetDate || a.req.sourceDate || "")
         );
       });
-  }, [requests, heldIdSet, todayISO, isAdmin]);
+  }, [requests, heldIdSet, todayISO, isAdmin, user?.id]);
 
   const counts = useMemo(() => {
     let notHeld = 0;
@@ -120,6 +129,10 @@ export default function MakeupNotHeldListCard({
   const selectedCancelRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedCancelId) || null,
     [requests, selectedCancelId]
+  );
+  const selectedRescheduleRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedRescheduleId) || null,
+    [requests, selectedRescheduleId]
   );
 
   return (
@@ -209,11 +222,11 @@ export default function MakeupNotHeldListCard({
                 <th>보강 유형 · 내용</th>
                 <th>상태</th>
                 <th>최근 취소 · 정정 사유</th>
-                <th style={{ width: 138 }}>취소 · 정정 · 이력</th>
+                <th style={{ width: 176 }}>재편성 · 취소 · 정정</th>
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(({ req, notHeld, cancelled, isReplace, appMeta, elig, cancelElig, latest }) => {
+              {filteredItems.map(({ req, notHeld, cancelled, cancelledByReschedule, isReplace, appMeta, elig, cancelElig, rescheduleElig, latest }) => {
                 const mr = isReplace ? formatMakeupReplaceSummary(req, teachersMap) : null;
                 const tgt = req.targetCell || {};
                 const src = req.sourceCell || {};
@@ -263,7 +276,9 @@ export default function MakeupNotHeldListCard({
                         </div>
                       ) : cancelled ? (
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
-                          <span className="badge badge-gray">취소됨 (CANCELLED)</span>
+                          <span className={`badge ${cancelledByReschedule ? "badge-blue" : "badge-gray"}`}>
+                            {cancelledByReschedule ? "재편성 대체 (CANCELLED)" : "취소됨 (CANCELLED)"}
+                          </span>
                           {latest?.sameDay && (
                             <span className="badge badge-red" style={{ fontSize: 10 }}>당일 취소</span>
                           )}
@@ -273,6 +288,9 @@ export default function MakeupNotHeldListCard({
                           <span className={`badge badge-${appMeta.tone}`}>{appMeta.label}</span>
                           {cancelElig.sameDay && (
                             <span className="badge badge-red" style={{ fontSize: 10 }}>당일</span>
+                          )}
+                          {rescheduleElig.hasPendingReschedule && (
+                            <span className="badge badge-amber" style={{ fontSize: 10 }}>재편성 대기 중</span>
                           )}
                         </div>
                       )}
@@ -292,51 +310,40 @@ export default function MakeupNotHeldListCard({
                       )}
                     </td>
                     <td>
-                      {cancelled ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setSelectedCancelId(req.id)}
-                        >
-                          <History size={12} /> 취소 이력
-                        </button>
-                      ) : cancelElig.canCancel ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => setSelectedCancelId(req.id)}
-                        >
-                          <Ban size={12} /> 보강 취소
-                        </button>
-                      ) : isPlannedAction ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setSelectedCancelId(req.id)}
-                        >
-                          <History size={12} /> 이력 보기
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${
-                            notHeld && elig.canRestore
-                              ? "btn-primary"
-                              : elig.canMark
-                                ? "btn-danger"
-                                : ""
-                          }`}
-                          onClick={() => setSelectedNotHeldId(req.id)}
-                        >
-                          {notHeld && elig.canRestore ? (
-                            <><RotateCcw size={12} /> 복원 · 이력</>
-                          ) : elig.canMark ? (
-                            <><CalendarX2 size={12} /> 미실시 정정</>
-                          ) : (
-                            <><History size={12} /> 이력 보기</>
-                          )}
-                        </button>
-                      )}
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                        {rescheduleElig.canReschedule && (
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => setSelectedRescheduleId(req.id)}>
+                            <CalendarClock size={12} /> 재편성
+                          </button>
+                        )}
+                        {cancelled ? (
+                          <button type="button" className="btn btn-sm" onClick={() => setSelectedCancelId(req.id)}>
+                            <History size={12} /> 취소 이력
+                          </button>
+                        ) : cancelElig.canCancel ? (
+                          <button type="button" className="btn btn-sm btn-danger" onClick={() => setSelectedCancelId(req.id)}>
+                            <Ban size={12} /> 취소
+                          </button>
+                        ) : isPlannedAction ? (
+                          <button type="button" className="btn btn-sm" onClick={() => setSelectedCancelId(req.id)}>
+                            <History size={12} /> 이력
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${notHeld && elig.canRestore ? "btn-primary" : elig.canMark ? "btn-danger" : ""}`}
+                            onClick={() => setSelectedNotHeldId(req.id)}
+                          >
+                            {notHeld && elig.canRestore ? (
+                              <><RotateCcw size={12} /> 복원 · 이력</>
+                            ) : elig.canMark ? (
+                              <><CalendarX2 size={12} /> 미실시 정정</>
+                            ) : (
+                              <><History size={12} /> 이력 보기</>
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -368,6 +375,20 @@ export default function MakeupNotHeldListCard({
         serverUrl={serverUrl}
         user={user}
         isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onRefresh}
+        onNotify={onNotify}
+      />
+
+      <MakeupRescheduleModal
+        open={Boolean(selectedRescheduleId)}
+        onOpenChange={(open) => { if (!open) setSelectedRescheduleId(""); }}
+        request={selectedRescheduleRequest}
+        requests={requests}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachers={teachers}
         teachersMap={teachersMap}
         onChanged={onRefresh}
         onNotify={onNotify}

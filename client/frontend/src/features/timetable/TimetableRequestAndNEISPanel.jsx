@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Check, CheckSquare, Handshake, PlusCircle, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
-import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
+import { getRequestParticipants, isRequestAllParticipantsAgreed } from "../../components/ui/PartnerAgreementBanner";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import SubstitutionCreditSelector from "./SubstitutionCreditSelector";
 import SubstitutionCreditListCard from "./SubstitutionCreditListCard";
@@ -15,6 +15,11 @@ import {
   isHeldMakeupRequest,
   isMakeupReplaceRequest,
 } from "./makeupReplaceUtils";
+import {
+  getRescheduleNextSummary,
+  getRescheduleOriginalSummary,
+  isRescheduleMakeupRequest,
+} from "./makeupRescheduleUtils";
 import {
   autoSameSubjectSubstitution,
   CREDIT_MODE_DEFAULT,
@@ -249,6 +254,7 @@ export default function TimetableRequestAndNEISPanel({
                   isAdmin={isAdmin}
                   requests={requests}
                   heldMakeupIds={heldMakeupIds}
+                  teachers={teachers.length > 0 ? teachers : partnerTeachers}
                   teachersMap={teachersMap}
                   onRefresh={onRefresh}
                   onNotify={onNotify}
@@ -348,11 +354,15 @@ export default function TimetableRequestAndNEISPanel({
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {stagingToConfirm.map((r) => {
               const participants = getRequestParticipants(r, teachersMap);
+              const allAgreed = isRequestAllParticipantsAgreed(r, participants);
               const myParticipant = participants.find((p) => p.id === user.id);
               const canAct = Boolean(isAdmin || myParticipant);
               const canCancel = Boolean(isAdmin || r.requesterId === user.id);
               const isMakeupReplace = isMakeupReplaceRequest(r);
+              const isReschedule = isRescheduleMakeupRequest(r);
               const mrInfo = isMakeupReplace ? formatMakeupReplaceSummary(r, teachersMap) : null;
+              const rsOrig = isReschedule ? getRescheduleOriginalSummary(r, requests, teachersMap) : null;
+              const rsNext = isReschedule ? getRescheduleNextSummary(r, teachersMap) : null;
               return (
                 <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
@@ -363,13 +373,24 @@ export default function TimetableRequestAndNEISPanel({
                       {(r.chainSteps || []).length >= 2 && (
                         <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
                       )}
+                      {isReschedule && (
+                        <>
+                          <span className="badge badge-blue">보강 재편성</span>
+                          <span className="badge badge-amber">기존 보강 유지 중</span>
+                        </>
+                      )}
                       {isMakeupReplace && (
                         <>
                           <span className="badge badge-blue">수업 대체 보강</span>
                           <span className="badge badge-amber">여유 수동확인 필요</span>
                         </>
                       )}
-                      {isMakeupReplace ? (
+                      {isReschedule ? (
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                          기존 {rsOrig.date || "-"} {rsOrig.period}교시({rsOrig.makeupTeacherNames}) → <b>새 {rsNext.date || "-"} {rsNext.period}교시 {rsNext.className}반 {rsNext.subject}</b>({rsNext.makeupTeacherNames})
+                          {rsNext.isReplace ? ` · 원수업 ${rsNext.donorSubject}(${rsNext.donorTeacherNames}) 대체` : ""}
+                        </span>
+                      ) : isMakeupReplace ? (
                         <span>
                           <b>{mrInfo.className}반 {mrInfo.period}교시</b>{" "}
                           원수업 {mrInfo.donorSubject}({mrInfo.donorTeacherNames}) → <b>보강 {mrInfo.makeupSubject}({mrInfo.makeupTeacherNames})</b>
@@ -392,8 +413,8 @@ export default function TimetableRequestAndNEISPanel({
                     )}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span className={`badge ${r.partnerAgreed ? "badge-green" : "badge-red"}`}>
-                      {r.partnerAgreed ? "전원 합의 완료" : "동의 대기 중"}
+                    <span className={`badge ${allAgreed ? "badge-green" : "badge-red"}`}>
+                      {allAgreed ? "전원 합의 완료" : "동의 대기 중"}
                     </span>
                     {canAct && myParticipant && !myParticipant.agreed && (
                       <>
@@ -406,8 +427,8 @@ export default function TimetableRequestAndNEISPanel({
                       </>
                     )}
                     {canAct && (!myParticipant || myParticipant.agreed) && (
-                      <button type="button" className="btn btn-sm" onClick={() => handleAgreeAction(r, !r.partnerAgreed, false)}>
-                        <Check size={12} /> {r.partnerAgreed ? "합의 취소" : "전원 동의 확인"}
+                      <button type="button" className="btn btn-sm" onClick={() => handleAgreeAction(r, !allAgreed, false)}>
+                        <Check size={12} /> {allAgreed ? "합의 취소" : "전원 동의 확인"}
                       </button>
                     )}
                     {canCancel && (
@@ -440,6 +461,7 @@ export default function TimetableRequestAndNEISPanel({
         isAdmin={isAdmin}
         requests={requests}
         heldMakeupIds={heldMakeupIds}
+        teachers={teachers.length > 0 ? teachers : partnerTeachers}
         teachersMap={teachersMap}
         onRefresh={onRefresh}
         onNotify={onNotify}
@@ -450,7 +472,9 @@ export default function TimetableRequestAndNEISPanel({
         onOpenChange={(open) => { if (!open && !cancelling) setCancelTarget(null); }}
         title="수업 변경 신청을 취소할까요?"
         description={cancelTarget
-          ? `${cancelTarget.requesterName} ↔ ${cancelTarget.partnerName} (${cancelTarget.sourceCell?.className || ""} ${cancelTarget.sourceCell?.period || ""}교시 ${cancelTarget.sourceCell?.subject || ""}) 대기 신청을 철회합니다.`
+          ? isRescheduleMakeupRequest(cancelTarget)
+            ? `${cancelTarget.targetDate || ""} ${cancelTarget.targetCell?.className || ""}반 ${cancelTarget.targetCell?.period || ""}교시 보강 재편성 대기 신청을 철회합니다. 기존 승인 보강은 그대로 유지됩니다.`
+            : `${cancelTarget.requesterName} ↔ ${cancelTarget.partnerName} (${cancelTarget.sourceCell?.className || ""} ${cancelTarget.sourceCell?.period || ""}교시 ${cancelTarget.sourceCell?.subject || ""}) 대기 신청을 철회합니다.`
           : ""}
         confirmLabel={cancelling ? "취소 중..." : "신청 취소"}
         cancelLabel="닫기"

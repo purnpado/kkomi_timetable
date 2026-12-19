@@ -32,7 +32,28 @@ func CollectParticipantTeacherIDs(req protocol.TimetableChangeRequest) []string 
 			add(id)
 		}
 	}
+	// 보강 일정 재편성: 새 보강 교사와 기존 보강 교사(협력 교사 포함)도 동의 대상(makeup_reschedule.go)
+	for _, id := range rescheduleParticipantIDs(req) {
+		add(id)
+	}
 	return out
+}
+
+// participantsAllAgreed는 승인 시 참여 교사 전원 동의 여부입니다.
+// 보강 재편성은 참여 교사마다 개별 동의 기록이 있어야 합니다(전체 표시만 믿지 않음).
+func participantsAllAgreed(req protocol.TimetableChangeRequest, participants []string) bool {
+	if !req.PartnerAgreed {
+		return false
+	}
+	if !isRescheduleRequest(req) {
+		return true
+	}
+	for _, pid := range participants {
+		if !req.PartnerAgreements[pid] {
+			return false
+		}
+	}
+	return true
 }
 
 // normalizeRequestAgreements는 요청 저장 전 참여 교사별 개별 동의 맵(PartnerAgreements)과 전체 동의 여부를 정규화합니다.

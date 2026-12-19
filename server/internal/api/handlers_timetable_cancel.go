@@ -36,6 +36,7 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			protocol.TimetableChangeRequest
 			protocol.SubstitutionCreditInput
 			protocol.MakeupDonorSurplusInput
+			protocol.MakeupRescheduleApproveInput
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -62,15 +63,15 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		if errors.Is(err, timetable.ErrMakeupRequesterForbidden) {
+		if errors.Is(err, timetable.ErrMakeupRequesterForbidden) || errors.Is(err, timetable.ErrMakeupRescheduleForbidden) {
 			writeError(w, http.StatusForbidden, err.Error())
 			return
 		}
-		if errors.Is(err, timetable.ErrMakeupLinkInvalid) {
+		if errors.Is(err, timetable.ErrMakeupLinkInvalid) || errors.Is(err, timetable.ErrMakeupRescheduleInvalid) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if errors.Is(err, timetable.ErrMakeupSlotConflict) {
+		if errors.Is(err, timetable.ErrMakeupSlotConflict) || errors.Is(err, timetable.ErrMakeupRescheduleConflict) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
@@ -79,7 +80,7 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if req.AutoApprove && isAdmin {
-			committed, cErr := a.Timetable.CommitRequestFull(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit, &body.MakeupDonorSurplusInput)
+			committed, cErr := a.Timetable.CommitRequestReschedule(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit, &body.MakeupDonorSurplusInput, &body.MakeupRescheduleApproveInput)
 			if cErr != nil {
 				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
 				writeError(w, makeupCommitErrorStatus(cErr), cErr.Error())

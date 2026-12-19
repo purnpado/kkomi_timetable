@@ -6,6 +6,7 @@ export const MAKEUP_ACTION_CANCEL = "CANCEL";
 
 export const MAKEUP_ORIGIN_CREDIT_CHANGE = "CREDIT_CHANGE";
 export const MAKEUP_ORIGIN_POLICY_APPLY = "POLICY_APPLY";
+export const MAKEUP_ORIGIN_RESCHEDULE = "RESCHEDULE";
 
 // normalizeMakeupAction은 입력된 보강 처리 방식을 KEEP, CANCEL 또는 빈 문자열로 정규화합니다.
 export function normalizeMakeupAction(action) {
@@ -274,6 +275,36 @@ export function formatMakeupActionLabel(action, executed = false) {
     return executed ? "실시 기록 유지" : "유지";
   }
   return "미선택";
+}
+
+// formatMakeupLinkOriginLabel은 연결 보강 처리 이력(MakeupLinkDecision.origin)의 한글 라벨을 반환합니다.
+export function formatMakeupLinkOriginLabel(origin) {
+  const upper = String(origin || "").trim().toUpperCase();
+  if (upper === MAKEUP_ORIGIN_CREDIT_CHANGE) return "사후 인정 변경";
+  if (upper === MAKEUP_ORIGIN_POLICY_APPLY) return "학교 정책 소급 적용";
+  if (upper === MAKEUP_ORIGIN_RESCHEDULE) return "재편성 승계";
+  return "";
+}
+
+// formatMakeupLinkDecisionMeta는 MakeupLinkDecision 1건의 화면 표시용 한글 라벨·승계 정보를 정리해 반환합니다.
+export function formatMakeupLinkDecisionMeta(decision) {
+  if (!decision) return null;
+  const origin = String(decision.origin || "").trim().toUpperCase();
+  const isRescheduleInherited = origin === MAKEUP_ORIGIN_RESCHEDULE;
+  const inheritedFromId = String(decision.inheritedFromId || "").trim();
+  const inheritedLabel = inheritedFromId
+    ? `기존 보강(${inheritedFromId}) 유지 승계`
+    : isRescheduleInherited
+      ? "기존 보강 유지 승계"
+      : "";
+  return {
+    actionLabel: formatMakeupActionLabel(decision.action, decision.executed),
+    origin,
+    originLabel: formatMakeupLinkOriginLabel(origin),
+    isRescheduleInherited,
+    inheritedFromId,
+    inheritedLabel,
+  };
 }
 
 // formatMakeupLinkResultSummary는 서버 응답의 keptMakeupIds·cancelledMakeupIds를 짧은 안내 문구로 요약합니다.

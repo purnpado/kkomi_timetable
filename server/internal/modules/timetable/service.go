@@ -90,7 +90,7 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin bool) (protocol.TimetableChangeRequest, error) {
 	sanitizeSubmittedRequest(&req, isAdmin)
 	if req.ID == "" {
-		req.ID = fmt.Sprintf("treq-%d", time.Now().UnixNano())
+		req.ID = newRequestID() // 동시 신청에도 겹치지 않는 서버 ID(request_submit_guard.go)
 	}
 	if req.TargetDate == "" {
 		req.TargetDate = time.Now().Format("2006-01-02")
@@ -101,6 +101,9 @@ func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin b
 	req.Status = protocol.StatusStaging
 	// 시수 인정 판정은 일과계 승인 시 서버가 기록하므로 신청 단계의 값은 받지 않음
 	req.SameSubjectSub, req.CreditDecision, req.CreditHistory, req.MakeupLinkHistory, req.DonorSurplus = nil, nil, nil, nil, nil
+	if err := s.prepareRescheduleSubmit(&req, isAdmin); err != nil { // 기존 승인 보강의 일정 재편성(makeup_reschedule.go)
+		return req, err
+	}
 	if err := s.validateMakeupOnSubmit(&req, isAdmin); err != nil {
 		return req, err
 	}
@@ -108,7 +111,7 @@ func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin b
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
 	normalizeRequestAgreements(&req)
-	if err := s.saveNewRequest(req); err != nil {
+	if err := s.saveNewRequest(&req, isAdmin); err != nil {
 		return req, err
 	}
 	if s.bus != nil {
@@ -182,7 +185,12 @@ func (s *Service) CommitRequestWithCredit(requestID, reviewerID, reviewerName st
 
 // CommitRequestFull은 CommitRequestWithCredit에 수업 대체형 보강의 내어주는 과목 여유 확인(surplus, 승인 시 필수)을 더합니다.
 func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput, surplus *protocol.MakeupDonorSurplusInput) (*protocol.TimetableChangeRequest, error) {
-	var target *protocol.TimetableChangeRequest
+	return s.CommitRequestReschedule(requestID, reviewerID, reviewerName, approve, rejectReason, forceApprove, forceApproveReason, credit, surplus, nil)
+}
+
+// CommitRequestReschedule은 CommitRequestFull에 보강 일정 재편성 승인 확인값(resched, 기존 보강 당일 미실시 확인)을 더합니다.
+func (s *Service) CommitRequestReschedule(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput, surplus *protocol.MakeupDonorSurplusInput, resched *protocol.MakeupRescheduleApproveInput) (*protocol.TimetableChangeRequest, error) {
+	var target, replaced *protocol.TimetableChangeRequest
 	cellsChanged := false
 
 	err := s.store.WithTx(func(tx *database.TxStore) error {
@@ -207,6 +215,11 @@ func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, 
 			return nil
 		}
 
+		// 재편성 보강은 기존 보강을 먼저 확인·취소한 상태에서 아래 검사를 합니다(실패 시 전체 롤백, makeup_reschedule.go)
+		var rErr error
+		if replaced, rErr = applyRescheduleOnApproveTx(tx, loaded, resched, reviewerID, reviewerName, loaded.CommittedAt); rErr != nil {
+			return rErr
+		}
 		// 보강은 승인 시점에 날짜·교시 충돌과 대강 연결 조건(미인정 대강·학급·과목·중복·수동 보충완료 없음)을 다시 확인
 		if lErr := checkMakeupSlotTx(tx, *loaded); lErr != nil {
 			return lErr
@@ -224,7 +237,7 @@ func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, 
 			return lErr
 		}
 		participants := CollectParticipantTeacherIDs(*loaded)
-		if len(participants) > 0 && !loaded.PartnerAgreed {
+		if len(participants) > 0 && !participantsAllAgreed(*loaded, participants) {
 			if !forceApprove {
 				return fmt.Errorf("참여 교사 전원의 동의가 완료되지 않아 확정할 수 없습니다 (예외 확정이 필요하면 사유를 입력해 주세요)")
 			}
@@ -337,6 +350,9 @@ func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, 
 			ActorName: reviewerName,
 			Payload:   *target,
 		})
+		if replaced != nil {
+			s.publishMakeupRescheduled(*replaced, *target, reviewerName)
+		}
 		if cellsChanged {
 			s.bus.Publish(protocol.DomainEvent{
 				Type:      protocol.EventTimetableCellsUpdated,

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -11,6 +13,14 @@ import (
 
 // ErrRequestIDConflict는 신청에 지정한 ID의 요청이 이미 있어 덮어쓸 수 없을 때 반환됩니다.
 var ErrRequestIDConflict = errors.New("같은 ID의 수업 변경 신청이 이미 있어 덮어쓸 수 없습니다")
+
+// requestIDSeq는 같은 나노초에 들어온 동시 신청도 서로 다른 ID를 받도록 붙이는 순번입니다.
+var requestIDSeq atomic.Uint64
+
+// newRequestID는 서버가 정하는 새 신청 ID입니다(시각+프로세스 내 순번). 그래도 겹치면 saveNewRequest가 덮어쓰지 않고 거부합니다.
+func newRequestID() string {
+	return fmt.Sprintf("treq-%d-%d", time.Now().UnixNano(), requestIDSeq.Add(1))
+}
 
 // sanitizeSubmittedRequest는 신청 단계에서 믿을 수 없는 서버 관리 값을 지웁니다.
 //   - 처리(승인·반려) 기록은 승인 단계에서만 서버가 남기므로 누구의 신청이든 비웁니다.
@@ -22,8 +32,9 @@ func sanitizeSubmittedRequest(req *protocol.TimetableChangeRequest, isAdmin bool
 	req.ReviewedByID, req.ReviewedBy, req.CommittedAt, req.RejectReason = "", "", "", ""
 	// 예외 확정 여부는 승인 시 입력(forceApprove)으로만 기록합니다(일과계 즉시 반영은 핸들러가 별도로 전달)
 	req.ForceApproved, req.ForceApproveReason = false, ""
-	req.NotHeldHistory = nil // 보강 미실시 정정 이력은 정정 API(makeup_not_held.go)만 기록합니다
-	req.CancelHistory = nil  // 보강 개별 취소 이력은 취소 API(makeup_cancel.go)만 기록합니다
+	req.NotHeldHistory = nil   // 보강 미실시 정정 이력은 정정 API(makeup_not_held.go)만 기록합니다
+	req.CancelHistory = nil    // 보강 개별 취소 이력은 취소 API(makeup_cancel.go)만 기록합니다
+	req.RescheduleRecord = nil // 재편성 대상 기록은 서버가 정합니다(makeup_reschedule.go)
 	if !isAdmin {
 		req.ID = ""
 		req.CreatedAt = ""
@@ -33,11 +44,16 @@ func sanitizeSubmittedRequest(req *protocol.TimetableChangeRequest, isAdmin bool
 }
 
 // saveNewRequest는 새 신청을 저장하되 같은 ID의 요청이 이미 있으면 덮어쓰지 않고 거부합니다.
-func (s *Service) saveNewRequest(req protocol.TimetableChangeRequest) error {
+// 보강 재편성 신청은 같은 트랜잭션에서 기존 보강 상태와 1:1(대기 재편성 1건) 조건을 다시 확인합니다(동시 신청 경합 방지).
+func (s *Service) saveNewRequest(req *protocol.TimetableChangeRequest, isAdmin bool) error {
 	return s.store.WithTx(func(tx *database.TxStore) error {
 		if existing, err := database.LoadRecordTx[protocol.TimetableChangeRequest](tx, "timetable_requests", req.ID); err == nil && existing != nil {
 			return fmt.Errorf("%w (ID: %s)", ErrRequestIDConflict, req.ID)
 		}
-		return tx.SaveRecord("timetable_requests", req.ID, req)
+		if err := prepareRescheduleTx(tx, req, isAdmin); err != nil {
+			return err
+		}
+		normalizeRequestAgreements(req) // 재확인으로 동의 값이 초기화됐을 수 있어 다시 정규화(반복 호출 안전)
+		return tx.SaveRecord("timetable_requests", req.ID, *req)
 	})
 }

@@ -5,26 +5,37 @@ import {
   formatMakeupReplaceSummary,
   isMakeupReplaceRequest,
 } from "../../features/timetable/makeupReplaceUtils";
+import {
+  getRescheduleNextSummary,
+  getRescheduleOriginalSummary,
+  isRescheduleMakeupRequest,
+} from "../../features/timetable/makeupRescheduleUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
 // getRequestParticipants는 요청자 본인을 제외한 참여 교사 목록([{ id, name, agreed }])을 반환합니다.
+// 서버 CollectParticipantTeacherIDs + rescheduleParticipantIDs 계약과 일치합니다.
 export function getRequestParticipants(req, teachersMap = {}) {
   if (!req) return [];
-  const reqId = req.requesterId || "";
+  const reqId = String(req.requesterId || "").trim();
   const seen = new Set();
   const list = [];
   const agreements = req.partnerAgreements || null;
+  const isReschedule = isRescheduleMakeupRequest(req);
 
   const add = (id, fallbackName) => {
-    if (!id || id === reqId || seen.has(id)) return;
-    seen.add(id);
-    const agreed = agreements && Object.prototype.hasOwnProperty.call(agreements, id)
-      ? Boolean(agreements[id])
-      : Boolean(req.partnerAgreed);
+    const trimmed = String(id || "").trim();
+    if (!trimmed || trimmed === reqId || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    const hasEntry = Boolean(agreements && Object.prototype.hasOwnProperty.call(agreements, trimmed));
+    const agreed = hasEntry
+      ? Boolean(agreements[trimmed])
+      : isReschedule
+        ? false
+        : Boolean(req.partnerAgreed);
     list.push({
-      id,
-      name: teachersMap[id]?.name || fallbackName || id,
+      id: trimmed,
+      name: teachersMap[trimmed]?.name || fallbackName || trimmed,
       agreed,
     });
   };
@@ -35,7 +46,24 @@ export function getRequestParticipants(req, teachersMap = {}) {
     collectCellTeacherIds(req.targetCell).forEach((id) => add(id, ""));
     collectCellTeacherIds(req.sourceCell).forEach((id) => add(id, ""));
   }
+  if (isReschedule) {
+    collectCellTeacherIds(req.targetCell).forEach((id) => add(id, ""));
+    collectCellTeacherIds(req.rescheduleRecord?.originalTargetCell).forEach((id) => add(id, ""));
+  }
   return list;
+}
+
+// isRequestAllParticipantsAgreed는 서버 participantsAllAgreed 계약에 맞춰 참여 교사 전원 동의 여부를 반환합니다.
+// 보강 재편성은 참여 교사마다 개별 동의 기록(partnerAgreements[id]=true)이 모두 있어야 합니다.
+export function isRequestAllParticipantsAgreed(req, participants = null) {
+  if (!req) return false;
+  const list = Array.isArray(participants) ? participants : getRequestParticipants(req);
+  if (list.length === 0) return Boolean(req.partnerAgreed);
+  if (!req.partnerAgreed) return false;
+  if (isRescheduleMakeupRequest(req)) {
+    return list.every((p) => p.agreed);
+  }
+  return true;
 }
 
 // getPendingAgreementsForUser는 현재 로그인한 교사가 아직 동의하지 않은 대기열(STAGING) 요청 목록을 반환합니다.
@@ -86,6 +114,18 @@ export default function PartnerAgreementBanner({
       }
       return <span>{steps.length}단계 연쇄 교환 ({r.sourceCell?.className}반 {r.sourceCell?.subject})</span>;
     }
+    if (isRescheduleMakeupRequest(r)) {
+      const orig = getRescheduleOriginalSummary(r, requests, teachersMap);
+      const next = getRescheduleNextSummary(r, teachersMap);
+      return (
+        <span>
+          기존 <b>{orig.date || "-"} {orig.period}교시</b>({orig.makeupTeacherNames}){" "}
+          <ArrowRight size={11} style={{ verticalAlign: "middle" }} />{" "}
+          새 <b>{next.date || "-"} {next.period}교시 {next.className}반 {next.subject}</b>({next.makeupTeacherNames})
+          {next.isReplace ? ` · 원수업 ${next.donorSubject}(${next.donorTeacherNames}) 대체` : ""}
+        </span>
+      );
+    }
     if (isMakeupReplaceRequest(r)) {
       const info = formatMakeupReplaceSummary(r, teachersMap);
       return (
@@ -118,7 +158,10 @@ export default function PartnerAgreementBanner({
       <div className="card" style={{ borderColor: "#f59f00", background: "#fffbeb" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 15, color: "#92400e" }}>
-            <Handshake size={16} /> 내 동의가 필요한 수업교환 요청
+            <Handshake size={16} />{" "}
+            {pending.some((r) => isRescheduleMakeupRequest(r) || isMakeupReplaceRequest(r))
+              ? "내 동의가 필요한 수업교환·보강 요청"
+              : "내 동의가 필요한 수업교환 요청"}
             <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>{pending.length}건</span>
           </div>
           <span style={{ fontSize: 12, color: "#78350f" }}>동의 시 일과계 최종 승인 대기열로 전달되며, 거절 시 신청자에게 즉시 안내됩니다.</span>
@@ -150,10 +193,20 @@ export default function PartnerAgreementBanner({
                     {(r.chainSteps || []).length >= 2 && (
                       <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
                     )}
+                    {isRescheduleMakeupRequest(r) && (
+                      <span className="badge badge-blue">보강 재편성</span>
+                    )}
                     {isMakeupReplaceRequest(r) && (
                       <span className="badge badge-blue">수업 대체 보강</span>
                     )}
-                    <b>{r.requesterName} 선생님의 {isMakeupReplaceRequest(r) ? "수업 대체형 보강 요청" : "수업교환 요청"}</b>
+                    <b>
+                      {r.requesterName} 선생님의{" "}
+                      {isRescheduleMakeupRequest(r)
+                        ? "보강 일정 재편성 요청"
+                        : isMakeupReplaceRequest(r)
+                          ? "수업 대체형 보강 요청"
+                          : "수업교환 요청"}
+                    </b>
                     {participants.length > 1 && (
                       <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
                         동의 {agreedCount}/{participants.length}명
@@ -203,7 +256,10 @@ export default function PartnerAgreementBanner({
         gap: 6,
       }}
     >
-      {pending.slice(0, 3).map((r) => (
+      {pending.slice(0, 3).map((r) => {
+        const participants = getRequestParticipants(r, teachersMap);
+        const agreedCount = participants.filter((p) => p.agreed).length;
+        return (
         <div
           key={r.id}
           style={{
@@ -223,11 +279,27 @@ export default function PartnerAgreementBanner({
             {(r.chainSteps || []).length >= 2 && (
               <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
             )}
+            {isRescheduleMakeupRequest(r) && (
+              <span className="badge badge-blue">보강 재편성</span>
+            )}
             {isMakeupReplaceRequest(r) && (
               <span className="badge badge-blue">수업 대체 보강</span>
             )}
+            {participants.length > 1 && (
+              <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+                동의 {agreedCount}/{participants.length}명
+              </span>
+            )}
             <span>
-              <b>{r.requesterName} 선생님의 {isMakeupReplaceRequest(r) ? "수업 대체형 보강 요청" : "수업교환 요청"}</b> · {renderSummary(r)}
+              <b>
+                {r.requesterName} 선생님의{" "}
+                {isRescheduleMakeupRequest(r)
+                  ? "보강 일정 재편성 요청"
+                  : isMakeupReplaceRequest(r)
+                    ? "수업 대체형 보강 요청"
+                    : "수업교환 요청"}
+              </b>{" "}
+              · {renderSummary(r)}
             </span>
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -249,7 +321,8 @@ export default function PartnerAgreementBanner({
             </button>
           </div>
         </div>
-      ))}
+        );
+      })}
       {pending.length > 3 && (
         <div style={{ fontSize: 11.5, color: "#92400e", fontWeight: 600 }}>
           외 {pending.length - 3}건의 동의 대기 요청이 더 있습니다. 대시보드 또는 [결보강 · 시간표 운영]에서 확인하세요.

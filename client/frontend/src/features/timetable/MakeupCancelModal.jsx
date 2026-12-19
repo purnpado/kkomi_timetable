@@ -18,6 +18,7 @@ import {
   validateMakeupCancelInput,
 } from "./makeupCancelUtils";
 import MakeupSameDayConfirmBox from "./MakeupSameDayConfirmBox";
+import MakeupLinkHistoryBox from "./MakeupLinkHistoryBox";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -459,8 +460,8 @@ export default function MakeupCancelModal({
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <span className="badge badge-red">
-                            <Ban size={11} /> 개별 취소
+                          <span className={`badge ${h.rescheduledToId ? "badge-blue" : "badge-red"}`}>
+                            <Ban size={11} /> {h.rescheduledToId ? "재편성 대체" : "개별 취소"}
                           </span>
                           <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
                             {h.prevStatus || "APPROVED"} → {h.newStatus || "CANCELLED"}
@@ -481,6 +482,8 @@ export default function MakeupCancelModal({
                   </div>
                 )}
               </div>
+
+              <MakeupLinkHistoryBox history={activeReq?.makeupLinkHistory} isAdmin={isAdmin} />
             </div>
           )}
         </Dialog.Content>
