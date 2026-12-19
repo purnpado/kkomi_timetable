@@ -278,8 +278,15 @@ func (s *Service) ChangeCreditPolicy(in protocol.SubstitutionCreditPolicyChangeI
 		if err != nil {
 			return err
 		}
-		makeupPlans, err := planPolicyMakeupActions(imp, actions, d.reqs, in.MakeupActions, todayDate())
+		makeupPlans, err := planPolicyMakeupActions(imp, actions, d.reqs, in.MakeupActions, sameDayConfirmSet(in.ConfirmSameDayNotHeldMakeupIDs), todayDate())
 		if err != nil {
+			return err
+		}
+		allPlans := make([][]plannedMakeupAction, 0, len(makeupPlans))
+		for _, ps := range makeupPlans {
+			allPlans = append(allPlans, ps)
+		}
+		if err := checkSameDayConfirmTargets(in.ConfirmSameDayNotHeldMakeupIDs, allPlans...); err != nil {
 			return err
 		}
 		byID := make(map[string]int, len(d.reqs))

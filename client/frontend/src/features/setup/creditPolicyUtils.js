@@ -3,9 +3,11 @@
 
 import { countRunes, MAX_CREDIT_REASON_RUNES } from "../timetable/substitutionCreditUtils.js";
 import {
+  buildConfirmSameDayNotHeldMakeupIds,
   buildLinkedMakeupActionsPayload,
   isActiveLinkedMakeup,
   reconcileMakeupActions,
+  reconcileSameDayConfirmIds,
   validateLinkedMakeupActions,
 } from "../timetable/makeupLinkUtils.js";
 
@@ -134,11 +136,27 @@ export function reconcilePolicyMakeupActions(impact, itemActions = {}, prevMakeu
   );
 }
 
+// reconcilePolicySameDayConfirmIds는 현재 APPLY 대강 중 CANCEL로 선택된 당일 승인 보강의 확인 ID만 유지합니다.
+export function reconcilePolicySameDayConfirmIds(
+  impact,
+  itemActions = {},
+  makeupActions = {},
+  prevConfirmedIds = []
+) {
+  const entries = collectPolicyActiveLinkedMakeups(impact, itemActions);
+  return reconcileSameDayConfirmIds(
+    entries.map((e) => e.makeup),
+    makeupActions,
+    prevConfirmedIds
+  );
+}
+
 // validateCreditPolicyChangeInput은 POST /api/timetable/requests/credit/policy 전송 전 입력값을 검증합니다.
 export function validateCreditPolicyChangeInput({
   impact,
   itemActions = {},
   makeupActions = {},
+  sameDayConfirmIds = [],
   reason = "",
 }) {
   const items = Array.isArray(impact?.items) ? impact.items : [];
@@ -151,7 +169,8 @@ export function validateCreditPolicyChangeInput({
   const makeupValidation = validateLinkedMakeupActions(
     activeLinkedMakeups,
     makeupActions,
-    activeLinkedMakeups.length > 0
+    activeLinkedMakeups.length > 0,
+    sameDayConfirmIds
   );
 
   if (!impact || !token) {
@@ -216,6 +235,7 @@ export function buildCreditPolicyChangePayload({
   impact,
   itemActions = {},
   makeupActions = {},
+  sameDayConfirmIds = [],
   reason = "",
 }) {
   const items = Array.isArray(impact?.items) ? impact.items : [];
@@ -229,6 +249,11 @@ export function buildCreditPolicyChangePayload({
   }
   const activeLinkedMakeups = collectPolicyActiveLinkedMakeups(impact, cleanActions).map((e) => e.makeup);
   const cleanMakeupActions = buildLinkedMakeupActionsPayload(activeLinkedMakeups, makeupActions);
+  const cleanSameDayConfirmIds = buildConfirmSameDayNotHeldMakeupIds(
+    activeLinkedMakeups,
+    cleanMakeupActions,
+    sameDayConfirmIds
+  );
   const payload = {
     crossSubjectSubCredit: Boolean(impact?.newCrossSubjectSubCredit),
     defaultAction: CREDIT_POLICY_ACTION_PRESERVE,
@@ -238,6 +263,9 @@ export function buildCreditPolicyChangePayload({
   };
   if (Object.keys(cleanMakeupActions).length > 0) {
     payload.makeupActions = cleanMakeupActions;
+  }
+  if (cleanSameDayConfirmIds.length > 0) {
+    payload.confirmSameDayNotHeldMakeupIds = cleanSameDayConfirmIds;
   }
   return payload;
 }

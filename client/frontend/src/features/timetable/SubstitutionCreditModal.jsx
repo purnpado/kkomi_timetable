@@ -15,10 +15,14 @@ import {
   validateSubstitutionCreditInput,
 } from "./substitutionCreditUtils";
 import {
+  buildConfirmSameDayNotHeldMakeupIds,
   buildLinkedMakeupActionsPayload,
+  formatLinkedSameDayConflictMessage,
   formatMakeupLinkResultSummary,
   isActiveLinkedMakeup,
   reconcileMakeupActions,
+  reconcileSameDayConfirmIds,
+  toggleSameDayConfirmId,
   validateLinkedMakeupActions,
 } from "./makeupLinkUtils";
 
@@ -49,9 +53,10 @@ export default function SubstitutionCreditModal({
   const [view, setView] = useState(null);
   const [creditMode, setCreditMode] = useState(CREDIT_MODE_DEFAULT);
   const [creditReason, setCreditReason] = useState("");
-  const [makeupActions, setMakeupActions] = useState({});
+  const [makeupState, setMakeupState] = useState({ actions: {}, sameDayConfirmIds: [] });
+  const { actions: makeupActions, sameDayConfirmIds } = makeupState;
 
-  const loadCreditView = useCallback(async ({ preserveSaveError = false } = {}) => {
+  const loadCreditView = useCallback(async ({ preserveSaveError = false, preserveDraft = false } = {}) => {
     if (!requestId || !user?.id) return;
     setLoading(true);
     setErrorMsg("");
@@ -63,9 +68,14 @@ export default function SubstitutionCreditModal({
         user.id
       );
       setView(data);
-      setCreditMode(data?.mode || CREDIT_MODE_DEFAULT);
-      setCreditReason("");
-      setMakeupActions((prev) => reconcileMakeupActions(data?.linkedMakeups, prev));
+      if (!preserveDraft) {
+        setCreditMode(data?.mode || CREDIT_MODE_DEFAULT);
+        setCreditReason("");
+      }
+      setMakeupState((prev) => {
+        const actions = reconcileMakeupActions(data?.linkedMakeups, prev.actions);
+        return { actions, sameDayConfirmIds: reconcileSameDayConfirmIds(data?.linkedMakeups, actions, prev.sameDayConfirmIds) };
+      });
     } catch (err) {
       setView(null);
       setErrorMsg(err?.message || "대강 시수 인정 이력을 불러오지 못했습니다.");
@@ -81,7 +91,7 @@ export default function SubstitutionCreditModal({
       setErrorMsg("");
       setSaveErrorMsg("");
       setCreditReason("");
-      setMakeupActions({});
+      setMakeupState({ actions: {}, sameDayConfirmIds: [] });
     }
   }, [open, requestId, loadCreditView]);
 
@@ -114,23 +124,25 @@ export default function SubstitutionCreditModal({
   const isRaisingToCredit = Boolean(canChange && view && !view.credited && validation.credited);
   const blockedCreditRaise = Boolean(view?.creditRaiseBlocked && isRaisingToCredit);
   const makeupSelectionActive = Boolean(isRaisingToCredit && !blockedCreditRaise && hasActiveLinkedMakeups);
-  const makeupValidation = validateLinkedMakeupActions(linkedMakeups, makeupActions, makeupSelectionActive);
+  const makeupValidation = validateLinkedMakeupActions(linkedMakeups, makeupActions, makeupSelectionActive, sameDayConfirmIds);
+
+  useEffect(() => {
+    if (!makeupSelectionActive) {
+      setMakeupState((prev) => (prev.sameDayConfirmIds.length > 0 ? { ...prev, sameDayConfirmIds: [] } : prev));
+    }
+  }, [makeupSelectionActive]);
 
   const handleSaveChange = async () => {
     if (!canChange || !validation.valid || blockedCreditRaise || !makeupValidation.valid || saving) return;
     setSaving(true);
     setSaveErrorMsg("");
     try {
-      const body = {
-        requestId: view.requestId,
-        creditMode,
-        creditReason: creditReason.trim(),
-      };
+      const body = { requestId: view.requestId, creditMode, creditReason: creditReason.trim() };
       if (isRaisingToCredit) {
         const mActions = buildLinkedMakeupActionsPayload(linkedMakeups, makeupActions);
-        if (Object.keys(mActions).length > 0) {
-          body.makeupActions = mActions;
-        }
+        if (Object.keys(mActions).length > 0) body.makeupActions = mActions;
+        const confirmIds = buildConfirmSameDayNotHeldMakeupIds(linkedMakeups, mActions, sameDayConfirmIds);
+        if (confirmIds.length > 0) body.confirmSameDayNotHeldMakeupIds = confirmIds;
       }
       const res = await apiFetch(serverUrl, "/api/timetable/requests/credit", user.id, {
         method: "POST",
@@ -141,16 +153,14 @@ export default function SubstitutionCreditModal({
         "대강 시수 인정 변경 완료",
         `${view.targetDate || ""} ${view.className}반 ${view.period}교시 판정이 ${formatCreditedLabel(validation.credited)}(으)로 변경되었습니다.${makeupSummary ? ` (${makeupSummary})` : ""}`
       );
-      setMakeupActions({});
+      setMakeupState({ actions: {}, sameDayConfirmIds: [] });
       await loadCreditView();
       onChanged?.();
     } catch (err) {
-      const msg = err?.message || "변경 처리 중 오류가 발생했습니다.";
+      const msg = formatLinkedSameDayConflictMessage(err, "변경 처리 중 오류가 발생했습니다.");
       setSaveErrorMsg(msg);
       onNotify?.("시수 인정 변경 실패", msg, true);
-      if (Number(err?.status) === 409) {
-        await loadCreditView({ preserveSaveError: true });
-      }
+      if (Number(err?.status) === 409) await loadCreditView({ preserveSaveError: true, preserveDraft: true });
     } finally {
       setSaving(false);
     }
@@ -360,7 +370,17 @@ export default function SubstitutionCreditModal({
                       selectionActive={makeupSelectionActive}
                       makeupActions={makeupActions}
                       onChangeAction={(mkId, act) =>
-                        setMakeupActions((prev) => ({ ...prev, [mkId]: act }))
+                        setMakeupState((prev) => {
+                          const actions = { ...prev.actions, [mkId]: act };
+                          return { actions, sameDayConfirmIds: reconcileSameDayConfirmIds(linkedMakeups, actions, prev.sameDayConfirmIds) };
+                        })
+                      }
+                      sameDayConfirmIds={sameDayConfirmIds}
+                      onToggleSameDayConfirm={(mkId, checked) =>
+                        setMakeupState((prev) => ({
+                          ...prev,
+                          sameDayConfirmIds: reconcileSameDayConfirmIds(linkedMakeups, prev.actions, toggleSameDayConfirmId(prev.sameDayConfirmIds, mkId, checked)),
+                        }))
                       }
                       teachersMap={teachersMap}
                       disabled={saving}

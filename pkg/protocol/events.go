@@ -27,6 +27,7 @@ const (
 	EventRoomBookingUpdated        EventType = "RoomBookingUpdated"
 	EventSubstitutionCreditChanged EventType = "SubstitutionCreditChanged"
 	EventMakeupNotHeldCorrected    EventType = "MakeupNotHeldCorrected" // 승인 보강의 사후 미실시 정정·되돌리기
+	EventMakeupCancelled           EventType = "MakeupCancelled"        // 승인된 실시 전 보강의 일과계 개별 취소
 )
 
 // DomainEvent는 모듈 간 및 서버-클라이언트 간 실시간 전달되는 이벤트 봉투입니다.

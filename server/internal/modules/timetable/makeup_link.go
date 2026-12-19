@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"kkomi-timetable/pkg/protocol"
 	"kkomi-timetable/server/internal/database"
@@ -21,7 +20,7 @@ var ErrMakeupLinkInvalid = errors.New("보강에 연결한 대강이 연결 조�
 var ErrMakeupDecisionRequired = errors.New("인정으로 바꾸는 대강에 실시 전 연결 보강이 있어 유지 또는 취소를 정해야 합니다")
 
 // todayDate는 보강 실시 여부 판정 기준일(서버 현지 날짜)입니다.
-func todayDate() string { return time.Now().Format("2006-01-02") }
+func todayDate() string { return currentTime().Format("2006-01-02") }
 
 func isMakeupRequest(rq protocol.TimetableChangeRequest) bool {
 	return rq.RequestType == "MAKEUP_CLASS"
@@ -61,7 +60,7 @@ func linkedMakeupView(mk protocol.TimetableChangeRequest, today string) protocol
 	v := protocol.SubstitutionLinkedMakeup{
 		RequestID: mk.ID, Status: mk.Status, TargetDate: mk.TargetDate, Period: mk.TargetCell.Period,
 		ClassName: cls, Subject: subj, TeacherID: mk.TargetCell.TeacherID, RequesterID: mk.RequesterID,
-		Executed: makeupExecuted(mk, today), AllowedActions: []string{},
+		Executed: makeupExecuted(mk, today), AllowedActions: []string{}, SameDay: makeupSameDay(mk, today),
 	}
 	if v.TeacherID == "" {
 		v.TeacherID = mk.PartnerID
@@ -72,6 +71,7 @@ func linkedMakeupView(mk protocol.TimetableChangeRequest, today string) protocol
 		v.AllowedActions = []string{protocol.MakeupLinkActionKeep}
 	default:
 		v.AllowedActions = []string{protocol.MakeupLinkActionKeep, protocol.MakeupLinkActionCancel}
+		v.SameDayConfirmRequired = v.SameDay
 	}
 	if n := len(mk.MakeupLinkHistory); n > 0 {
 		last := mk.MakeupLinkHistory[n-1]
@@ -166,11 +166,13 @@ type plannedMakeupAction struct {
 	makeup   protocol.TimetableChangeRequest
 	action   string
 	executed bool
+	sameDay  bool // 승인·당일 보강의 CANCEL(실제 미실시 확인을 받은 경우에만 계획에 남음)
 }
 
 // planMakeupActions는 대강 sub를 인정으로 바꿀 때 실시 전·실시 후 연결 보강별 처리를 정하고 입력을 검증합니다.
 // actions는 이 대강의 연결 보강 ID만 담아야 하며, 실시한 보강은 입력이 없어도 KEEP(실시 기록 유지)입니다.
-func planMakeupActions(subID string, reqs []protocol.TimetableChangeRequest, actions map[string]string, today string) ([]plannedMakeupAction, error) {
+// confirmed는 실제 미실시를 확인한 보강 ID이며, CANCEL을 고른 승인·당일 보강이 빠져 있으면 거부합니다(409).
+func planMakeupActions(subID string, reqs []protocol.TimetableChangeRequest, actions map[string]string, confirmed map[string]bool, today string) ([]plannedMakeupAction, error) {
 	linked := map[string]bool{}
 	var plans []plannedMakeupAction
 	var missing []string
@@ -192,7 +194,8 @@ func planMakeupActions(subID string, reqs []protocol.TimetableChangeRequest, act
 		case act == protocol.MakeupLinkActionCancel && executed:
 			return nil, fmt.Errorf("보강(%s, %s)은 이미 실시되어 취소할 수 없습니다. 실제 실시 기록은 유지됩니다(KEEP)", mk.ID, mk.TargetDate)
 		}
-		plans = append(plans, plannedMakeupAction{makeup: mk, action: act, executed: executed})
+		sameDay := act == protocol.MakeupLinkActionCancel && makeupSameDay(mk, today)
+		plans = append(plans, plannedMakeupAction{makeup: mk, action: act, executed: executed, sameDay: sameDay})
 	}
 	for id := range actions {
 		if !linked[strings.TrimSpace(id)] {
@@ -203,6 +206,9 @@ func planMakeupActions(subID string, reqs []protocol.TimetableChangeRequest, act
 		sort.Strings(missing)
 		return nil, fmt.Errorf("%w: 대강(%s)의 실시 전 연결 보강 %s의 처리(KEEP 또는 CANCEL)를 선택해 주세요",
 			ErrMakeupDecisionRequired, subID, strings.Join(missing, ", "))
+	}
+	if err := requireSameDayConfirmations(subID, plans, confirmed); err != nil {
+		return nil, err
 	}
 	return plans, nil
 }
@@ -215,9 +221,14 @@ func applyMakeupPlansTx(tx *database.TxStore, plans []plannedMakeupAction, subID
 		mk := p.makeup
 		mk.MakeupLinkHistory = append(mk.MakeupLinkHistory, protocol.MakeupLinkDecision{
 			Action: p.action, Executed: p.executed, SubstitutionID: subID, Origin: origin, PrevStatus: mk.Status,
+			SameDay: p.sameDay, SameDayNotHeldConfirmed: p.sameDay,
 			Reason: reason, DecidedByID: strings.TrimSpace(actorID), DecidedBy: actorName, DecidedAt: now,
 		})
 		if p.action == protocol.MakeupLinkActionCancel {
+			// 개별 취소와 같은 시간표 정합성 검사(실패 시 호출 트랜잭션 전체 롤백, API 409)
+			if err := guardLinkedMakeupCancelTx(tx, p.makeup); err != nil {
+				return nil, err
+			}
 			mk.Status = protocol.StatusCancelled
 		}
 		if err := tx.SaveRecord("timetable_requests", mk.ID, mk); err != nil {
@@ -266,7 +277,7 @@ func (s *Service) publishMakeupCancellations(cancelled []protocol.TimetableChang
 			TargetIDs: makeupNotifyIDs(mk),
 			ActorID:   strings.TrimSpace(actorID),
 			ActorName: actorName,
-			Payload:   mk,
+			Payload:   notHeldNotifyPayload(mk), // 처리 사유·처리자 등 비공개 기록 제거(일반 교사 수신)
 		})
 	}
 }

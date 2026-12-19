@@ -9,6 +9,7 @@ import {
   hasOtherSchoolConfigChanges,
   isCreditPolicyConflictError,
   reconcilePolicyMakeupActions,
+  reconcilePolicySameDayConfirmIds,
   setAllCreditPolicyActions,
   setItemCreditPolicyAction,
   summarizeCreditPolicySelection,
@@ -284,4 +285,135 @@ test("소급 적용(APPLY) 대강의 연결 보강은 실시 전 필수 선택, 
     reason: "정책 변경 사유",
   });
   assert.deepEqual(payload.makeupActions, { "mk-1-before": "CANCEL" });
+  assert.equal("confirmSameDayNotHeldMakeupIds" in payload, false);
+});
+
+test("학교 정책 변경에서 당일 승인 보강 CANCEL 시 실제 미실시 확인 필수·오래된 확인 제거·서버 날짜 변경(409 재조회)을 보장한다", () => {
+  const makeImpact = (sameDayRequired) => ({
+    ...SAMPLE_IMPACT,
+    items: [
+      {
+        ...SAMPLE_IMPACT.items[0],
+        linkedMakeups: [
+          {
+            requestId: "mk-1-today",
+            status: "APPROVED",
+            targetDate: "2026-12-19",
+            period: 5,
+            className: "1-2",
+            subject: "국어",
+            executed: false,
+            allowedActions: ["KEEP", "CANCEL"],
+            sameDay: sameDayRequired,
+            sameDayConfirmRequired: sameDayRequired,
+          },
+        ],
+      },
+      SAMPLE_IMPACT.items[1],
+      {
+        ...SAMPLE_IMPACT.items[2],
+        linkedMakeups: [
+          {
+            requestId: "mk-3-future",
+            status: "APPROVED",
+            targetDate: "2026-12-25",
+            period: 2,
+            className: "3-1",
+            subject: "영어",
+            executed: false,
+            allowedActions: ["KEEP", "CANCEL"],
+            sameDay: false,
+            sameDayConfirmRequired: false,
+          },
+        ],
+      },
+    ],
+  });
+
+  const itemActionsBothApply = {
+    "req-1": CREDIT_POLICY_ACTION_APPLY,
+    "req-2": CREDIT_POLICY_ACTION_PRESERVE,
+    "req-3": CREDIT_POLICY_ACTION_APPLY,
+  };
+  const makeupActionsBothCancel = {
+    "mk-1-today": "CANCEL",
+    "mk-3-future": "CANCEL",
+  };
+
+  // 1) 자정 전 조회(sameDayConfirmRequired: false)에서는 확인 없이 통과
+  const beforeMidnightImpact = makeImpact(false);
+  const beforeValid = validateCreditPolicyChangeInput({
+    impact: beforeMidnightImpact,
+    itemActions: itemActionsBothApply,
+    makeupActions: makeupActionsBothCancel,
+    sameDayConfirmIds: [],
+    reason: "정책 변경 사유",
+  });
+  assert.equal(beforeValid.valid, true);
+
+  // 2) 409 서버 날짜 변경 후 재조회(sameDayConfirmRequired: true) → 기존 CANCEL 유지, 미확인 차단
+  const afterMidnightImpact = makeImpact(true);
+  const afterMissing = validateCreditPolicyChangeInput({
+    impact: afterMidnightImpact,
+    itemActions: itemActionsBothApply,
+    makeupActions: makeupActionsBothCancel,
+    sameDayConfirmIds: [],
+    reason: "정책 변경 사유",
+  });
+  assert.equal(afterMissing.valid, false);
+  assert.deepEqual(afterMissing.makeupValidation.missingSameDayConfirmIds, ["mk-1-today"]);
+
+  // 3) 확인 체크 후 통과 및 payload에 당일 승인 보강 ID만 포함(비당일 ID는 자동 필터링)
+  const confirmedIds = ["mk-1-today", "mk-3-future", "mk-stale"];
+  const afterOk = validateCreditPolicyChangeInput({
+    impact: afterMidnightImpact,
+    itemActions: itemActionsBothApply,
+    makeupActions: makeupActionsBothCancel,
+    sameDayConfirmIds: confirmedIds,
+    reason: "정책 변경 사유",
+  });
+  assert.equal(afterOk.valid, true);
+  const payloadWithConfirm = buildCreditPolicyChangePayload({
+    impact: afterMidnightImpact,
+    itemActions: itemActionsBothApply,
+    makeupActions: makeupActionsBothCancel,
+    sameDayConfirmIds: confirmedIds,
+    reason: "정책 변경 사유",
+  });
+  assert.deepEqual(payloadWithConfirm.confirmSameDayNotHeldMakeupIds, ["mk-1-today"]);
+
+  // 4) 대강을 PRESERVE로 되돌리거나 보강을 KEEP으로 바꾸면 오래된 확인 ID가 제거되고 payload에서 키 생략
+  const preserveReq1 = {
+    ...itemActionsBothApply,
+    "req-1": CREDIT_POLICY_ACTION_PRESERVE,
+  };
+  assert.deepEqual(
+    reconcilePolicySameDayConfirmIds(afterMidnightImpact, preserveReq1, makeupActionsBothCancel, ["mk-1-today"]),
+    []
+  );
+  const payloadAfterPreserve = buildCreditPolicyChangePayload({
+    impact: afterMidnightImpact,
+    itemActions: preserveReq1,
+    makeupActions: makeupActionsBothCancel,
+    sameDayConfirmIds: ["mk-1-today"],
+    reason: "정책 변경 사유",
+  });
+  assert.equal("confirmSameDayNotHeldMakeupIds" in payloadAfterPreserve, false);
+
+  const keepTodayMakeup = {
+    ...makeupActionsBothCancel,
+    "mk-1-today": "KEEP",
+  };
+  assert.deepEqual(
+    reconcilePolicySameDayConfirmIds(afterMidnightImpact, itemActionsBothApply, keepTodayMakeup, ["mk-1-today"]),
+    []
+  );
+  const payloadAfterKeep = buildCreditPolicyChangePayload({
+    impact: afterMidnightImpact,
+    itemActions: itemActionsBothApply,
+    makeupActions: keepTodayMakeup,
+    sameDayConfirmIds: ["mk-1-today"],
+    reason: "정책 변경 사유",
+  });
+  assert.equal("confirmSameDayNotHeldMakeupIds" in payloadAfterKeep, false);
 });

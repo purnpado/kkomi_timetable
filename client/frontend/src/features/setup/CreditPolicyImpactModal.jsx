@@ -1,19 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Lock,
-  RefreshCw,
-  Save,
-  Scale,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, Lock, RefreshCw, Save, Scale, ShieldCheck, XCircle } from "lucide-react";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import { formatCreditedLabel, MAX_CREDIT_REASON_RUNES } from "../timetable/substitutionCreditUtils";
 import LinkedMakeupsSection from "../timetable/LinkedMakeupsSection";
-import { isActionableLinkedMakeup, isActiveLinkedMakeup, isExecutedLinkedMakeup } from "../timetable/makeupLinkUtils";
+import { isActionableLinkedMakeup, isActiveLinkedMakeup, isExecutedLinkedMakeup, toggleSameDayConfirmId } from "../timetable/makeupLinkUtils";
 import {
   buildCreditPolicyChangePayload,
   buildInitialCreditPolicyActions,
@@ -23,6 +14,7 @@ import {
   CREDIT_POLICY_REASON_CHIPS,
   formatPolicyValueLabel,
   reconcilePolicyMakeupActions,
+  reconcilePolicySameDayConfirmIds,
   setAllCreditPolicyActions,
   setItemCreditPolicyAction,
   summarizeCreditPolicySelection,
@@ -44,45 +36,71 @@ export default function CreditPolicyImpactModal({
   onConfirmPolicy,
   onConfirmNoImpact,
 }) {
-  const [itemActions, setItemActions] = useState({});
-  const [makeupActions, setMakeupActions] = useState({});
+  const [policyState, setPolicyState] = useState({ itemActions: {}, makeupActions: {}, sameDayConfirmIds: [] });
+  const { itemActions, makeupActions, sameDayConfirmIds } = policyState;
   const [reason, setReason] = useState("");
 
   // 영향 미리보기 결과가 새로 도착하면 기존 선택 중 유효한 항목을 유지하고 막힌 건은 PRESERVE로 고정합니다.
   useEffect(() => {
     if (!open) {
-      setItemActions({});
-      setMakeupActions({});
+      setPolicyState({ itemActions: {}, makeupActions: {}, sameDayConfirmIds: [] });
       setReason("");
       return;
     }
     if (impact) {
-      setItemActions((prev) => {
-        const nextItems = buildInitialCreditPolicyActions(impact, prev);
-        setMakeupActions((prevMk) => reconcilePolicyMakeupActions(impact, nextItems, prevMk));
-        return nextItems;
+      setPolicyState((prev) => {
+        const nextItems = buildInitialCreditPolicyActions(impact, prev.itemActions);
+        const nextMk = reconcilePolicyMakeupActions(impact, nextItems, prev.makeupActions);
+        return {
+          itemActions: nextItems,
+          makeupActions: nextMk,
+          sameDayConfirmIds: reconcilePolicySameDayConfirmIds(impact, nextItems, nextMk, prev.sameDayConfirmIds),
+        };
       });
     }
   }, [open, impact]);
 
   const items = useMemo(() => (Array.isArray(impact?.items) ? impact.items : []), [impact]);
   const affectedCount = Number(impact?.affectedCount ?? items.length);
-  const selection = useMemo(
-    () => summarizeCreditPolicySelection(impact, itemActions),
-    [impact, itemActions]
-  );
-  const activeLinkedEntries = useMemo(
-    () => collectPolicyActiveLinkedMakeups(impact, itemActions),
-    [impact, itemActions]
-  );
+  const selection = useMemo(() => summarizeCreditPolicySelection(impact, itemActions), [impact, itemActions]);
+  const activeLinkedEntries = useMemo(() => collectPolicyActiveLinkedMakeups(impact, itemActions), [impact, itemActions]);
   const validation = useMemo(
-    () => validateCreditPolicyChangeInput({ impact, itemActions, makeupActions, reason }),
-    [impact, itemActions, makeupActions, reason]
+    () => validateCreditPolicyChangeInput({ impact, itemActions, makeupActions, sameDayConfirmIds, reason }),
+    [impact, itemActions, makeupActions, sameDayConfirmIds, reason]
   );
 
   const updateItemActions = (nextItems) => {
-    setItemActions(nextItems);
-    setMakeupActions((prevMk) => reconcilePolicyMakeupActions(impact, nextItems, prevMk));
+    setPolicyState((prev) => {
+      const nextMk = reconcilePolicyMakeupActions(impact, nextItems, prev.makeupActions);
+      return {
+        itemActions: nextItems,
+        makeupActions: nextMk,
+        sameDayConfirmIds: reconcilePolicySameDayConfirmIds(impact, nextItems, nextMk, prev.sameDayConfirmIds),
+      };
+    });
+  };
+
+  const handleChangeMakeupAction = (mkId, act) => {
+    setPolicyState((prev) => {
+      const nextMk = { ...prev.makeupActions, [mkId]: act };
+      return {
+        ...prev,
+        makeupActions: nextMk,
+        sameDayConfirmIds: reconcilePolicySameDayConfirmIds(impact, prev.itemActions, nextMk, prev.sameDayConfirmIds),
+      };
+    });
+  };
+
+  const handleToggleSameDayConfirm = (mkId, checked) => {
+    setPolicyState((prev) => ({
+      ...prev,
+      sameDayConfirmIds: reconcilePolicySameDayConfirmIds(
+        impact,
+        prev.itemActions,
+        prev.makeupActions,
+        toggleSameDayConfirmId(prev.sameDayConfirmIds, mkId, checked)
+      ),
+    }));
   };
 
   const blockedWarningItems = useMemo(() => {
@@ -104,7 +122,7 @@ export default function CreditPolicyImpactModal({
       return;
     }
     if (!validation.valid) return;
-    const payload = buildCreditPolicyChangePayload({ impact, itemActions, makeupActions, reason });
+    const payload = buildCreditPolicyChangePayload({ impact, itemActions, makeupActions, sameDayConfirmIds, reason });
     onConfirmPolicy?.(payload);
   };
 
@@ -268,29 +286,15 @@ export default function CreditPolicyImpactModal({
                       </thead>
                       <tbody>
                         {items.map((item) => {
-                          const selected = item.applyBlocked
-                            ? CREDIT_POLICY_ACTION_PRESERVE
-                            : itemActions[item.requestId] || CREDIT_POLICY_ACTION_PRESERVE;
-                          const origTeacherName =
-                            teachersMap[item.originalTeacherId]?.name || item.originalTeacherId || "-";
-                          const subTeacherName =
-                            item.substituteTeacherName ||
-                            teachersMap[item.substituteTeacherId]?.name ||
-                            item.substituteTeacherId ||
-                            "-";
-                          const relatedCount = Array.isArray(item.relatedMakeupIds)
-                            ? item.relatedMakeupIds.length
-                            : 0;
-                          const itemLinked = Array.isArray(item.linkedMakeups)
-                            ? item.linkedMakeups.filter(isActiveLinkedMakeup)
-                            : [];
+                          const selected = item.applyBlocked ? CREDIT_POLICY_ACTION_PRESERVE : itemActions[item.requestId] || CREDIT_POLICY_ACTION_PRESERVE;
+                          const origTeacherName = teachersMap[item.originalTeacherId]?.name || item.originalTeacherId || "-";
+                          const subTeacherName = item.substituteTeacherName || teachersMap[item.substituteTeacherId]?.name || item.substituteTeacherId || "-";
+                          const relatedCount = Array.isArray(item.relatedMakeupIds) ? item.relatedMakeupIds.length : 0;
+                          const itemLinked = Array.isArray(item.linkedMakeups) ? item.linkedMakeups.filter(isActiveLinkedMakeup) : [];
                           const itemActionableCount = itemLinked.filter(isActionableLinkedMakeup).length;
                           const itemExecutedCount = itemLinked.filter(isExecutedLinkedMakeup).length;
                           return (
-                            <tr
-                              key={item.requestId}
-                              style={item.applyBlocked ? { background: "#fff5f5" } : undefined}
-                            >
+                            <tr key={item.requestId} style={item.applyBlocked ? { background: "#fff5f5" } : undefined}>
                               <td style={{ fontVariantNumeric: "tabular-nums", fontSize: 12 }}>
                                 <div style={{ fontWeight: 700, color: "#0f172a" }}>{item.targetDate || "정규"}</div>
                                 <div style={{ color: "#475569" }}>
@@ -349,35 +353,25 @@ export default function CreditPolicyImpactModal({
                               </td>
                               <td>
                                 <div className="segmented-control" role="group" aria-label={`${item.className}반 ${item.period}교시 처리 방식`}>
-                                  <button
-                                    type="button"
-                                    className={`segmented-btn ${selected === CREDIT_POLICY_ACTION_PRESERVE ? "active" : ""}`}
-                                    disabled={saving || loading}
-                                    onClick={() =>
-                                      updateItemActions(
-                                        setItemCreditPolicyAction(impact, itemActions, item.requestId, CREDIT_POLICY_ACTION_PRESERVE)
-                                      )
-                                    }
-                                  >
-                                    기존 보존
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`segmented-btn ${selected === CREDIT_POLICY_ACTION_APPLY ? "active" : ""}`}
-                                    disabled={saving || loading || item.applyBlocked}
-                                    title={
-                                      item.applyBlocked
-                                        ? "수동 보충완료 표시 또는 대강 연결 없는 보충이 있어 소급 인정할 수 없습니다."
-                                        : "새 학교 기준을 이 대강 건에 소급 적용합니다."
-                                    }
-                                    onClick={() =>
-                                      updateItemActions(
-                                        setItemCreditPolicyAction(impact, itemActions, item.requestId, CREDIT_POLICY_ACTION_APPLY)
-                                      )
-                                    }
-                                  >
-                                    {item.applyBlocked ? <><Lock size={11} /> 소급 불가</> : "새 기준 소급"}
-                                  </button>
+                                    <button
+                                      type="button"
+                                      className={`segmented-btn ${selected === CREDIT_POLICY_ACTION_PRESERVE ? "active" : ""}`}
+                                      aria-pressed={selected === CREDIT_POLICY_ACTION_PRESERVE}
+                                      disabled={saving || loading}
+                                      onClick={() => updateItemActions(setItemCreditPolicyAction(impact, itemActions, item.requestId, CREDIT_POLICY_ACTION_PRESERVE))}
+                                    >
+                                      기존 보존
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`segmented-btn ${selected === CREDIT_POLICY_ACTION_APPLY ? "active" : ""}`}
+                                      aria-pressed={selected === CREDIT_POLICY_ACTION_APPLY}
+                                      disabled={saving || loading || item.applyBlocked}
+                                      title={item.applyBlocked ? "수동 보충완료 표시 또는 대강 연결 없는 보충이 있어 소급 인정할 수 없습니다." : "새 학교 기준을 이 대강 건에 소급 적용합니다."}
+                                      onClick={() => updateItemActions(setItemCreditPolicyAction(impact, itemActions, item.requestId, CREDIT_POLICY_ACTION_APPLY))}
+                                    >
+                                      {item.applyBlocked ? <><Lock size={11} /> 소급 불가</> : "새 기준 소급"}
+                                    </button>
                                 </div>
                               </td>
                             </tr>
@@ -393,9 +387,9 @@ export default function CreditPolicyImpactModal({
                       entries={activeLinkedEntries}
                       selectionActive={true}
                       makeupActions={makeupActions}
-                      onChangeAction={(mkId, act) =>
-                        setMakeupActions((prev) => ({ ...prev, [mkId]: act }))
-                      }
+                      onChangeAction={handleChangeMakeupAction}
+                      sameDayConfirmIds={sameDayConfirmIds}
+                      onToggleSameDayConfirm={handleToggleSameDayConfirm}
                       teachersMap={teachersMap}
                       disabled={saving || loading}
                       title="소급 인정 대강의 연결 보강 처리"

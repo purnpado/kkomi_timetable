@@ -148,6 +148,9 @@ type SubstitutionCreditPolicyChangeInput struct {
 	ImpactToken string            `json:"impactToken"`
 	// APPLY로 인정이 되는 대강의 실시 전 연결 보강별 처리(makeupRequestId → KEEP·CANCEL). 실시한 보강은 자동 KEEP
 	MakeupActions map[string]string `json:"makeupActions,omitempty"`
+	// makeupActions에서 CANCEL을 고른 승인·당일 연결 보강마다 '실제로 실시하지 않았다'는 일과계 확인(보강 ID 목록).
+	// 빠지면 409, CANCEL 대상인 당일 승인 보강이 아닌 ID가 들어 있으면 400입니다.
+	ConfirmSameDayNotHeldMakeupIDs []string `json:"confirmSameDayNotHeldMakeupIds,omitempty"`
 }
 
 // SubstitutionCreditPolicyChangeResult는 설정 변경 결과입니다.
@@ -165,4 +168,6 @@ type SubstitutionCreditPolicyChangeResult struct {
 type SubstitutionCreditChangeInput struct {
 	SubstitutionCreditInput
 	MakeupActions map[string]string `json:"makeupActions,omitempty"`
+	// CANCEL을 고른 승인·당일 연결 보강마다 실제 미실시 확인(보강 ID 목록). 규칙은 정책 변경 입력과 같습니다.
+	ConfirmSameDayNotHeldMakeupIDs []string `json:"confirmSameDayNotHeldMakeupIds,omitempty"`
 }

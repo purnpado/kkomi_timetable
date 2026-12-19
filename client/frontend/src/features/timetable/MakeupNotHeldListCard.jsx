@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { CalendarX2, History, RotateCcw } from "lucide-react";
+import { Ban, CalendarX2, History, RotateCcw } from "lucide-react";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupNotHeldModal from "./MakeupNotHeldModal";
+import MakeupCancelModal from "./MakeupCancelModal";
 import {
   buildHeldMakeupIdSet,
   formatMakeupReplaceSummary,
@@ -15,18 +16,24 @@ import {
   getLocalTodayISO,
   isNotHeldMakeupRequest,
 } from "./makeupNotHeldUtils";
+import {
+  canCancelApprovedMakeup,
+  getLatestMakeupCancellation,
+  isCancelledMakeupRequest,
+} from "./makeupCancelUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
 const FILTER_OPTIONS = [
   { id: "ALL", label: "전체" },
+  { id: "PLANNED", label: "예정 (실시 전)" },
   { id: "CORRECTABLE", label: "일자 경과" },
   { id: "NOT_HELD", label: "미실시 정정" },
-  { id: "PLANNED", label: "예정" },
+  { id: "CANCELLED", label: "취소됨" },
 ];
 
-// MakeupNotHeldListCard는 승인(APPROVED) 및 미실시 정정(NOT_HELD) 보강(빈 교시·수업 대체형 전체)의
-// 사후 미실시 정정·복원 및 이력 조회 진입점을 제공합니다.
+// MakeupNotHeldListCard는 승인(APPROVED)·취소(CANCELLED)·미실시 정정(NOT_HELD) 보강(빈 교시·수업 대체형 전체)의
+// 실시 전 개별 취소, 사후 미실시 정정·복원 및 이력 조회 진입점을 제공합니다.
 export default function MakeupNotHeldListCard({
   serverUrl,
   user,
@@ -38,7 +45,8 @@ export default function MakeupNotHeldListCard({
   onNotify,
 }) {
   const [filter, setFilter] = useState("ALL");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedNotHeldId, setSelectedNotHeldId] = useState("");
+  const [selectedCancelId, setSelectedCancelId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
   const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
 
@@ -47,18 +55,21 @@ export default function MakeupNotHeldListCard({
       .filter((r) => {
         if (!isMakeupRequest(r)) return false;
         const st = String(r.status || "").trim().toUpperCase();
-        return st === "APPROVED" || st === "NOT_HELD";
+        return st === "APPROVED" || st === "NOT_HELD" || st === "CANCELLED";
       })
       .map((r) => {
         const notHeld = isNotHeldMakeupRequest(r);
+        const cancelled = isCancelledMakeupRequest(r);
         const isReplace = isMakeupReplaceRequest(r);
-        const appMeta = notHeld ? null : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
+        const appMeta = notHeld || cancelled ? null : getApprovedMakeupApplicationMeta(r, heldIdSet, todayISO);
         const elig = canCorrectMakeupNotHeld(r, isAdmin, todayISO);
-        const latest = getLatestNotHeldCorrection(r);
-        return { req: r, notHeld, isReplace, appMeta, elig, latest };
+        const cancelElig = canCancelApprovedMakeup(r, isAdmin, todayISO);
+        const latest = cancelled ? getLatestMakeupCancellation(r) : getLatestNotHeldCorrection(r);
+        return { req: r, notHeld, cancelled, isReplace, appMeta, elig, cancelElig, latest };
       })
       .sort((a, b) => {
         if (a.notHeld !== b.notHeld) return a.notHeld ? -1 : 1;
+        if (a.cancelled !== b.cancelled) return a.cancelled ? 1 : -1;
         return String(b.req.targetDate || b.req.sourceDate || "").localeCompare(
           String(a.req.targetDate || a.req.sourceDate || "")
         );
@@ -68,38 +79,47 @@ export default function MakeupNotHeldListCard({
   const counts = useMemo(() => {
     let notHeld = 0;
     let notHeldReplace = 0;
+    let cancelled = 0;
     let passed = 0;
     let planned = 0;
     for (const item of items) {
       if (item.notHeld) {
         notHeld += 1;
         if (item.isReplace) notHeldReplace += 1;
+      } else if (item.cancelled) {
+        cancelled += 1;
       } else if (item.elig.canMark || (item.appMeta && item.appMeta.state === "DONE")) {
         passed += 1;
       } else {
         planned += 1;
       }
     }
-    return { total: items.length, notHeld, notHeldReplace, passed, planned };
+    return { total: items.length, notHeld, notHeldReplace, cancelled, passed, planned };
   }, [items]);
 
   const filteredItems = useMemo(() => {
     switch (filter) {
       case "NOT_HELD":
         return items.filter((i) => i.notHeld);
+      case "CANCELLED":
+        return items.filter((i) => i.cancelled);
       case "CORRECTABLE":
-        return items.filter((i) => !i.notHeld && (i.elig.canMark || i.appMeta?.state === "DONE"));
+        return items.filter((i) => !i.notHeld && !i.cancelled && (i.elig.canMark || i.appMeta?.state === "DONE"));
       case "PLANNED":
-        return items.filter((i) => !i.notHeld && i.appMeta?.state !== "DONE" && !i.elig.canMark);
+        return items.filter((i) => !i.notHeld && !i.cancelled && i.appMeta?.state !== "DONE" && !i.elig.canMark);
       case "ALL":
       default:
         return items;
     }
   }, [items, filter]);
 
-  const selectedRequest = useMemo(
-    () => (requests || []).find((r) => r.id === selectedId) || null,
-    [requests, selectedId]
+  const selectedNotHeldRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedNotHeldId) || null,
+    [requests, selectedNotHeldId]
+  );
+  const selectedCancelRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedCancelId) || null,
+    [requests, selectedCancelId]
   );
 
   return (
@@ -107,21 +127,29 @@ export default function MakeupNotHeldListCard({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <h3 style={{ margin: 0, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6 }}>
-            <CalendarX2 size={15} color="#3b5bdb" /> 보강 실시 현황 · 사후 미실시 정정
+            <CalendarX2 size={15} color="#3b5bdb" /> 보강 실시 현황 · 취소 · 사후 미실시 정정
           </h3>
           <HelpTip
-            label="보강 미실시 정정 기준"
-            text="보강은 날짜가 지나면 자동 실시로 처리됩니다. 실제 미실시 사실을 확인하면 일과계 담당자만 날짜가 지난(당일 제외) 승인 보강을 사유(500자 이내)와 함께 NOT_HELD로 정정할 수 있으며, 미실시 건은 원장 시수·나이스 입력에서 제외됩니다."
+            label="보강 취소·미실시 정정 기준"
+            text="실시 전(당일 포함) 승인 보강은 일과계만 사유와 함께 개별 취소(CANCELLED)할 수 있으며 기록은 보존됩니다. 날짜가 지난 승인 보강은 자동 실시 처리되며, 실제 미실시 확인 시 일과계가 NOT_HELD로 정정할 수 있습니다."
           />
           <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>전체 {counts.total}건</span>
+          <span className="badge badge-blue" style={{ fontVariantNumeric: "tabular-nums" }}>
+            예정 {counts.planned}건
+          </span>
+          <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
+            일자 경과 {counts.passed}건
+          </span>
           {counts.notHeld > 0 && (
             <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>
               미실시 정정 {counts.notHeld}건
             </span>
           )}
-          <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>
-            일자 경과 {counts.passed}건
-          </span>
+          {counts.cancelled > 0 && (
+            <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
+              취소됨 {counts.cancelled}건
+            </span>
+          )}
         </div>
 
         <div className="segmented-control" role="tablist" aria-label="보강 미실시 정정 필터">
@@ -169,7 +197,7 @@ export default function MakeupNotHeldListCard({
       {filteredItems.length === 0 ? (
         <div style={{ fontSize: 12.5, color: "#64748b" }}>
           {items.length === 0
-            ? "승인되거나 미실시 정정된 보강(MAKEUP_CLASS) 내역이 없습니다."
+            ? "승인·취소되거나 미실시 정정된 보강(MAKEUP_CLASS) 내역이 없습니다."
             : "선택한 조건에 해당하는 보강 내역이 없습니다."}
         </div>
       ) : (
@@ -180,12 +208,12 @@ export default function MakeupNotHeldListCard({
                 <th>일자 · 교시 · 학급</th>
                 <th>보강 유형 · 내용</th>
                 <th>상태</th>
-                <th>최근 정정 사유</th>
-                <th style={{ width: 132 }}>정정 · 이력</th>
+                <th>최근 취소 · 정정 사유</th>
+                <th style={{ width: 138 }}>취소 · 정정 · 이력</th>
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(({ req, notHeld, isReplace, appMeta, elig, latest }) => {
+              {filteredItems.map(({ req, notHeld, cancelled, isReplace, appMeta, elig, cancelElig, latest }) => {
                 const mr = isReplace ? formatMakeupReplaceSummary(req, teachersMap) : null;
                 const tgt = req.targetCell || {};
                 const src = req.sourceCell || {};
@@ -194,10 +222,18 @@ export default function MakeupNotHeldListCard({
                 const periodLabel = tgt.period || src.period ? `${tgt.period || src.period}교시` : "-";
                 const classLabel = tgt.className || src.className ? `${tgt.className || src.className}반` : "-";
                 const teacherName = teachersMap[tgt.teacherId]?.name || req.partnerName || req.requesterName || "-";
+                const rowDimmed = notHeld || cancelled;
+                const isPlannedAction = !notHeld && !cancelled && !cancelElig.datePassed;
                 return (
                   <tr
                     key={req.id}
-                    style={notHeld ? { background: "#fff5f5", color: "#64748b" } : undefined}
+                    style={
+                      notHeld
+                        ? { background: "#fff5f5", color: "#64748b" }
+                        : cancelled
+                          ? { background: "#f8fafc", color: "#64748b" }
+                          : undefined
+                    }
                   >
                     <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                       <b>{dateLabel}</b> ({dayLabel}) {periodLabel} · {classLabel}
@@ -205,7 +241,10 @@ export default function MakeupNotHeldListCard({
                     <td>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                         <span className="badge badge-gray">{isReplace ? "수업 대체" : "빈 교시"}</span>
-                        <span style={notHeld ? { textDecoration: "line-through" } : undefined}>
+                        {req.linkedSubstitutionId && (
+                          <span className="badge badge-amber" style={{ fontSize: 10 }}>대강 연결</span>
+                        )}
+                        <span style={rowDimmed ? { textDecoration: "line-through" } : undefined}>
                           {isReplace
                             ? `${mr.donorSubject}(${mr.donorTeacherNames}) → ${mr.makeupSubject}(${mr.makeupTeacherNames})`
                             : `${tgt.subject || src.subject || "-"} (${teacherName})`}
@@ -222,8 +261,20 @@ export default function MakeupNotHeldListCard({
                             </span>
                           )}
                         </div>
+                      ) : cancelled ? (
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
+                          <span className="badge badge-gray">취소됨 (CANCELLED)</span>
+                          {latest?.sameDay && (
+                            <span className="badge badge-red" style={{ fontSize: 10 }}>당일 취소</span>
+                          )}
+                        </div>
                       ) : (
-                        <span className={`badge badge-${appMeta.tone}`}>{appMeta.label}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                          <span className={`badge badge-${appMeta.tone}`}>{appMeta.label}</span>
+                          {cancelElig.sameDay && (
+                            <span className="badge badge-red" style={{ fontSize: 10 }}>당일</span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td style={{ fontSize: 12, maxWidth: 220 }}>
@@ -241,25 +292,51 @@ export default function MakeupNotHeldListCard({
                       )}
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${
-                          notHeld && elig.canRestore
-                            ? "btn-primary"
-                            : elig.canMark
-                              ? "btn-danger"
-                              : ""
-                        }`}
-                        onClick={() => setSelectedId(req.id)}
-                      >
-                        {notHeld && elig.canRestore ? (
-                          <><RotateCcw size={12} /> 복원 · 이력</>
-                        ) : elig.canMark ? (
-                          <><CalendarX2 size={12} /> 미실시 정정</>
-                        ) : (
-                          <><History size={12} /> 이력 보기</>
-                        )}
-                      </button>
+                      {cancelled ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setSelectedCancelId(req.id)}
+                        >
+                          <History size={12} /> 취소 이력
+                        </button>
+                      ) : cancelElig.canCancel ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => setSelectedCancelId(req.id)}
+                        >
+                          <Ban size={12} /> 보강 취소
+                        </button>
+                      ) : isPlannedAction ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setSelectedCancelId(req.id)}
+                        >
+                          <History size={12} /> 이력 보기
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            notHeld && elig.canRestore
+                              ? "btn-primary"
+                              : elig.canMark
+                                ? "btn-danger"
+                                : ""
+                          }`}
+                          onClick={() => setSelectedNotHeldId(req.id)}
+                        >
+                          {notHeld && elig.canRestore ? (
+                            <><RotateCcw size={12} /> 복원 · 이력</>
+                          ) : elig.canMark ? (
+                            <><CalendarX2 size={12} /> 미실시 정정</>
+                          ) : (
+                            <><History size={12} /> 이력 보기</>
+                          )}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -270,9 +347,23 @@ export default function MakeupNotHeldListCard({
       )}
 
       <MakeupNotHeldModal
-        open={Boolean(selectedId)}
-        onOpenChange={(open) => { if (!open) setSelectedId(""); }}
-        request={selectedRequest}
+        open={Boolean(selectedNotHeldId)}
+        onOpenChange={(open) => { if (!open) setSelectedNotHeldId(""); }}
+        request={selectedNotHeldRequest}
+        heldMakeupIds={heldMakeupIds}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onRefresh}
+        onNotify={onNotify}
+      />
+
+      <MakeupCancelModal
+        open={Boolean(selectedCancelId)}
+        onOpenChange={(open) => { if (!open) setSelectedCancelId(""); }}
+        request={selectedCancelRequest}
+        requests={requests}
         heldMakeupIds={heldMakeupIds}
         serverUrl={serverUrl}
         user={user}

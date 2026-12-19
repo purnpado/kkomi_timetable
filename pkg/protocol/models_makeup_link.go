@@ -28,6 +28,9 @@ type MakeupLinkDecision struct {
 	SubstitutionID string         `json:"substitutionId"` // 인정으로 바뀐 대강 요청 ID
 	Origin         string         `json:"origin"`         // CREDIT_CHANGE, POLICY_APPLY
 	PrevStatus     ApprovalStatus `json:"prevStatus"`     // 처리 전 보강 상태
+	// SameDay는 승인 보강을 보강 당일에 취소(CANCEL)했는지입니다. 당일 취소는 실제 미실시 확인이 필수라 이때 SameDayNotHeldConfirmed도 항상 true입니다.
+	SameDay                 bool `json:"sameDay,omitempty"`
+	SameDayNotHeldConfirmed bool `json:"sameDayNotHeldConfirmed,omitempty"`
 	Reason         string         `json:"reason,omitempty"`
 	DecidedByID    string         `json:"decidedById,omitempty"`
 	DecidedBy      string         `json:"decidedBy,omitempty"`
@@ -48,6 +51,10 @@ type SubstitutionLinkedMakeup struct {
 	Executed bool `json:"executed"`
 	// 대강을 인정으로 바꿀 때 고를 수 있는 처리(실시 전: KEEP·CANCEL, 실시 후: KEEP만, 취소·반려된 보강: 없음)
 	AllowedActions []string `json:"allowedActions"`
+	// 승인 보강이고 날짜가 오늘(서버 현지 날짜)인지 여부
+	SameDay bool `json:"sameDay"`
+	// CANCEL을 고르면 confirmSameDayNotHeldMakeupIds에 이 보강 ID를 넣어 실제 미실시를 확인해야 하는지 여부(승인·당일 보강)
+	SameDayConfirmRequired bool `json:"sameDayConfirmRequired"`
 	// 이 보강에 마지막으로 내린 처리(없으면 nil)
 	LastDecision *MakeupLinkDecision `json:"lastDecision,omitempty"`
 }

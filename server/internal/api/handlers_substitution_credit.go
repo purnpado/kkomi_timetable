@@ -125,6 +125,8 @@ func writeSubstitutionCreditError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, timetable.ErrSubstitutionCreditMakeupConflict),
 		errors.Is(err, timetable.ErrMakeupDecisionRequired),
+		errors.Is(err, timetable.ErrMakeupCancelConflict), // 연결 보강 CANCEL의 시간표 정합성 위반
+
 		errors.Is(err, timetable.ErrCreditPolicyImpactStale),
 		errors.Is(err, timetable.ErrCreditPolicyChoiceRequired):
 		writeError(w, http.StatusConflict, err.Error())

@@ -33,11 +33,12 @@ func redactNotHeldHistory(reqs []protocol.TimetableChangeRequest, isAdmin bool) 
 	}
 }
 
-// notHeldNotifyPayload는 관련 교사 알림에 실을 보강 자료입니다. 일반 교사도 받으므로 사유·처리자를 비웁니다.
+// notHeldNotifyPayload는 관련 교사 알림에 실을 보강 자료입니다(미실시 정정·개별 취소 공통). 일반 교사도 받으므로 사유·처리자를 비웁니다.
 func notHeldNotifyPayload(mk protocol.TimetableChangeRequest) protocol.TimetableChangeRequest {
 	one := []protocol.TimetableChangeRequest{mk}
 	redactMakeupLinkReasons(one, false)
 	redactNotHeldHistory(one, false)
+	redactCancelHistory(one, false) // 개별 취소 사유·처리자(makeup_cancel.go)
 	one[0].CreditDecision, one[0].CreditHistory = nil, nil
 	return one[0]
 }
@@ -125,6 +126,9 @@ func linkedSubstitutionWarningTx(tx *database.TxStore, subID, action string) (st
 		return "", "", fmt.Errorf("연결 대강의 시수 인정 상태를 확인하지 못했습니다: %w", err)
 	}
 	if effectiveSubstitutionCredit(*sub, tMap, cross) {
+		if action == makeupLinkWarnActionCancel {
+			return "", fmt.Sprintf("연결된 대강(%s)은 현재 시수 인정 상태라 보충할 결손이 없습니다. 이 보강은 원장의 연결 보강 추가 시수(예정)에서 빠집니다", subID), nil
+		}
 		if action == protocol.MakeupNotHeldActionMark {
 			return "", fmt.Sprintf("연결된 대강(%s)은 현재 시수 인정 상태라 보충할 결손이 없습니다. 이 보강은 원장의 연결 보강 추가 시수(실시)에서 빠집니다", subID), nil
 		}
@@ -137,6 +141,10 @@ func linkedSubstitutionWarningTx(tx *database.TxStore, subID, action string) (st
 	}
 	manual := rErr == nil && rec != nil && rec.Resolved
 	switch {
+	case action == makeupLinkWarnActionCancel && manual:
+		return debtID, fmt.Sprintf("연결된 미인정 대강 결손(%s)에 기존 수동 보충완료 표시가 있어 원장에서 보충된 것으로 집계됩니다. 실제로 보충되지 않는다면 표시를 해제하세요", debtID), nil
+	case action == makeupLinkWarnActionCancel:
+		return debtID, fmt.Sprintf("보강 취소로 연결된 미인정 대강 결손(%s)이 다시 미보충으로 집계됩니다. 필요하면 새 보강을 연결하세요", debtID), nil
 	case action == protocol.MakeupNotHeldActionMark && manual:
 		return debtID, fmt.Sprintf("연결된 미인정 대강 결손(%s)에 기존 수동 보충완료 표시가 있어 원장에서 보충된 것으로 집계됩니다. 실제로 보충되지 않았다면 표시를 해제하세요", debtID), nil
 	case action == protocol.MakeupNotHeldActionMark:

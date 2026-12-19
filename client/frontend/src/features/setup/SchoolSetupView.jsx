@@ -5,7 +5,7 @@ import { computeSetupProgress } from "../../constants/curriculumPresets2022";
 import { AlertBox, ProgressBar, StatusDot } from "../../components/ui/SmartVisualKit";
 import CreditPolicyImpactModal from "./CreditPolicyImpactModal";
 import { hasOtherSchoolConfigChanges, isCreditPolicyConflictError } from "./creditPolicyUtils";
-import { formatMakeupLinkResultSummary } from "../timetable/makeupLinkUtils";
+import { formatLinkedSameDayConflictMessage, formatMakeupLinkResultSummary } from "../timetable/makeupLinkUtils";
 import Step1SchoolBellPanel from "./Step1SchoolBellPanel";
 import Step2ClassesRoomsPanel from "./Step2ClassesRoomsPanel";
 import Step3CurriculumMatrixPanel from "./Step3CurriculumMatrixPanel";
@@ -209,7 +209,9 @@ export default function SchoolSetupView({
         body: JSON.stringify(policyBody),
       });
     } catch (err) {
-      setPolicyError(err?.message || "타교과 대강 인정 기준 변경 저장에 실패했습니다.");
+      setPolicyError(
+        formatLinkedSameDayConflictMessage(err, "타교과 대강 인정 기준 변경 저장에 실패했습니다.")
+      );
       if (Number(err?.status) === 409) {
         const targetCross = Boolean(pendingSave?.payload?.crossSubjectSubCredit ?? config?.crossSubjectSubCredit);
         setPolicyLoading(true);

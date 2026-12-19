@@ -1,14 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildConfirmSameDayNotHeldMakeupIds,
   buildLinkedMakeupActionsPayload,
+  formatLinkedSameDayConflictMessage,
   formatMakeupLinkResultSummary,
   formatMakeupStatusMeta,
   isActionableLinkedMakeup,
   isExecutedLinkedMakeup,
+  isLinkedSameDayConfirmConflictError,
+  isSameDayConfirmRequiredMakeup,
   MAKEUP_ACTION_CANCEL,
   MAKEUP_ACTION_KEEP,
   reconcileMakeupActions,
+  reconcileSameDayConfirmIds,
+  toggleSameDayConfirmId,
   validateLinkedMakeupActions,
 } from "./makeupLinkUtils.js";
 
@@ -122,4 +128,109 @@ test("상태 라벨 및 처리 결과 요약 문자열을 정확히 반환한다
     "연결 보강 유지 1건 · 취소 1건"
   );
   assert.equal(formatMakeupLinkResultSummary({ keptMakeupIds: [], cancelledMakeupIds: [] }), "");
+});
+
+test("당일 승인 연결 보강 CANCEL 선택 시 건별 실제 미실시 확인이 필수이며 KEEP·비당일·대기 보강은 확인을 요구하지 않는다", () => {
+  const makeups = [
+    {
+      requestId: "mk-today-approved",
+      status: "APPROVED",
+      targetDate: "2026-12-19",
+      period: 3,
+      className: "1-2",
+      subject: "국어",
+      executed: false,
+      allowedActions: ["KEEP", "CANCEL"],
+      sameDay: true,
+      sameDayConfirmRequired: true,
+    },
+    {
+      requestId: "mk-future-approved",
+      status: "APPROVED",
+      targetDate: "2026-12-22",
+      period: 4,
+      className: "1-2",
+      subject: "국어",
+      executed: false,
+      allowedActions: ["KEEP", "CANCEL"],
+      sameDay: false,
+      sameDayConfirmRequired: false,
+    },
+    {
+      requestId: "mk-today-staging",
+      status: "STAGING",
+      targetDate: "2026-12-19",
+      period: 5,
+      className: "1-2",
+      subject: "국어",
+      executed: false,
+      allowedActions: ["KEEP", "CANCEL"],
+      sameDay: false,
+      sameDayConfirmRequired: false,
+    },
+  ];
+
+  assert.equal(isSameDayConfirmRequiredMakeup(makeups[0]), true);
+  assert.equal(isSameDayConfirmRequiredMakeup(makeups[1]), false);
+  assert.equal(isSameDayConfirmRequiredMakeup(makeups[2]), false);
+
+  const actionsCancelAll = {
+    "mk-today-approved": MAKEUP_ACTION_CANCEL,
+    "mk-future-approved": MAKEUP_ACTION_CANCEL,
+    "mk-today-staging": MAKEUP_ACTION_CANCEL,
+  };
+
+  // 미확인 시 검증 실패
+  const missingConfirm = validateLinkedMakeupActions(makeups, actionsCancelAll, true, []);
+  assert.equal(missingConfirm.valid, false);
+  assert.equal(missingConfirm.requiredSameDayConfirmCount, 1);
+  assert.deepEqual(missingConfirm.missingSameDayConfirmIds, ["mk-today-approved"]);
+
+  // 확인 체크 시 검증 통과 및 당일 승인 보강 ID만 전송 목록에 포함
+  const toggled = toggleSameDayConfirmId([], "mk-today-approved", true);
+  const confirmed = validateLinkedMakeupActions(makeups, actionsCancelAll, true, toggled);
+  assert.equal(confirmed.valid, true);
+  assert.equal(confirmed.requiredSameDayConfirmCount, 1);
+  assert.deepEqual(confirmed.missingSameDayConfirmIds, []);
+  assert.deepEqual(
+    buildConfirmSameDayNotHeldMakeupIds(makeups, actionsCancelAll, [
+      ...toggled,
+      "mk-future-approved",
+      "mk-today-staging",
+      "mk-unknown",
+      "mk-today-approved",
+    ]),
+    ["mk-today-approved"]
+  );
+
+  // KEEP으로 전환 시 오래된 확인 ID가 즉시 제거되고 확인 없이 통과
+  const switchedToKeep = {
+    ...actionsCancelAll,
+    "mk-today-approved": MAKEUP_ACTION_KEEP,
+  };
+  const reconciled = reconcileSameDayConfirmIds(makeups, switchedToKeep, toggled);
+  assert.deepEqual(reconciled, []);
+  const keepValid = validateLinkedMakeupActions(makeups, switchedToKeep, true, reconciled);
+  assert.equal(keepValid.valid, true);
+  assert.equal(keepValid.requiredSameDayConfirmCount, 0);
+  assert.deepEqual(buildConfirmSameDayNotHeldMakeupIds(makeups, switchedToKeep, toggled), []);
+
+  // 체크 해제 동작 검증
+  assert.deepEqual(toggleSameDayConfirmId(toggled, "mk-today-approved", false), []);
+});
+
+test("409 서버 날짜 변경으로 당일 연결 보강 확인이 필요해진 충돌 오류를 정확히 판별한다", () => {
+  const err409SameDay = {
+    status: 409,
+    message:
+      "보강을 취소할 수 없습니다: 당일 보강은 실제로 실시하지 않았음을 확인해야 취소할 수 있습니다 — confirmSameDayNotHeldMakeupIds에 보강 ID를 넣어 다시 요청하세요",
+  };
+  assert.equal(isLinkedSameDayConfirmConflictError(err409SameDay), true);
+  assert.match(formatLinkedSameDayConflictMessage(err409SameDay), /최신 서버 날짜 기준/);
+
+  const err409Other = { status: 409, message: "후속 변경 충돌로 취소할 수 없습니다." };
+  assert.equal(isLinkedSameDayConfirmConflictError(err409Other), false);
+  assert.equal(formatLinkedSameDayConflictMessage(err409Other), err409Other.message);
+
+  assert.equal(isLinkedSameDayConfirmConflictError({ status: 400, message: "confirmSameDayNotHeldMakeupIds" }), false);
 });

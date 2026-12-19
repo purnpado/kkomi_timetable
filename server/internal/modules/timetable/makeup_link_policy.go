@@ -10,7 +10,7 @@ import (
 
 // planPolicyMakeupActions는 학교 설정 변경에서 소급 적용(APPLY)으로 미인정→인정이 되는 대강마다 연결 보강 처리를 정합니다.
 // makeupActions의 키는 그런 대강에 연결된 대기·승인 보강이어야 하며, 실시 전 보강은 빠짐없이 KEEP·CANCEL을 지정해야 합니다.
-func planPolicyMakeupActions(imp protocol.SubstitutionCreditPolicyImpact, actions map[string]string, reqs []protocol.TimetableChangeRequest, makeupActions map[string]string, today string) (map[string][]plannedMakeupAction, error) {
+func planPolicyMakeupActions(imp protocol.SubstitutionCreditPolicyImpact, actions map[string]string, reqs []protocol.TimetableChangeRequest, makeupActions map[string]string, confirmed map[string]bool, today string) (map[string][]plannedMakeupAction, error) {
 	owner := map[string]string{} // 보강 ID → 연결 대강 ID (APPLY·미인정→인정 건만)
 	for _, it := range imp.Items {
 		if it.CurrentCredited || !it.NewCredited || actions[it.RequestID] != protocol.CreditPolicyActionApply {
@@ -44,7 +44,7 @@ func planPolicyMakeupActions(imp protocol.SubstitutionCreditPolicyImpact, action
 	sort.Strings(subs)
 	out := make(map[string][]plannedMakeupAction, len(subs))
 	for _, sub := range subs {
-		plans, err := planMakeupActions(sub, reqs, perSub[sub], today)
+		plans, err := planMakeupActions(sub, reqs, perSub[sub], confirmed, today)
 		if err != nil {
 			return nil, err
 		}

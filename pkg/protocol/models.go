@@ -25,7 +25,8 @@ const (
 	StatusStaging  ApprovalStatus = "STAGING"
 	StatusApproved ApprovalStatus = "APPROVED"
 	StatusRejected ApprovalStatus = "REJECTED"
-	// StatusCancelled는 승인·대기 중이던 보강이 연결 대강의 시수 인정 변경으로 취소된 상태입니다(기록은 삭제하지 않고 보존).
+	// StatusCancelled는 승인·대기 중이던 보강이 연결 대강의 시수 인정 변경 또는 일과계 개별 취소(models_makeup_cancel.go)로
+	// 취소된 상태입니다(기록은 삭제하지 않고 보존).
 	StatusCancelled ApprovalStatus = "CANCELLED"
 )
 
@@ -293,6 +294,7 @@ type TimetableChangeRequest struct {
 	MakeupMode           string                   `json:"makeupMode,omitempty"`   // 보강 방식: ""(빈 교시 추가) 또는 REPLACE_LESSON(원수업 대체, models_makeup_replace.go)
 	DonorSurplus         *MakeupDonorSurplusCheck `json:"donorSurplus,omitempty"` // 수업 대체형 보강의 내어주는 과목 여유 확인 근거 (서버 관리)
 	NotHeldHistory       []MakeupNotHeldCorrection `json:"notHeldHistory,omitempty"` // 보강 사후 미실시 정정·되돌리기 이력 (서버 관리, models_makeup_not_held.go)
+	CancelHistory        []MakeupCancellation      `json:"cancelHistory,omitempty"`  // 승인 보강 개별 취소 이력 (서버 관리, models_makeup_cancel.go)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
 	ReviewedBy         string          `json:"reviewedBy"`
 	CreatedAt          string          `json:"createdAt"`

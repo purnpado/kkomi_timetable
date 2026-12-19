@@ -52,6 +52,7 @@ func RedactSubstitutionCredit(reqs []protocol.TimetableChangeRequest, actorID st
 	}
 	redactMakeupLinkReasons(reqs, isAdmin)
 	redactNotHeldHistory(reqs, isAdmin) // 보강 미실시 정정 사유·처리자(makeup_not_held_policy.go)
+	redactCancelHistory(reqs, isAdmin)  // 보강 개별 취소 사유·처리자(makeup_cancel.go)
 }
 
 // substitutionCreditMode는 저장된 건별 판정 값을 판정 방식으로 변환합니다.
@@ -217,8 +218,8 @@ func (s *Service) ChangeSubstitutionCreditWithMakeups(requestID, actorID, actorN
 			return aErr
 		}
 		raised := !wasCredited && effectiveSubstitutionCredit(*loaded, tMap, cross)
-		if !raised && len(in.MakeupActions) > 0 {
-			return errors.New("연결 보강의 유지·취소는 미인정 대강을 인정으로 바꿀 때만 정할 수 있습니다")
+		if !raised && (len(in.MakeupActions) > 0 || len(sameDayConfirmSet(in.ConfirmSameDayNotHeldMakeupIDs)) > 0) {
+			return errors.New("연결 보강의 유지·취소(당일 미실시 확인 포함)는 미인정 대강을 인정으로 바꿀 때만 정할 수 있습니다")
 		}
 		last := loaded.CreditHistory[len(loaded.CreditHistory)-1]
 		if raised {
@@ -230,9 +231,12 @@ func (s *Service) ChangeSubstitutionCreditWithMakeups(requestID, actorID, actorN
 			if rErr != nil {
 				return fmt.Errorf("연결 보강을 확인하지 못해 시수 인정 변경을 중단합니다: %w", rErr)
 			}
-			plans, pErr := planMakeupActions(loaded.ID, reqs, in.MakeupActions, todayDate())
+			plans, pErr := planMakeupActions(loaded.ID, reqs, in.MakeupActions, sameDayConfirmSet(in.ConfirmSameDayNotHeldMakeupIDs), todayDate())
 			if pErr != nil {
 				return pErr
+			}
+			if cErr := checkSameDayConfirmTargets(in.ConfirmSameDayNotHeldMakeupIDs, plans); cErr != nil {
+				return cErr
 			}
 			var aErr error
 			if cancelled, aErr = applyMakeupPlansTx(tx, plans, loaded.ID, protocol.MakeupLinkOriginCreditChange, last.Reason, actorID, actorName, last.ChangedAt, &res); aErr != nil {
