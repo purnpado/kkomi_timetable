@@ -210,23 +210,7 @@ func buildEffectiveWeekCells(
 			}
 		case "MAKEUP_CLASS":
 			if rq.TargetDate >= monStr && rq.TargetDate <= friStr {
-				parsed, err := time.Parse("2006-01-02", rq.TargetDate)
-				if err == nil && int(parsed.Weekday()) >= 1 && int(parsed.Weekday()) <= 5 {
-					mc := rq.TargetCell
-					if mc.ID == "" {
-						mc.ID = fmt.Sprintf("makeup-%s", rq.ID)
-					}
-					// 학급에 이미 수업이 있으면 같은 교시에 두 수업이 겹쳐 보이지 않도록 추가하지 않고 기존 수업에 보류 표시만 남김
-					// (신청·승인은 makeup_slot.go에서 거부되며, 이 분기는 그 전에 저장된 기존 자료용입니다)
-					if idx := findEffectiveSlot(out, rq.TargetDate, mc.ClassName, mc.Period); idx >= 0 {
-						out[idx].ChangeNote = strings.TrimSpace(out[idx].ChangeNote + fmt.Sprintf(" [보강 표시 보류] 승인된 보강(%s %s)이 기존 수업과 겹침", rq.ID, mc.Subject))
-						continue
-					}
-					mc.DayOfWeek = int(parsed.Weekday())
-					mc.LessonDate = rq.TargetDate
-					mc.ChangeNote = fmt.Sprintf("[시수확보 보충] %s", rq.Reason)
-					out = append(out, mc)
-				}
+				out = applyMakeupOverlay(out, rq, tMap, events) // 빈 교시 추가 또는 원수업 대체(makeup_replace.go)
 			}
 		case "MOVE", "SWAP", "TRIANGLE", "QUAD", "BLOCK_MOVE":
 			if rq.Scope != "DATE_ONLY" {

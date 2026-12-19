@@ -26,6 +26,12 @@ func CollectParticipantTeacherIDs(req protocol.TimetableChangeRequest) []string 
 		add(st.TeacherID)
 	}
 	add(req.PartnerID)
+	// 수업 대체형 보강: 보강 교사와 수업을 내어주는 원수업 교사(협력 교사 포함) 전원이 동의 대상
+	if IsMakeupReplaceRequest(req) {
+		for _, id := range append(protocol.AllCellTeachers(req.TargetCell), protocol.AllCellTeachers(req.SourceCell)...) {
+			add(id)
+		}
+	}
 	return out
 }
 

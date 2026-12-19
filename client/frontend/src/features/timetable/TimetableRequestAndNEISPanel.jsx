@@ -1,10 +1,19 @@
-import React, { useState } from "react";
-import { Check, CheckSquare, Copy, Handshake, PlusCircle, Trash2, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Check, CheckSquare, Handshake, PlusCircle, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import SubstitutionCreditSelector from "./SubstitutionCreditSelector";
 import SubstitutionCreditListCard from "./SubstitutionCreditListCard";
+import MakeupReplaceRequestCard from "./MakeupReplaceRequestCard";
+import ApprovedMakeupReplaceListCard from "./ApprovedMakeupReplaceListCard";
+import NeisHelperCard from "./NeisHelperCard";
+import {
+  buildHeldMakeupIdSet,
+  formatMakeupReplaceSummary,
+  isHeldMakeupRequest,
+  isMakeupReplaceRequest,
+} from "./makeupReplaceUtils";
 import {
   autoSameSubjectSubstitution,
   CREDIT_MODE_DEFAULT,
@@ -24,7 +33,9 @@ export default function TimetableRequestAndNEISPanel({
   cells,
   requests,
   approvedList,
+  heldMakeupIds = [],
   teachersMap,
+  teachers = [],
   partnerTeachers,
   schoolConfig = null,
   reqType,
@@ -51,6 +62,7 @@ export default function TimetableRequestAndNEISPanel({
   const [targetDate, setTargetDate] = useState(() => selectedWeekStart || new Date().toISOString().slice(0, 10));
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [formTab, setFormTab] = useState("manual");
 
   const effectiveScope = isLocked ? "DATE_ONLY" : changeScope;
   const effectiveTargetDate = effectiveScope === "DATE_ONLY" ? targetDate || selectedWeekStart || new Date().toISOString().slice(0, 10) : "";
@@ -156,53 +168,24 @@ export default function TimetableRequestAndNEISPanel({
   const stagingToConfirm = (requests || []).filter((r) => {
     if (r.status !== "STAGING") return false;
     if (isAdmin || r.requesterId === user.id || r.partnerId === user.id) return true;
-    return (r.chainSteps || []).some((st) => st.teacherId === user.id);
+    if ((r.chainSteps || []).some((st) => st.teacherId === user.id)) return true;
+    return getRequestParticipants(r, teachersMap).some((p) => p.id === user.id);
   });
 
   const showRequestForm = mode === "all" || mode === "requests";
   const showNeis = mode === "all" || mode === "neis";
+  const heldIdSet = useMemo(() => buildHeldMakeupIdSet(heldMakeupIds), [heldMakeupIds]);
+  const heldReplaceCount = useMemo(
+    () => (requests || []).filter((r) => isMakeupReplaceRequest(r) && isHeldMakeupRequest(r, heldIdSet)).length,
+    [requests, heldIdSet]
+  );
 
   const neisCard = (
-    <div className="card">
-      <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>나이스(NEIS) 입력 도우미 (확정 순 정렬)</h3>
-      {approvedList.length === 0 ? (
-        <div style={{ fontSize: 13, color: "#64748b" }}>확정된 수업 변경 내역이 없습니다.</div>
-      ) : (
-        <div style={{ maxHeight: 260, overflowY: "auto" }}>
-          <table className="table">
-            <thead>
-              <tr><th>구분/일자</th><th>교시</th><th>과목코드</th><th>변경 내역</th></tr>
-            </thead>
-            <tbody>
-              {approvedList.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`} style={{ marginRight: 4 }}>
-                      {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "일회성" : "정규"}
-                    </span>
-                    {r.targetDate || "정규"} · {r.sourceCell?.className}
-                  </td>
-                  <td>{r.sourceCell?.period}교시</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(r.sourceCell?.subjectCode || "");
-                        onNotify("나이스 코드 복사", `과목코드 '${r.sourceCell?.subjectCode}'가 복사되었습니다.`);
-                      }}
-                    >
-                      <Copy size={11} /> {r.sourceCell?.subjectCode || "코드"}
-                    </button>
-                  </td>
-                  <td>{r.requesterName} → {r.partnerName}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <NeisHelperCard
+      approvedList={approvedList}
+      heldMakeupIds={heldMakeupIds}
+      onNotify={onNotify}
+    />
   );
 
   if (mode === "neis") return neisCard;
@@ -211,15 +194,64 @@ export default function TimetableRequestAndNEISPanel({
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className={showNeis ? "grid-2" : ""}>
         {showRequestForm && (
-          <div className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-              <h3 style={{ margin: 0, fontSize: 15 }}>수업 교환 / 결보강 수동 신청 (기본: 상대 동의 대기)</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div className="segmented-control" role="tablist" aria-label="결보강 신청 유형">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={formTab === "manual"}
+                  className={`segmented-btn ${formTab === "manual" ? "active" : ""}`}
+                  onClick={() => setFormTab("manual")}
+                >
+                  수업 교환 · 대강 신청
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={formTab === "makeup_replace"}
+                  className={`segmented-btn ${formTab === "makeup_replace" ? "active" : ""}`}
+                  onClick={() => setFormTab("makeup_replace")}
+                >
+                  수업 대체형 보강 신청
+                  {heldReplaceCount > 0 && (
+                    <span className="badge badge-red" style={{ marginLeft: 5, fontVariantNumeric: "tabular-nums" }}>
+                      보류 {heldReplaceCount}
+                    </span>
+                  )}
+                </button>
+              </div>
               {isAdmin && onOpenApproval && (
                 <button type="button" className="btn btn-sm btn-primary" onClick={onOpenApproval}>
                   <CheckSquare size={13} /> 대기열 비교 승인 ({stagingToConfirm.length}건)
                 </button>
               )}
             </div>
+
+            {formTab === "makeup_replace" ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <MakeupReplaceRequestCard
+                  serverUrl={serverUrl}
+                  user={user}
+                  isAdmin={isAdmin}
+                  cells={cells}
+                  teachers={teachers.length > 0 ? teachers : partnerTeachers}
+                  teachersMap={teachersMap}
+                  selectedWeekStart={selectedWeekStart}
+                  onRefresh={onRefresh}
+                  onNotify={onNotify}
+                />
+                <ApprovedMakeupReplaceListCard
+                  requests={requests}
+                  heldMakeupIds={heldMakeupIds}
+                  teachersMap={teachersMap}
+                />
+              </div>
+            ) : (
+              <div className="card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                  <h3 style={{ margin: 0, fontSize: 15 }}>수업 교환 / 결보강 수동 신청 (기본: 상대 동의 대기)</h3>
+                </div>
             <form onSubmit={handleManualSubmit} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#1d4ed8" }}>
@@ -291,6 +323,8 @@ export default function TimetableRequestAndNEISPanel({
               </div>
             </form>
           </div>
+            )}
+          </div>
         )}
         {showNeis && neisCard}
       </div>
@@ -310,6 +344,8 @@ export default function TimetableRequestAndNEISPanel({
               const myParticipant = participants.find((p) => p.id === user.id);
               const canAct = Boolean(isAdmin || myParticipant);
               const canCancel = Boolean(isAdmin || r.requesterId === user.id);
+              const isMakeupReplace = isMakeupReplaceRequest(r);
+              const mrInfo = isMakeupReplace ? formatMakeupReplaceSummary(r, teachersMap) : null;
               return (
                 <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
@@ -320,7 +356,22 @@ export default function TimetableRequestAndNEISPanel({
                       {(r.chainSteps || []).length >= 2 && (
                         <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
                       )}
-                      <b>{r.requesterName}</b> ↔ <b>{r.partnerName}</b> ({r.sourceCell?.className} {r.sourceCell?.period}교시 {r.sourceCell?.subject})
+                      {isMakeupReplace && (
+                        <>
+                          <span className="badge badge-blue">수업 대체 보강</span>
+                          <span className="badge badge-amber">여유 수동확인 필요</span>
+                        </>
+                      )}
+                      {isMakeupReplace ? (
+                        <span>
+                          <b>{mrInfo.className}반 {mrInfo.period}교시</b>{" "}
+                          원수업 {mrInfo.donorSubject}({mrInfo.donorTeacherNames}) → <b>보강 {mrInfo.makeupSubject}({mrInfo.makeupTeacherNames})</b>
+                        </span>
+                      ) : (
+                        <>
+                          <b>{r.requesterName}</b> ↔ <b>{r.partnerName}</b> ({r.sourceCell?.className} {r.sourceCell?.period}교시 {r.sourceCell?.subject})
+                        </>
+                      )}
                       <span style={{ color: "#64748b" }}>{r.agreementNote || r.reason}</span>
                     </div>
                     {participants.length > 0 && (

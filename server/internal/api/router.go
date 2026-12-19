@@ -135,6 +135,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/timetable/import-loads-xlsx", a.handleImportTeachingLoadsXLSX)
 	mux.HandleFunc("/api/timetable/cells", a.handleTimetableCells)
 	mux.HandleFunc("/api/timetable/cross-week-candidates", a.handleCrossWeekCandidates)
+	mux.HandleFunc("/api/timetable/makeup-replace-candidates", a.handleMakeupReplaceCandidates)
 	mux.HandleFunc("/api/timetable/absence-plan", a.handleAbsencePlan)
 	mux.HandleFunc("/api/timetable/absence-apply", a.handleAbsenceApply)
 	mux.HandleFunc("/api/timetable/auto-generate", a.handleAutoGenerateBaseTimetable)

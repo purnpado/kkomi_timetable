@@ -287,6 +287,8 @@ type TimetableChangeRequest struct {
 	CreditHistory      []SubstitutionCreditChange  `json:"creditHistory,omitempty"`  // 대강 시수 인정 승인·변경 이력 (서버 관리)
 	LinkedSubstitutionID string               `json:"linkedSubstitutionId,omitempty"` // 보강(MAKEUP_CLASS)이 보충하는 시수 미인정 대강 요청 ID
 	MakeupLinkHistory    []MakeupLinkDecision `json:"makeupLinkHistory,omitempty"`    // 연결 대강의 인정 변경 시 보강 유지·취소 처리 이력 (서버 관리)
+	MakeupMode           string                   `json:"makeupMode,omitempty"`   // 보강 방식: ""(빈 교시 추가) 또는 REPLACE_LESSON(원수업 대체, models_makeup_replace.go)
+	DonorSurplus         *MakeupDonorSurplusCheck `json:"donorSurplus,omitempty"` // 수업 대체형 보강의 내어주는 과목 여유 확인 근거 (서버 관리)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID
 	ReviewedBy         string          `json:"reviewedBy"`
 	CreatedAt          string          `json:"createdAt"`

@@ -79,9 +79,16 @@ func (s *Service) EvaluateMove(req protocol.EvaluateMoveRequest) (protocol.MoveE
 	return EvaluateMoveWithConfig(req, cells, tMap, events, constraints, cfg), nil
 }
 
-// SubmitRequest는 교사의 수업 교환 또는 결보강 신청을 대기열(STAGING)에 등록합니다.
+// SubmitRequest는 교사의 수업 교환 또는 결보강 신청을 대기열(STAGING)에 등록합니다(서버 내부·일과계 호출용).
 // 마스터 DB 시간표는 담당교사가 CommitRequest(최종 선택)를 실행할 때까지 변경되지 않습니다.
 func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.TimetableChangeRequest, error) {
+	return s.SubmitRequestAs(req, true)
+}
+
+// SubmitRequestAs는 SubmitRequest와 같되, 일반 교사 신청(isAdmin=false)이면 수업 대체형 보강의 신청 권한을 확인하고
+// 신청자가 보낸 상대 교사 동의 값을 믿지 않습니다.
+func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin bool) (protocol.TimetableChangeRequest, error) {
+	sanitizeSubmittedRequest(&req, isAdmin)
 	if req.ID == "" {
 		req.ID = fmt.Sprintf("treq-%d", time.Now().UnixNano())
 	}
@@ -93,15 +100,15 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 	}
 	req.Status = protocol.StatusStaging
 	// 시수 인정 판정은 일과계 승인 시 서버가 기록하므로 신청 단계의 값은 받지 않음
-	req.SameSubjectSub, req.CreditDecision, req.CreditHistory, req.MakeupLinkHistory = nil, nil, nil, nil
-	if err := s.validateMakeupOnSubmit(&req); err != nil {
+	req.SameSubjectSub, req.CreditDecision, req.CreditHistory, req.MakeupLinkHistory, req.DonorSurplus = nil, nil, nil, nil, nil
+	if err := s.validateMakeupOnSubmit(&req, isAdmin); err != nil {
 		return req, err
 	}
 	if req.CreatedAt == "" {
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
 	normalizeRequestAgreements(&req)
-	if err := s.store.SaveRecord("timetable_requests", req.ID, req); err != nil {
+	if err := s.saveNewRequest(req); err != nil {
 		return req, err
 	}
 	if s.bus != nil {
@@ -170,6 +177,11 @@ func (s *Service) CommitRequestWithOptions(requestID, reviewerID, reviewerName s
 
 // CommitRequestWithCredit은 CommitRequestWithOptions에 대강 건별 시수 인정 판정(credit, nil이면 현재 판정 유지)을 더해 같은 트랜잭션에 기록합니다.
 func (s *Service) CommitRequestWithCredit(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput) (*protocol.TimetableChangeRequest, error) {
+	return s.CommitRequestFull(requestID, reviewerID, reviewerName, approve, rejectReason, forceApprove, forceApproveReason, credit, nil)
+}
+
+// CommitRequestFull은 CommitRequestWithCredit에 수업 대체형 보강의 내어주는 과목 여유 확인(surplus, 승인 시 필수)을 더합니다.
+func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput, surplus *protocol.MakeupDonorSurplusInput) (*protocol.TimetableChangeRequest, error) {
 	var target *protocol.TimetableChangeRequest
 	cellsChanged := false
 
@@ -200,6 +212,12 @@ func (s *Service) CommitRequestWithCredit(requestID, reviewerID, reviewerName st
 			return lErr
 		}
 		if lErr := checkMakeupLinkTx(tx, *loaded, true); lErr != nil {
+			return lErr
+		}
+		if lErr := checkMakeupOverwriteTx(tx, *loaded); lErr != nil { // 승인된 보강을 덮거나 무시하는 일회성 변경 거부
+			return lErr
+		}
+		if lErr := confirmDonorSurplus(loaded, surplus, reviewerID, reviewerName, loaded.CommittedAt); lErr != nil {
 			return lErr
 		}
 		participants := CollectParticipantTeacherIDs(*loaded)
@@ -307,10 +325,11 @@ func (s *Service) CommitRequestWithCredit(requestID, reviewerID, reviewerName st
 
 	if s.bus != nil {
 		targets := append([]string{target.RequesterID}, CollectParticipantTeacherIDs(*target)...)
+		title, message := approvalNotice(*target, s.teacherNameOf(target.TargetCell.TeacherID))
 		s.bus.Publish(protocol.DomainEvent{
 			Type:      protocol.EventTimetableApproved,
-			Title:     fmt.Sprintf("[%s반 %d교시] 시간표 변경 확정 반영", target.SourceCell.ClassName, target.SourceCell.Period),
-			Message:   fmt.Sprintf("%s(%s) → %s(%s) 변경이 반영되었습니다.", target.SourceCell.Subject, target.RequesterName, target.TargetCell.Subject, target.PartnerName),
+			Title:     title,
+			Message:   message,
 			TargetIDs: compactIDs(targets...),
 			ActorName: reviewerName,
 			Payload:   *target,

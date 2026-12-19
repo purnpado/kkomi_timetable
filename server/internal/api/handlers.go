@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -424,18 +423,15 @@ func (a *ServerApp) handleCommitTimetableRequest(w http.ResponseWriter, r *http.
 		ForceApprove       bool   `json:"forceApprove"`
 		ForceApproveReason string `json:"forceApproveReason"`
 		protocol.SubstitutionCreditInput
+		protocol.MakeupDonorSurplusInput
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	updated, err := a.Timetable.CommitRequestWithCredit(body.RequestID, actor.ID, actor.Name, body.Approve, body.RejectReason, body.ForceApprove, body.ForceApproveReason, creditInputOrNil(body.SubstitutionCreditInput))
+	updated, err := a.Timetable.CommitRequestFull(body.RequestID, actor.ID, actor.Name, body.Approve, body.RejectReason, body.ForceApprove, body.ForceApproveReason, creditInputOrNil(body.SubstitutionCreditInput), &body.MakeupDonorSurplusInput)
 	if err != nil {
-		if errors.Is(err, timetable.ErrMakeupSlotConflict) {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, makeupCommitErrorStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)

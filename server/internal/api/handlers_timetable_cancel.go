@@ -35,6 +35,7 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 		var body struct {
 			protocol.TimetableChangeRequest
 			protocol.SubstitutionCreditInput
+			protocol.MakeupDonorSurplusInput
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -49,13 +50,22 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 				credit.Mode = protocol.SubstitutionCreditCredit
 			}
 		}
-		if !auth.HasRole(actor, protocol.RoleTimetableAdmin) {
+		isAdmin := auth.HasRole(actor, protocol.RoleTimetableAdmin)
+		if !isAdmin {
 			req.RequesterID = actor.ID
 			req.RequesterName = actor.Name
 			req.AutoApprove = false
 			credit = nil
 		}
-		saved, err := a.Timetable.SubmitRequest(req)
+		saved, err := a.Timetable.SubmitRequestAs(req, isAdmin)
+		if errors.Is(err, timetable.ErrRequestIDConflict) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if errors.Is(err, timetable.ErrMakeupRequesterForbidden) {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
 		if errors.Is(err, timetable.ErrMakeupLinkInvalid) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -68,11 +78,11 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if req.AutoApprove && auth.HasRole(actor, protocol.RoleTimetableAdmin) {
-			committed, cErr := a.Timetable.CommitRequestWithCredit(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit)
+		if req.AutoApprove && isAdmin {
+			committed, cErr := a.Timetable.CommitRequestFull(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit, &body.MakeupDonorSurplusInput)
 			if cErr != nil {
 				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
-				writeError(w, http.StatusBadRequest, cErr.Error())
+				writeError(w, makeupCommitErrorStatus(cErr), cErr.Error())
 				return
 			}
 			writeJSON(w, http.StatusOK, committed)

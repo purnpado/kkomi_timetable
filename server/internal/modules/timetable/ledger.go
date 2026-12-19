@@ -64,7 +64,7 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		tMap[t.ID] = t
 	}
 	events, _ := database.LoadCollection[protocol.SchoolEvent](s.store, "school_events")
-	reqs, _ := s.ListRequests()
+	reqs, heldMakeups := s.ledgerRequests(cells, tMap, events) // 적용 보류된 승인 보강은 집계에서 빼고 따로 표시(makeup_guard.go)
 	resolvedList, _ := database.LoadCollection[resolvedDebtRecord](s.store, "semester_debt_resolved")
 	resolvedMap := make(map[string]bool, len(resolvedList))
 	for _, r := range resolvedList {
@@ -433,12 +433,15 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	})
 
 	annotateMakeupLinks(rows, debts, summary, reqs, tMap, crossSubjectCredit, cfg.IncludeCurrent, todayDate())
+	annotateReplaceMakeups(rows, summary, reqs, cfg.IncludeCurrent, todayDate())
+	heldIDs := annotateHeldMakeups(rows, summary, heldMakeups, cfg.IncludeCurrent)
 	return protocol.SemesterLedgerReport{
 		Config:          cfg,
 		Summary:         summary,
 		Rows:            rows,
 		Debts:           debts,
 		TeacherBalances: balances,
+		HeldMakeupIDs:   heldIDs,
 	}, nil
 }
 

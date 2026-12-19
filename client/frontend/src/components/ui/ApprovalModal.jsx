@@ -3,6 +3,12 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, ArrowRight, CheckCircle2, GitBranch, Users, XCircle } from "lucide-react";
 import { getRequestParticipants } from "./PartnerAgreementBanner";
 import SubstitutionCreditSelector from "../../features/timetable/SubstitutionCreditSelector";
+import MakeupDonorSurplusBox from "../../features/timetable/MakeupDonorSurplusBox";
+import {
+  formatMakeupReplaceSummary,
+  isMakeupReplaceRequest,
+  validateDonorSurplusInput,
+} from "../../features/timetable/makeupReplaceUtils";
 import {
   autoSameSubjectSubstitution,
   CREDIT_MODE_DEFAULT,
@@ -29,9 +35,11 @@ const REQUEST_TYPE_LABELS = {
   CROSS_WEEK_SWAP: "다른 주 교환",
   BLOCK_MOVE: "블록 통째 이동",
   BLOCK_SWAP: "블록 통째 맞교환",
+  MAKEUP_CLASS: "보강",
 };
 
-function formatRequestTypeLabel(type) {
+function formatRequestTypeLabel(type, item = null) {
+  if (item && isMakeupReplaceRequest(item)) return "수업 대체형 보강";
   return REQUEST_TYPE_LABELS[String(type || "").toUpperCase()] || type || "수업 변경";
 }
 
@@ -51,6 +59,8 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const [forceApproveReason, setForceApproveReason] = useState("");
   const [creditMode, setCreditMode] = useState(CREDIT_MODE_DEFAULT);
   const [creditReason, setCreditReason] = useState("");
+  const [donorSurplusConfirmed, setDonorSurplusConfirmed] = useState(false);
+  const [donorSurplusNote, setDonorSurplusNote] = useState("");
   const item = queue && queue.length > 0 ? queue[Math.min(currentIndex, queue.length - 1)] : null;
 
   useEffect(() => {
@@ -59,6 +69,8 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
     setForceApproveReason("");
     setCreditMode(CREDIT_MODE_DEFAULT);
     setCreditReason("");
+    setDonorSurplusConfirmed(false);
+    setDonorSurplusNote("");
   }, [item?.id, open]);
 
   if (!item) return null;
@@ -71,16 +83,25 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const agreedCount = participants.filter((p) => p.agreed).length;
   const needsForceApprove = participants.length > 0 && !item.partnerAgreed;
   const isSubTarget = isSubstitutionCreditTarget(item);
+  const isMakeupReplace = isMakeupReplaceRequest(item);
+  const makeupReplaceInfo = isMakeupReplace ? formatMakeupReplaceSummary(item, teachersMap) : null;
   const crossSubjectSubCredit = Boolean(schoolConfig?.crossSubjectSubCredit);
   const sameSubject = isSubTarget ? autoSameSubjectSubstitution(item, teachersMap) : true;
   const defaultCredited = isSubTarget ? getDefaultSubstitutionCredit(item, teachersMap, crossSubjectSubCredit) : true;
   const creditValidation = isSubTarget
     ? validateSubstitutionCreditInput({ mode: creditMode, reason: creditReason, defaultCredited, stage: CREDIT_STAGE_APPROVAL })
     : { valid: true };
-  const canApprove = (!needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0)) && creditValidation.valid;
+  const surplusValidation = isMakeupReplace
+    ? validateDonorSurplusInput({ confirmed: donorSurplusConfirmed, note: donorSurplusNote })
+    : { valid: true };
+  const canApprove =
+    (!needsForceApprove || (forceApprove && forceApproveReason.trim().length > 0)) &&
+    creditValidation.valid &&
+    surplusValidation.valid;
   const approveOpts = {
     ...(needsForceApprove ? { forceApprove: true, forceApproveReason: forceApproveReason.trim() } : {}),
     ...(isSubTarget ? { creditMode, creditReason: creditReason.trim() } : {}),
+    ...(isMakeupReplace ? { donorSurplusConfirmed, donorSurplusNote: donorSurplusNote.trim() } : {}),
   };
   const originalTeacherId = getOriginalTeacherId(item);
   const originalTeacherName = teachersMap[originalTeacherId]?.name || item.requesterName;
@@ -129,7 +150,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             </span>
             <span>
               {item.sourceDate ? `원본일 ${item.sourceDate} ↔ ` : ""}적용일 <b>{item.targetDate || "정규 공통"}</b> · 요청자 <b>{item.requesterName}</b> · 유형{" "}
-              <b>{formatRequestTypeLabel(item.requestType)}</b> · 사유: {item.reason}
+              <b>{formatRequestTypeLabel(item.requestType, item)}</b> · 사유: {item.reason}
               {item.agreementNote ? ` (합의 메모: ${item.agreementNote})` : ""}
             </span>
           </div>
@@ -227,24 +248,29 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
           ) : (
             <div className="grid-2" style={{ marginBottom: 16 }}>
               <div className="card" style={{ background: "#f8fafc" }}>
-                <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>변경 전 (원 시간표)</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
+                  {isMakeupReplace ? "대체 전 (내어주는 원수업)" : "변경 전 (원 시간표)"}
+                </div>
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
                   <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
-                  <div style={{ fontSize: 14, marginTop: 4 }}>{src.subject} ({originalTeacherName})</div>
+                  <div style={{ fontSize: 14, marginTop: 4 }}>
+                    {src.subject} ({isMakeupReplace ? makeupReplaceInfo.donorTeacherNames : originalTeacherName})
+                  </div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
                 </div>
               </div>
 
               <div className="card" style={{ background: "#edf2ff", borderColor: "#91a7ff" }}>
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: "#364fc7", marginBottom: 8 }}>
-                  <ArrowRight size={13} style={{ verticalAlign: "middle" }} /> 변경 후 (서버 반영 예정)
+                  <ArrowRight size={13} style={{ verticalAlign: "middle" }} />{" "}
+                  {isMakeupReplace ? "대체 후 (보강 반영 예정)" : "변경 후 (서버 반영 예정)"}
                 </div>
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #748ffc" }}>
                   <div style={{ fontWeight: 700 }}>
                     {tgt.className || src.className}반 {DAYS[tgt.dayOfWeek || src.dayOfWeek] || ""} {tgt.period || src.period}교시
                   </div>
                   <div style={{ fontSize: 14, marginTop: 4 }}>
-                    {tgt.subject || src.subject} ({item.partnerName || "보강 미지정"})
+                    {tgt.subject || src.subject} ({isMakeupReplace ? makeupReplaceInfo.makeupTeacherNames : item.partnerName || "보강 미지정"})
                   </div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
                 </div>
@@ -263,6 +289,20 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 reason={creditReason}
                 onChangeMode={setCreditMode}
                 onChangeReason={setCreditReason}
+              />
+            </div>
+          )}
+
+          {isMakeupReplace && (
+            <div style={{ marginBottom: 14 }}>
+              <MakeupDonorSurplusBox
+                className={makeupReplaceInfo.className}
+                donorSubject={makeupReplaceInfo.donorSubject}
+                donorTeacherNames={makeupReplaceInfo.donorTeacherNames}
+                confirmed={donorSurplusConfirmed}
+                note={donorSurplusNote}
+                onChangeConfirmed={setDonorSurplusConfirmed}
+                onChangeNote={setDonorSurplusNote}
               />
             </div>
           )}

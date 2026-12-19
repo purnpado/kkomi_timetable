@@ -45,6 +45,7 @@ export default function TimetableView({
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [selectedCellId, setSelectedCellId] = useState("");
   const [workflowState, setWorkflowState] = useState({ phase: "COLLECTING" });
+  const [heldMakeupIds, setHeldMakeupIds] = useState([]);
   const [weekCells, setWeekCells] = useState(null);
   const [filterClass, setFilterClass] = useState("ALL");
   const [activeChain, setActiveChain] = useState(null);
@@ -111,6 +112,17 @@ export default function TimetableView({
       .catch(() => { if (alive) setWeekCells(null); });
     return () => { alive = false; };
   }, [serverUrl, user?.id, selectedWeekStart, cells]);
+
+  useEffect(() => {
+    let alive = true;
+    if (subTab !== "requests" || !user?.id) return () => { alive = false; };
+    apiFetch(serverUrl, "/api/timetable/ledger", user.id)
+      .then((rep) => {
+        if (alive) setHeldMakeupIds(Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : []);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [serverUrl, user?.id, subTab, requests, cells, events]);
 
   const activeCells = selectedWeekStart && weekCells ? weekCells : cells;
 
@@ -299,6 +311,8 @@ export default function TimetableView({
           cells={cells}
           requests={requests}
           approvedList={approvedList}
+          heldMakeupIds={heldMakeupIds}
+          teachers={facultyTeachers}
           teachersMap={teachersMap}
           partnerTeachers={partnerTeachers}
           schoolConfig={schoolConfig}
@@ -320,7 +334,11 @@ export default function TimetableView({
         />
       ) : subTab === "ledger" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SemesterLedgerPanel serverUrl={serverUrl} user={user} schoolConfig={schoolConfig} requests={requests} onNotify={onNotify} />
+          <SemesterLedgerPanel
+            serverUrl={serverUrl} user={user} schoolConfig={schoolConfig}
+            requests={requests} teachersMap={teachersMap} onNotify={onNotify}
+            onLedgerLoaded={(rep) => setHeldMakeupIds(Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : [])}
+          />
           <TimetableRequestAndNEISPanel
             mode="neis"
             serverUrl={serverUrl}
@@ -330,6 +348,7 @@ export default function TimetableView({
             cells={cells}
             requests={requests}
             approvedList={approvedList}
+            heldMakeupIds={heldMakeupIds}
             teachersMap={teachersMap}
             partnerTeachers={partnerTeachers}
             reqType={reqType}

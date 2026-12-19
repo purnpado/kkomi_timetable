@@ -1,11 +1,25 @@
-import React, { useEffect, useState } from "react";
-import { BookOpenCheck, CheckCircle2, RotateCcw, Save } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BookOpenCheck, CheckCircle2, RotateCcw, Save } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
+import { AlertBox, FoldCard, HelpTip } from "../../components/ui/SmartVisualKit";
+import {
+  formatMakeupReplaceSummary,
+  resolveHeldMakeupItems,
+  summarizeHeldMakeups,
+} from "./makeupReplaceUtils";
 
-const DAYS = ["", "월", "화", "수", "목", "금"];
+const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
 // SemesterLedgerPanel은 학기당 과목별 필수 시수 확보 원장 및 미보충 행사/결강 부채 잔고를 관리합니다.
-export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = null, requests = null, onNotify }) {
+export default function SemesterLedgerPanel({
+  serverUrl,
+  user,
+  schoolConfig = null,
+  requests = null,
+  teachersMap = {},
+  onLedgerLoaded,
+  onNotify,
+}) {
   const isAdmin = hasRole(user, "TIMETABLE_ADMIN");
   const [report, setReport] = useState(null);
   const [cfg, setCfg] = useState({ semesterName: "2026학년도 1학기", totalWeeks: 17, minRatioPct: 95, includeCurrent: true });
@@ -48,6 +62,7 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
     try {
       const res = await apiFetch(serverUrl, "/api/timetable/ledger", user.id);
       setReport(res);
+      onLedgerLoaded?.(res);
       if (res?.config) setCfg(res.config);
     } catch (err) {
       onNotify?.("시수 원장 조회 실패", err.message, true);
@@ -92,6 +107,39 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
   const rows = report?.rows || [];
   const debts = report?.debts || [];
   const balances = report?.teacherBalances || [];
+  const donatedPlannedTotal = Number(summary.replaceMakeupDonatedPlannedCount || 0);
+  const donatedDoneTotal = Number(summary.replaceMakeupDonatedDoneCount || 0);
+  const hasReplaceMakeupLedger =
+    donatedPlannedTotal > 0 ||
+    donatedDoneTotal > 0 ||
+    rows.some((r) => (r.donatedPlannedHours || 0) > 0 || (r.donatedDoneHours || 0) > 0);
+  const heldSummary = useMemo(() => summarizeHeldMakeups(report), [report]);
+  const heldItems = useMemo(
+    () => resolveHeldMakeupItems(heldSummary.heldIds, requests || []),
+    [heldSummary.heldIds, requests]
+  );
+
+  const ledgerAlertItems = [];
+  if (hasReplaceMakeupLedger) {
+    ledgerAlertItems.push({
+      badge: `내어준 수업 참고: 예정 ${donatedPlannedTotal}건 · 실시 ${donatedDoneTotal}건`,
+      tone: "amber",
+      message: "현재 원장 합계는 내어준 과목 시수 차감을 반영하지 않으며 예정 보강이 포함될 수 있어 확정된 실제 시수로 볼 수 없습니다.",
+    });
+  }
+  if (heldSummary.hasHeld) {
+    ledgerAlertItems.push({
+      badge: `적용 보류 보강 ${heldSummary.heldCount}건 (미반영)`,
+      tone: "red",
+      message: "승인 기록은 보존되지만 정규 시간표 변경·확정 행사 등으로 실제 주차 시간표에 들어가지 못해 보충·예정·실시·내어준 수업·연결 대강 집계에서 제외되었습니다.",
+    });
+  }
+  const ledgerAlertTitle =
+    hasReplaceMakeupLedger && heldSummary.hasHeld
+      ? "보강 원장 집계 제한 및 적용 보류 안내 (확정 실제 시수 아님)"
+      : hasReplaceMakeupLedger
+        ? "수업 대체형 보강 원장 집계 제한 안내 (확정 실제 시수 아님)"
+        : "적용 보류 보강 안내 (원장 집계 제외)";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -127,8 +175,12 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
             <div style={{ fontSize: 20, fontWeight: 700 }}>{summary.totalTargetHours || 0}시간</div>
           </div>
           <div className="card" style={{ padding: 12, background: "#edf2ff" }}>
-            <div style={{ fontSize: 11.5, color: "#364fc7" }}>예상 실제 확보 시수</div>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "#364fc7" }}>{summary.totalActualHours || 0}시간</div>
+            <div style={{ fontSize: 11.5, color: "#364fc7" }}>
+              예상 확보 시수 {hasReplaceMakeupLedger ? "(참고 · 미확정)" : ""}
+            </div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#364fc7", fontVariantNumeric: "tabular-nums" }}>
+              {summary.totalActualHours || 0}시간
+            </div>
           </div>
           <div className="card" style={{ padding: 12, background: "#fff5f5" }}>
             <div style={{ fontSize: 11.5, color: "#c92a2a" }}>부족(미보충) 시수</div>
@@ -148,12 +200,101 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
         </div>
       </div>
 
+      {ledgerAlertItems.length > 0 && (
+        <AlertBox
+          tone="amber"
+          title={ledgerAlertTitle}
+          items={ledgerAlertItems}
+        />
+      )}
+
+      {heldItems.length > 0 && (
+        <FoldCard
+          defaultOpen
+          title="적용 보류 보강 목록 (시간표 미반영 · 집계 제외)"
+          subtitle="승인 기록은 보존되지만 실제 주차 시간표에 적용되지 않아 실제 실시·확정 시수에 포함되지 않습니다."
+          badge={`보류 ${heldItems.length}건`}
+        >
+          <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #fecaca", borderRadius: 8 }}>
+            <table className="table" style={{ margin: 0 }}>
+              <thead>
+                <tr>
+                  <th>일자 · 교시 · 학급</th>
+                  <th>보강 유형</th>
+                  <th>보강 내용 (미반영)</th>
+                  <th>상태</th>
+                </tr>
+              </thead>
+              <tbody>
+                {heldItems.map(({ id, request, isReplace }) => {
+                  const mr = isReplace ? formatMakeupReplaceSummary(request, teachersMap) : null;
+                  const tgt = request?.targetCell || {};
+                  const src = request?.sourceCell || {};
+                  const dateLabel = request?.targetDate || request?.sourceDate || "-";
+                  const dayLabel = DAYS[tgt.dayOfWeek || src.dayOfWeek] || "-";
+                  const periodLabel = tgt.period || src.period ? `${tgt.period || src.period}교시` : "-";
+                  const classLabel = tgt.className || src.className ? `${tgt.className || src.className}반` : "-";
+                  return (
+                    <tr key={id} style={{ background: "#fff5f5", color: "#64748b" }}>
+                      <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                        {request ? (
+                          <><b>{dateLabel}</b> ({dayLabel}) {periodLabel} · {classLabel}</>
+                        ) : (
+                          <span>요청 ID: {id}</span>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <span className="badge badge-gray">{isReplace ? "수업 대체 보강" : "보강"}</span>
+                      </td>
+                      <td>
+                        <div style={{ textDecoration: "line-through", color: "#64748b" }}>
+                          {isReplace
+                            ? `${mr.donorSubject}(${mr.donorTeacherNames}) → ${mr.makeupSubject}(${mr.makeupTeacherNames})`
+                            : request
+                              ? `${tgt.subject || src.subject || "-"} (${teachersMap[tgt.teacherId]?.name || request.partnerName || "-"})`
+                              : `보강 요청 ${id}`}
+                        </div>
+                        <div style={{ fontSize: 11, color: "#c92a2a", marginTop: 2, display: "flex", alignItems: "center", gap: 4 }}>
+                          <AlertTriangle size={11} /> 실제 시간표 미반영 · 보충/예정/실시 집계 제외
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <span className="badge badge-red">적용 보류 (미반영)</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </FoldCard>
+      )}
+
       <div className="card">
         <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>학급 · 과목별 학기 시수 확보 현황</h3>
         <div style={{ maxHeight: 280, overflowY: "auto" }}>
           <table className="table">
             <thead>
-              <tr><th>학급</th><th>과목</th><th>담당</th><th>주당</th><th>학기목표</th><th>행사/결손</th><th>보충</th><th>실확보</th><th>달성률</th><th>상태</th></tr>
+              <tr>
+                <th>학급</th>
+                <th>과목</th>
+                <th>담당</th>
+                <th>주당</th>
+                <th>학기목표</th>
+                <th>행사/결손</th>
+                <th>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    보충
+                    <HelpTip
+                      label="보충 시수 집계 기준"
+                      text="실제 주차 시간표에 반영된 보강·교환만 보충 시수에 더해집니다. 적용 보류(미반영) 보강과 내어준 수업 참고값은 보충·실확보 시수에 반영되지 않습니다."
+                    />
+                  </span>
+                </th>
+                <th>실확보</th>
+                <th>달성률</th>
+                <th>상태</th>
+              </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -164,7 +305,23 @@ export default function SemesterLedgerPanel({ serverUrl, user, schoolConfig = nu
                   <td>{r.weeklyHours}</td>
                   <td>{r.targetHours}</td>
                   <td style={{ color: r.blockedHours > 0 ? "#c92a2a" : "#64748b" }}>{r.blockedHours}</td>
-                  <td style={{ color: r.addedHours > 0 ? "#087f5b" : "#64748b" }}>{r.addedHours}</td>
+                  <td style={{ color: r.addedHours > 0 ? "#087f5b" : "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                    {r.addedHours}
+                    {((r.donatedPlannedHours || 0) > 0 || (r.donatedDoneHours || 0) > 0) && (
+                      <div style={{ marginTop: 2 }}>
+                        <span className="badge badge-amber" style={{ fontSize: 10.5 }}>
+                          내어줌 참고(미차감): 예정 {r.donatedPlannedHours || 0} · 실시 {r.donatedDoneHours || 0}
+                        </span>
+                      </div>
+                    )}
+                    {(r.heldMakeupHours || 0) > 0 && (
+                      <div style={{ marginTop: 2 }}>
+                        <span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
+                          적용 보류(미반영) {r.heldMakeupHours}건
+                        </span>
+                      </div>
+                    )}
+                  </td>
                   <td><b>{r.actualHours}</b></td>
                   <td>{r.achievedPct}%</td>
                   <td>

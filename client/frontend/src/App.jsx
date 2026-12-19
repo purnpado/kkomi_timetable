@@ -250,6 +250,7 @@ export default function App() {
           requestId, approve, rejectReason,
           forceApprove: Boolean(opts.forceApprove), forceApproveReason: opts.forceApproveReason || "",
           ...(approve && opts.creditMode ? { creditMode: opts.creditMode, creditReason: opts.creditReason || "" } : {}),
+          ...(approve && opts.donorSurplusConfirmed ? { donorSurplusConfirmed: true, donorSurplusNote: opts.donorSurplusNote || "" } : {}),
         }),
       });
       pushToast(approve ? "서버 최종 반영 완료" : "요청 반려", "변경 내역이 마스터 DB에 처리되었습니다.");

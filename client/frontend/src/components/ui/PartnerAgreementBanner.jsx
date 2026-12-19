@@ -1,5 +1,10 @@
 import React, { useState } from "react";
 import { ArrowRight, Check, Handshake, X } from "lucide-react";
+import {
+  collectCellTeacherIds,
+  formatMakeupReplaceSummary,
+  isMakeupReplaceRequest,
+} from "../../features/timetable/makeupReplaceUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 
@@ -26,6 +31,10 @@ export function getRequestParticipants(req, teachersMap = {}) {
 
   (req.chainSteps || []).forEach((st) => add(st.teacherId, st.teacherName));
   add(req.partnerId, req.partnerName);
+  if (isMakeupReplaceRequest(req)) {
+    collectCellTeacherIds(req.targetCell).forEach((id) => add(id, ""));
+    collectCellTeacherIds(req.sourceCell).forEach((id) => add(id, ""));
+  }
   return list;
 }
 
@@ -76,6 +85,17 @@ export default function PartnerAgreementBanner({
         );
       }
       return <span>{steps.length}단계 연쇄 교환 ({r.sourceCell?.className}반 {r.sourceCell?.subject})</span>;
+    }
+    if (isMakeupReplaceRequest(r)) {
+      const info = formatMakeupReplaceSummary(r, teachersMap);
+      return (
+        <span>
+          <b>{info.className}반 {DAYS[info.dayOfWeek] || ""}{info.period}교시</b>{" "}
+          원수업 {info.donorSubject}({info.donorTeacherNames}){" "}
+          <ArrowRight size={11} style={{ verticalAlign: "middle" }} />{" "}
+          <b>보강 {info.makeupSubject}({info.makeupTeacherNames})</b>
+        </span>
+      );
     }
     const src = r.sourceCell || {};
     const tgt = r.targetCell || {};
@@ -130,7 +150,10 @@ export default function PartnerAgreementBanner({
                     {(r.chainSteps || []).length >= 2 && (
                       <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
                     )}
-                    <b>{r.requesterName} 선생님의 수업교환 요청</b>
+                    {isMakeupReplaceRequest(r) && (
+                      <span className="badge badge-blue">수업 대체 보강</span>
+                    )}
+                    <b>{r.requesterName} 선생님의 {isMakeupReplaceRequest(r) ? "수업 대체형 보강 요청" : "수업교환 요청"}</b>
                     {participants.length > 1 && (
                       <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
                         동의 {agreedCount}/{participants.length}명
@@ -200,8 +223,11 @@ export default function PartnerAgreementBanner({
             {(r.chainSteps || []).length >= 2 && (
               <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
             )}
+            {isMakeupReplaceRequest(r) && (
+              <span className="badge badge-blue">수업 대체 보강</span>
+            )}
             <span>
-              <b>{r.requesterName} 선생님의 수업교환 요청</b> · {renderSummary(r)}
+              <b>{r.requesterName} 선생님의 {isMakeupReplaceRequest(r) ? "수업 대체형 보강 요청" : "수업교환 요청"}</b> · {renderSummary(r)}
             </span>
           </div>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
