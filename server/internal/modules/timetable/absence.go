@@ -230,7 +230,9 @@ func (s *Service) ApplyAbsenceResolutions(req protocol.AbsenceApplyRequest, revi
 			reqType = "CROSS_WEEK_SWAP"
 			tgtCell = it.TargetCell
 		}
-		submitted, err := s.SubmitRequest(protocol.TimetableChangeRequest{
+		// 일과계(canApprove)는 기존처럼 대강 교사 확인 완료로 등록하고, 일반 교사 일괄 등록은 대강·교환 교사의 실제 동의를 받도록
+		// 일반 교사 신청 경로(SubmitRequestAs isAdmin=false)로 보냅니다(동의 값은 request_submit_guard.go에서 비움).
+		submitted, err := s.SubmitRequestAs(protocol.TimetableChangeRequest{
 			RequestType:   reqType,
 			Scope:         "DATE_ONLY",
 			SourceDate:    it.SourceDate,
@@ -239,11 +241,11 @@ func (s *Service) ApplyAbsenceResolutions(req protocol.AbsenceApplyRequest, revi
 			RequesterName: req.RequesterName,
 			PartnerID:     it.PartnerID,
 			PartnerName:   it.PartnerName,
-			PartnerAgreed: true,
+			PartnerAgreed: canApprove,
 			SourceCell:    it.SourceCell,
 			TargetCell:    tgtCell,
 			Reason:        it.Reason,
-		})
+		}, canApprove)
 		if err != nil {
 			return results, err
 		}

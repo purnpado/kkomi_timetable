@@ -266,13 +266,18 @@ func (a *ServerApp) handleAbsenceApply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	canAutoApprove := auth.HasRole(actor, protocol.RoleTimetableAdmin)
+	// 일반 교사는 본인 결근 대책만 등록합니다(수업 변경 신청 API와 같이 신청자를 로그인 교사로 고정).
+	// 대강·교환 교사의 동의는 각 교사가 직접 해야 하며 일괄 등록이 대신 동의 처리하지 않습니다(absence.go).
+	if !canAutoApprove {
+		req.RequesterID, req.RequesterName, req.AutoApprove = actor.ID, actor.Name, false
+	}
 	if req.RequesterID == "" {
 		req.RequesterID = actor.ID
 	}
 	if req.RequesterName == "" {
 		req.RequesterName = actor.Name
 	}
-	canAutoApprove := auth.HasRole(actor, protocol.RoleTimetableAdmin)
 	res, err := a.Timetable.ApplyAbsenceResolutions(req, actor.Name, canAutoApprove)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

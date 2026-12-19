@@ -10,72 +10,16 @@ import {
   getRescheduleOriginalSummary,
   isRescheduleMakeupRequest,
 } from "../../features/timetable/makeupRescheduleUtils";
+import {
+  formatRequestCellTeachers,
+  getPendingAgreementsForUser,
+  getRequestParticipants,
+  isRequestAllParticipantsAgreed,
+} from "../../features/timetable/agreementUiUtils";
+
+export { getRequestParticipants, isRequestAllParticipantsAgreed, getPendingAgreementsForUser };
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
-
-// getRequestParticipants는 요청자 본인을 제외한 참여 교사 목록([{ id, name, agreed }])을 반환합니다.
-// 서버 CollectParticipantTeacherIDs + rescheduleParticipantIDs 계약과 일치합니다.
-export function getRequestParticipants(req, teachersMap = {}) {
-  if (!req) return [];
-  const reqId = String(req.requesterId || "").trim();
-  const seen = new Set();
-  const list = [];
-  const agreements = req.partnerAgreements || null;
-  const isReschedule = isRescheduleMakeupRequest(req);
-
-  const add = (id, fallbackName) => {
-    const trimmed = String(id || "").trim();
-    if (!trimmed || trimmed === reqId || seen.has(trimmed)) return;
-    seen.add(trimmed);
-    const hasEntry = Boolean(agreements && Object.prototype.hasOwnProperty.call(agreements, trimmed));
-    const agreed = hasEntry
-      ? Boolean(agreements[trimmed])
-      : isReschedule
-        ? false
-        : Boolean(req.partnerAgreed);
-    list.push({
-      id: trimmed,
-      name: teachersMap[trimmed]?.name || fallbackName || trimmed,
-      agreed,
-    });
-  };
-
-  (req.chainSteps || []).forEach((st) => add(st.teacherId, st.teacherName));
-  add(req.partnerId, req.partnerName);
-  if (isMakeupReplaceRequest(req)) {
-    collectCellTeacherIds(req.targetCell).forEach((id) => add(id, ""));
-    collectCellTeacherIds(req.sourceCell).forEach((id) => add(id, ""));
-  }
-  if (isReschedule) {
-    collectCellTeacherIds(req.targetCell).forEach((id) => add(id, ""));
-    collectCellTeacherIds(req.rescheduleRecord?.originalTargetCell).forEach((id) => add(id, ""));
-  }
-  return list;
-}
-
-// isRequestAllParticipantsAgreed는 서버 participantsAllAgreed 계약에 맞춰 참여 교사 전원 동의 여부를 반환합니다.
-// 보강 재편성은 참여 교사마다 개별 동의 기록(partnerAgreements[id]=true)이 모두 있어야 합니다.
-export function isRequestAllParticipantsAgreed(req, participants = null) {
-  if (!req) return false;
-  const list = Array.isArray(participants) ? participants : getRequestParticipants(req);
-  if (list.length === 0) return Boolean(req.partnerAgreed);
-  if (!req.partnerAgreed) return false;
-  if (isRescheduleMakeupRequest(req)) {
-    return list.every((p) => p.agreed);
-  }
-  return true;
-}
-
-// getPendingAgreementsForUser는 현재 로그인한 교사가 아직 동의하지 않은 대기열(STAGING) 요청 목록을 반환합니다.
-export function getPendingAgreementsForUser(requests = [], userId = "") {
-  if (!userId) return [];
-  return (requests || []).filter((r) => {
-    if (r.status !== "STAGING" || r.requesterId === userId) return false;
-    const participants = getRequestParticipants(r);
-    const mine = participants.find((p) => p.id === userId);
-    return Boolean(mine && !mine.agreed);
-  });
-}
 
 // PartnerAgreementBanner는 상대(참여) 교사 로그인 시 상단 또는 대시보드에서
 // 수업교환·연쇄교환 요청을 원클릭으로 [동의] 또는 [거절]할 수 있게 노출하는 알림 배너입니다.
@@ -139,9 +83,14 @@ export default function PartnerAgreementBanner({
     }
     const src = r.sourceCell || {};
     const tgt = r.targetCell || {};
+    const srcTeacherIds = collectCellTeacherIds(src);
+    const showSrcTeachers =
+      srcTeacherIds.length > 1 || (srcTeacherIds.length === 1 && srcTeacherIds[0] !== String(r.requesterId || "").trim());
+    const srcTeacherLabel = showSrcTeachers ? formatRequestCellTeachers(src, teachersMap, "") : "";
     return (
       <span>
-        <b>{src.className}반 {src.subject}</b> ({DAYS[src.dayOfWeek] || ""}{src.period}교시
+        <b>{src.className}반 {src.subject}</b>
+        {srcTeacherLabel ? `(${srcTeacherLabel})` : ""} ({DAYS[src.dayOfWeek] || ""}{src.period}교시
         {tgt.dayOfWeek && tgt.period && (tgt.dayOfWeek !== src.dayOfWeek || tgt.period !== src.period) ? (
           <>
             {" "}

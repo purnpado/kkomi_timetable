@@ -1,4 +1,4 @@
-import { getAuthToken, getWorkspaceMode, triggerUnauthorized } from "./eventStore";
+import { getAuthToken, getDefaultServerUrl, getWorkspaceMode, triggerUnauthorized } from "./eventStore";
 
 function parseFileNameFromDisposition(headerValue, fallbackName) {
   if (!headerValue) return fallbackName;
@@ -20,7 +20,7 @@ function parseFileNameFromDisposition(headerValue, fallbackName) {
 // downloadAuthenticatedFile은 Authorization Bearer 토큰을 포함해 서버에서 파일을 내려받아
 // 브라우저와 Wails WebView 양쪽 모두에서 안전하게 저장하거나 인쇄 탭을 엽니다.
 export async function downloadAuthenticatedFile(serverUrl, path, fallbackName, { openInTab = false } = {}) {
-  const base = (serverUrl || "http://127.0.0.1:18090").replace(/\/+$/, "");
+  const base = (serverUrl || getDefaultServerUrl()).replace(/\/+$/, "");
   const headers = {};
   const token = getAuthToken();
   if (token) {

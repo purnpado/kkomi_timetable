@@ -277,6 +277,7 @@ type TimetableChangeRequest struct {
 	PartnerAgreements map[string]bool `json:"partnerAgreements,omitempty"`   // 참여 교사별 개별 동의 상태 (teacherId -> agreed)
 	AgreementNote     string          `json:"agreementNote,omitempty"`     // 사전 합의/동의 메모
 	PartnerAgreedAt   string          `json:"partnerAgreedAt,omitempty"`   // 상대 교사 전원 동의 완료 시각
+	VerifiedParticipantIDs []string `json:"verifiedParticipantIds,omitempty"` // 서버가 실제 시간표에서 확인한 원수업·교환 수업 교사(협력 교사 포함, 서버 관리, request_participants.go)
 	AutoApprove     bool            `json:"autoApprove,omitempty"`     // 일과계·교무부장 즉시 반영 요청 플래그
 	SourceCell      TimetableCell   `json:"sourceCell"`                // 변경 전 셀
 	TargetCell    TimetableCell   `json:"targetCell"`           // 변경 후/대상 셀

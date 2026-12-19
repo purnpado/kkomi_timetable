@@ -26,6 +26,13 @@ func CollectParticipantTeacherIDs(req protocol.TimetableChangeRequest) []string 
 		add(st.TeacherID)
 	}
 	add(req.PartnerID)
+	// 원수업 참여 교사: 서버가 실제 시간표에서 확인한 교사와, 신청 자료의 원수업·교환 수업 교사(기존 자료·실제 수업을 못 찾은 경우 대비)
+	for _, id := range req.VerifiedParticipantIDs {
+		add(id)
+	}
+	for _, id := range lessonTeachersFromRequest(req) {
+		add(id)
+	}
 	// 수업 대체형 보강: 보강 교사와 수업을 내어주는 원수업 교사(협력 교사 포함) 전원이 동의 대상
 	if IsMakeupReplaceRequest(req) {
 		for _, id := range append(protocol.AllCellTeachers(req.TargetCell), protocol.AllCellTeachers(req.SourceCell)...) {
@@ -40,12 +47,13 @@ func CollectParticipantTeacherIDs(req protocol.TimetableChangeRequest) []string 
 }
 
 // participantsAllAgreed는 승인 시 참여 교사 전원 동의 여부입니다.
-// 보강 재편성은 참여 교사마다 개별 동의 기록이 있어야 합니다(전체 표시만 믿지 않음).
+// 개별 동의 기록(PartnerAgreements)이 있으면 참여 교사마다 동의 기록이 있어야 합니다(기록에 없는 새 참여 교사는 미동의).
+// 개별 기록이 전혀 없는 기존 자료만 전체 표시(PartnerAgreed)를 따릅니다. 보강 재편성은 개별 기록이 반드시 있어야 합니다.
 func participantsAllAgreed(req protocol.TimetableChangeRequest, participants []string) bool {
 	if !req.PartnerAgreed {
 		return false
 	}
-	if !isRescheduleRequest(req) {
+	if len(req.PartnerAgreements) == 0 && !isRescheduleRequest(req) {
 		return true
 	}
 	for _, pid := range participants {
@@ -66,19 +74,10 @@ func normalizeRequestAgreements(req *protocol.TimetableChangeRequest) {
 		}
 		return
 	}
-	if req.PartnerAgreements == nil {
-		req.PartnerAgreements = make(map[string]bool, len(participants))
-	}
-	// 기존 단일 PartnerAgreed=true 요청(일과계 즉시 반영·기존 클라이언트 호환)은 맵이 비어 있을 때 전원 동의로 초기화
-	seedAllTrue := req.PartnerAgreed && len(req.PartnerAgreements) == 0
+	fillAgreementMap(req, participants)
 	allAgreed := true
 	for _, pid := range participants {
-		val, exists := req.PartnerAgreements[pid]
-		if !exists {
-			val = seedAllTrue
-			req.PartnerAgreements[pid] = val
-		}
-		if !val {
+		if !req.PartnerAgreements[pid] {
 			allAgreed = false
 		}
 	}
@@ -89,6 +88,21 @@ func normalizeRequestAgreements(req *protocol.TimetableChangeRequest) {
 		}
 	} else {
 		req.PartnerAgreedAt = ""
+	}
+}
+
+// fillAgreementMap은 개별 동의 맵에 없는 참여 교사를 채웁니다.
+// 맵이 비어 있는 단일 PartnerAgreed=true 요청(일과계 즉시 반영·기존 클라이언트 호환)은 전원 동의로 초기화하고,
+// 이미 개별 기록이 있는 요청에 새로 생긴 참여 교사(예: 원수업 교사 확인으로 추가)는 미동의로 시작합니다.
+func fillAgreementMap(req *protocol.TimetableChangeRequest, participants []string) {
+	seed := req.PartnerAgreed && len(req.PartnerAgreements) == 0
+	if req.PartnerAgreements == nil {
+		req.PartnerAgreements = make(map[string]bool, len(participants))
+	}
+	for _, pid := range participants {
+		if _, exists := req.PartnerAgreements[pid]; !exists {
+			req.PartnerAgreements[pid] = seed
+		}
 	}
 }
 
@@ -122,14 +136,7 @@ func (s *Service) RespondAgreement(requestID, actorID, actorName string, agreed,
 			return fmt.Errorf("지정된 상대 교사(%s) 또는 관리자만 합의 동의 처리를 할 수 있습니다", loaded.PartnerName)
 		}
 
-		if loaded.PartnerAgreements == nil {
-			loaded.PartnerAgreements = make(map[string]bool, len(participants))
-		}
-		for _, pid := range participants {
-			if _, exists := loaded.PartnerAgreements[pid]; !exists {
-				loaded.PartnerAgreements[pid] = loaded.PartnerAgreed
-			}
-		}
+		fillAgreementMap(loaded, participants)
 
 		now := time.Now().Format("2006-01-02 15:04:05")
 		trimmedNote := strings.TrimSpace(note)

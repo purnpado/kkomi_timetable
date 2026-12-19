@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { CalendarDays, Info, KeyRound, RefreshCw, Server, ShieldCheck, UserCheck } from "lucide-react";
-import { apiFetch, connectDesktopBridge, setAuthToken } from "../../events/eventStore";
+import { apiFetch, connectDesktopBridge, getDefaultServerUrl, setAuthToken } from "../../events/eventStore";
 import AppTooltip from "../../components/ui/AppTooltip";
 
 // LoginView는 교무실 공용 서버 연결 및 [과목·성명 간편 선택 / 직접 입력(동명이인 구분)] 로그인을 제공합니다.
 export default function LoginView({ initialServerUrl, onLoginSuccess }) {
-  const [serverUrl, setServerUrl] = useState(initialServerUrl || "http://127.0.0.1:18090");
+  const [serverUrl, setServerUrl] = useState(() => initialServerUrl || getDefaultServerUrl());
   const [loginMode, setLoginMode] = useState(() => localStorage.getItem("kkomi_last_login_mode") || "select"); // "select" | "manual"
   const [directory, setDirectory] = useState([]);
   const [dirStatus, setDirStatus] = useState("");

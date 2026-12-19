@@ -110,7 +110,7 @@ func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin b
 	if req.CreatedAt == "" {
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
-	normalizeRequestAgreements(&req)
+	// 실제 원수업 참여 교사 확인과 동의 맵 정규화는 저장 트랜잭션 안에서 합니다(request_submit_guard.go)
 	if err := s.saveNewRequest(&req, isAdmin); err != nil {
 		return req, err
 	}
@@ -236,17 +236,9 @@ func (s *Service) CommitRequestReschedule(requestID, reviewerID, reviewerName st
 		if lErr := confirmDonorSurplus(loaded, surplus, reviewerID, reviewerName, loaded.CommittedAt); lErr != nil {
 			return lErr
 		}
-		participants := CollectParticipantTeacherIDs(*loaded)
-		if len(participants) > 0 && !participantsAllAgreed(*loaded, participants) {
-			if !forceApprove {
-				return fmt.Errorf("참여 교사 전원의 동의가 완료되지 않아 확정할 수 없습니다 (예외 확정이 필요하면 사유를 입력해 주세요)")
-			}
-			trimmedForceReason := strings.TrimSpace(forceApproveReason)
-			if trimmedForceReason == "" {
-				return fmt.Errorf("미동의 예외 확정 시에는 사유를 반드시 입력해야 합니다")
-			}
-			loaded.ForceApproved = true
-			loaded.ForceApproveReason = trimmedForceReason
+		// 원수업 참여 교사 재확인 + 전원 동의 검증(미동의는 사유 있는 예외 확정만, request_participants.go)
+		if aErr := checkParticipantAgreementTx(tx, loaded, forceApprove, forceApproveReason); aErr != nil {
+			return aErr
 		}
 
 		// 보강(MAKEUP_CLASS)은 범위(Scope) 값과 관계없이 정규 시간표를 영구 변경하지 않음(주차 시간표에만 표시)

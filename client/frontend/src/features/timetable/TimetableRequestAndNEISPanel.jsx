@@ -1,25 +1,30 @@
 import React, { useMemo, useState } from "react";
-import { Check, CheckSquare, Handshake, PlusCircle, Trash2, X } from "lucide-react";
+import { CheckSquare, PlusCircle } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
-import { getRequestParticipants, isRequestAllParticipantsAgreed } from "../../components/ui/PartnerAgreementBanner";
+import { getRequestParticipants } from "../../components/ui/PartnerAgreementBanner";
 import ConfirmDialog from "../../components/ui/ConfirmDialog";
+import { HelpTip } from "../../components/ui/SmartVisualKit";
 import SubstitutionCreditSelector from "./SubstitutionCreditSelector";
 import SubstitutionCreditListCard from "./SubstitutionCreditListCard";
 import MakeupReplaceRequestCard from "./MakeupReplaceRequestCard";
 import ApprovedMakeupReplaceListCard from "./ApprovedMakeupReplaceListCard";
 import MakeupNotHeldListCard from "./MakeupNotHeldListCard";
+import StagingAgreementQueueCard from "./StagingAgreementQueueCard";
 import NeisHelperCard from "./NeisHelperCard";
 import {
   buildHeldMakeupIdSet,
-  formatMakeupReplaceSummary,
   isHeldMakeupRequest,
   isMakeupReplaceRequest,
 } from "./makeupReplaceUtils";
+import { isRescheduleMakeupRequest } from "./makeupRescheduleUtils";
 import {
-  getRescheduleNextSummary,
-  getRescheduleOriginalSummary,
-  isRescheduleMakeupRequest,
-} from "./makeupRescheduleUtils";
+  AGREEMENT_FLOW_HELP_TEXT,
+  AGREEMENT_MEMO_HELPER,
+  AGREEMENT_MEMO_PLACEHOLDER,
+  buildAgreementRespondPayload,
+  buildManualTimetableRequestPayload,
+  getManualRequestAgreementState,
+} from "./agreementUiUtils";
 import {
   autoSameSubjectSubstitution,
   CREDIT_MODE_DEFAULT,
@@ -60,7 +65,6 @@ export default function TimetableRequestAndNEISPanel({
   onRefresh,
   onNotify,
 }) {
-  const [partnerAgreed, setPartnerAgreed] = useState(false);
   const [agreementNote, setAgreementNote] = useState("");
   const [instantApply, setInstantApply] = useState(false);
   const [creditMode, setCreditMode] = useState(CREDIT_MODE_DEFAULT);
@@ -84,6 +88,13 @@ export default function TimetableRequestAndNEISPanel({
     ? validateSubstitutionCreditInput({ mode: creditMode, reason: creditReason, defaultCredited: instantSubDefaultCredited, stage: CREDIT_STAGE_APPROVAL })
     : { valid: true };
 
+  const manualAgreeState = getManualRequestAgreementState({
+    isAdmin,
+    instantApply,
+    requesterId: user?.id,
+    partnerId,
+  });
+
   const handleManualSubmit = async (e) => {
     e.preventDefault();
     const src = selectedSrcCell;
@@ -93,34 +104,32 @@ export default function TimetableRequestAndNEISPanel({
     try {
       await apiFetch(serverUrl, "/api/timetable/requests", user.id, {
         method: "POST",
-        body: JSON.stringify({
-          requestType: reqType,
-          scope: effectiveScope,
-          sourceDate: effectiveTargetDate,
-          targetDate: effectiveTargetDate,
-          requesterId: user.id,
-          requesterName: user.name,
-          partnerId,
-          partnerName: teachersMap[partnerId]?.name || partnerId,
-          partnerAgreed: instant ? true : partnerAgreed,
-          agreementNote: agreementNote.trim(),
-          autoApprove: instant,
-          sourceCell: src,
-          targetCell: { ...src, teacherId: partnerId },
-          reason,
-          ...(isInstantSub ? { creditMode, creditReason: creditReason.trim() } : {}),
-        }),
+        body: JSON.stringify(
+          buildManualTimetableRequestPayload({
+            reqType,
+            scope: effectiveScope,
+            targetDate: effectiveTargetDate,
+            user,
+            partnerId,
+            partnerName: teachersMap[partnerId]?.name || partnerId,
+            agreementNote,
+            sourceCell: src,
+            reason,
+            isAdmin,
+            instantApply,
+            isInstantSub,
+            creditMode,
+            creditReason,
+          })
+        ),
       });
       onNotify(
         instant ? "시간표 즉시 반영 완료" : "수업 변경 신청 완료",
         instant
           ? "일과계 즉시 반영으로 처리되었습니다."
-          : partnerAgreed
-            ? "담당교사의 승인 대기열로 전달되었습니다."
-            : "상대 교사 동의 대기 상태로 등록되었습니다. 상대 교사 화면에 원클릭 동의 배너가 표시됩니다."
+          : "상대 교사 동의 대기 상태로 등록되었습니다. 상대 교사 화면에 동의 알림이 표시됩니다."
       );
       setAgreementNote("");
-      setPartnerAgreed(false);
       setCreditMode(CREDIT_MODE_DEFAULT);
       setCreditReason("");
       onRefresh();
@@ -137,16 +146,18 @@ export default function TimetableRequestAndNEISPanel({
     try {
       await apiFetch(serverUrl, "/api/timetable/requests/agree", user.id, {
         method: "POST",
-        body: JSON.stringify({
-          requestId: reqItem.id,
-          agreed: agreedVal,
-          decline,
-          note: decline ? `${user.name} 요청 거절` : `${user.name} ${agreedVal ? "사전 합의 동의" : "동의 보류"}`,
-        }),
+        body: JSON.stringify(
+          buildAgreementRespondPayload({
+            requestId: reqItem.id,
+            userName: user.name,
+            agreed: agreedVal,
+            decline,
+          })
+        ),
       });
       onNotify(
-        decline ? "수업교환 요청 거절" : "사전 합의 상태 변경",
-        decline ? "요청이 거절(반려) 처리되었습니다." : agreedVal ? "상대 교사 합의 동의가 기록되었습니다." : "합의 동의가 취소되었습니다."
+        decline ? "수업교환 요청 거절" : agreedVal ? "수업교환 동의 완료" : "내 동의 취소 완료",
+        decline ? "요청이 거절(반려) 처리되었습니다." : agreedVal ? "상대 교사 직접 동의가 기록되었습니다." : "내 동의가 취소되어 동의 대기 상태로 전환되었습니다."
       );
       onRefresh();
     } catch (err) {
@@ -302,12 +313,24 @@ export default function TimetableRequestAndNEISPanel({
                 <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="신청 사유" />
               </div>
 
-              <div className="grid-2">
-                <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <input type="checkbox" checked={partnerAgreed} onChange={(e) => setPartnerAgreed(e.target.checked)} />
-                  구두 사전 합의 완료 (미체크 시 상대 교사에게 동의 요청 발송)
-                </label>
-                <input className="input" value={agreementNote} onChange={(e) => setAgreementNote(e.target.value)} placeholder="합의 메모 (선택, 예: 쉬는 시간 구두 합의)" />
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 12 }}>
+                  <span className={`badge badge-${manualAgreeState.tone}`}>{manualAgreeState.badge}</span>
+                  <span style={{ color: "#334155", fontWeight: 600 }}>{manualAgreeState.summary}</span>
+                  <HelpTip label="동의 절차 안내" text={AGREEMENT_FLOW_HELP_TEXT} />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span className="badge badge-gray">참고 메모</span>
+                    <span style={{ fontSize: 11.5, color: "#64748b" }}>{AGREEMENT_MEMO_HELPER}</span>
+                  </div>
+                  <input
+                    className="input"
+                    value={agreementNote}
+                    onChange={(e) => setAgreementNote(e.target.value)}
+                    placeholder={AGREEMENT_MEMO_PLACEHOLDER}
+                  />
+                </div>
               </div>
 
               {isInstantSub && (
@@ -342,107 +365,16 @@ export default function TimetableRequestAndNEISPanel({
         {showNeis && neisCard}
       </div>
 
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6 }}>
-            <Handshake size={15} color="#3b5bdb" /> 대기 중인 수업 변경 · 참여 교사 동의 현황 ({stagingToConfirm.length}건)
-          </h3>
-        </div>
-        {stagingToConfirm.length === 0 ? (
-          <div style={{ fontSize: 13, color: "#64748b" }}>현재 승인 대기 중인 수업교환·결보강 요청이 없습니다.</div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {stagingToConfirm.map((r) => {
-              const participants = getRequestParticipants(r, teachersMap);
-              const allAgreed = isRequestAllParticipantsAgreed(r, participants);
-              const myParticipant = participants.find((p) => p.id === user.id);
-              const canAct = Boolean(isAdmin || myParticipant);
-              const canCancel = Boolean(isAdmin || r.requesterId === user.id);
-              const isMakeupReplace = isMakeupReplaceRequest(r);
-              const isReschedule = isRescheduleMakeupRequest(r);
-              const mrInfo = isMakeupReplace ? formatMakeupReplaceSummary(r, teachersMap) : null;
-              const rsOrig = isReschedule ? getRescheduleOriginalSummary(r, requests, teachersMap) : null;
-              const rsNext = isReschedule ? getRescheduleNextSummary(r, teachersMap) : null;
-              return (
-                <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <span className={`badge ${r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? "badge-blue" : "badge-amber"}`}>
-                        {r.scope === "DATE_ONLY" || r.requestType === "CROSS_WEEK_SWAP" ? `일회성(${r.targetDate || "해당 주"})` : "정규"}
-                      </span>
-                      {(r.chainSteps || []).length >= 2 && (
-                        <span className="badge badge-amber">{r.chainSteps.length}단계 연쇄</span>
-                      )}
-                      {isReschedule && (
-                        <>
-                          <span className="badge badge-blue">보강 재편성</span>
-                          <span className="badge badge-amber">기존 보강 유지 중</span>
-                        </>
-                      )}
-                      {isMakeupReplace && (
-                        <>
-                          <span className="badge badge-blue">수업 대체 보강</span>
-                          <span className="badge badge-amber">여유 수동확인 필요</span>
-                        </>
-                      )}
-                      {isReschedule ? (
-                        <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                          기존 {rsOrig.date || "-"} {rsOrig.period}교시({rsOrig.makeupTeacherNames}) → <b>새 {rsNext.date || "-"} {rsNext.period}교시 {rsNext.className}반 {rsNext.subject}</b>({rsNext.makeupTeacherNames})
-                          {rsNext.isReplace ? ` · 원수업 ${rsNext.donorSubject}(${rsNext.donorTeacherNames}) 대체` : ""}
-                        </span>
-                      ) : isMakeupReplace ? (
-                        <span>
-                          <b>{mrInfo.className}반 {mrInfo.period}교시</b>{" "}
-                          원수업 {mrInfo.donorSubject}({mrInfo.donorTeacherNames}) → <b>보강 {mrInfo.makeupSubject}({mrInfo.makeupTeacherNames})</b>
-                        </span>
-                      ) : (
-                        <>
-                          <b>{r.requesterName}</b> ↔ <b>{r.partnerName}</b> ({r.sourceCell?.className} {r.sourceCell?.period}교시 {r.sourceCell?.subject})
-                        </>
-                      )}
-                      <span style={{ color: "#64748b" }}>{r.agreementNote || r.reason}</span>
-                    </div>
-                    {participants.length > 0 && (
-                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-                        {participants.map((p) => (
-                          <span key={p.id} className={`badge ${p.agreed ? "badge-green" : "badge-red"}`}>
-                            {p.name}: {p.agreed ? "동의 완료" : "동의 대기"}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span className={`badge ${allAgreed ? "badge-green" : "badge-red"}`}>
-                      {allAgreed ? "전원 합의 완료" : "동의 대기 중"}
-                    </span>
-                    {canAct && myParticipant && !myParticipant.agreed && (
-                      <>
-                        <button type="button" className="btn btn-sm btn-green" onClick={() => handleAgreeAction(r, true, false)}>
-                          <Check size={12} /> 동의
-                        </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleAgreeAction(r, false, true)}>
-                          <X size={12} /> 거절
-                        </button>
-                      </>
-                    )}
-                    {canAct && (!myParticipant || myParticipant.agreed) && (
-                      <button type="button" className="btn btn-sm" onClick={() => handleAgreeAction(r, !allAgreed, false)}>
-                        <Check size={12} /> {allAgreed ? "합의 취소" : "전원 동의 확인"}
-                      </button>
-                    )}
-                    {canCancel && (
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => setCancelTarget(r)}>
-                        <Trash2 size={12} /> 신청 취소
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <StagingAgreementQueueCard
+        items={stagingToConfirm}
+        allRequests={requests}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onAgreeAction={handleAgreeAction}
+        onOpenApproval={onOpenApproval}
+        onCancelRequest={setCancelTarget}
+      />
 
       <SubstitutionCreditListCard
         serverUrl={serverUrl}

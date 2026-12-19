@@ -9,7 +9,10 @@ import MakeupSameDayConfirmBox from "../../features/timetable/MakeupSameDayConfi
 import MakeupRescheduleCompareBox from "../../features/timetable/MakeupRescheduleCompareBox";
 import { getLocalTodayISO } from "../../features/timetable/makeupNotHeldUtils";
 import {
-  formatMakeupRescheduleError,
+  formatApprovalCommitError,
+  formatRequestCellTeachers,
+} from "../../features/timetable/agreementUiUtils";
+import {
   getRescheduleNextSummary,
   getRescheduleOriginalSummary,
   isRescheduleMakeupRequest,
@@ -25,7 +28,6 @@ import {
   CREDIT_MODE_DEFAULT,
   CREDIT_STAGE_APPROVAL,
   getDefaultSubstitutionCredit,
-  getOriginalTeacherId,
   isSubstitutionCreditTarget,
   validateSubstitutionCreditInput,
 } from "../../features/timetable/substitutionCreditUtils";
@@ -77,6 +79,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const [donorSurplusNote, setDonorSurplusNote] = useState("");
   const [confirmOriginalSameDayNotHeld, setConfirmOriginalSameDayNotHeld] = useState(false);
   const [serverSameDayRequired, setServerSameDayRequired] = useState(false);
+  const [serverForceApproveRequired, setServerForceApproveRequired] = useState(false);
   const [commitError, setCommitError] = useState(null);
   const todayISO = useMemo(() => getLocalTodayISO(), [open]);
   const item = queue && queue.length > 0 ? queue[Math.min(currentIndex, queue.length - 1)] : null;
@@ -91,6 +94,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
     setDonorSurplusNote("");
     setConfirmOriginalSameDayNotHeld(false);
     setServerSameDayRequired(false);
+    setServerForceApproveRequired(false);
     setCommitError(null);
   }, [item?.id, open]);
 
@@ -103,7 +107,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const participants = getRequestParticipants(item, teachersMap);
   const agreedCount = participants.filter((p) => p.agreed).length;
   const allParticipantsAgreed = isRequestAllParticipantsAgreed(item, participants);
-  const needsForceApprove = participants.length > 0 && !allParticipantsAgreed;
+  const needsForceApprove = (participants.length > 0 && !allParticipantsAgreed) || serverForceApproveRequired;
   const isSubTarget = isSubstitutionCreditTarget(item);
   const isMakeupReplace = isMakeupReplaceRequest(item);
   const isReschedule = isRescheduleMakeupRequest(item);
@@ -135,18 +139,19 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
     setCommitError(null);
     const res = await onCommit(item.id, approve, reasonText, openNext, opts);
     if (res && res.ok === false && res.error) {
-      const formatted = isReschedule
-        ? formatMakeupRescheduleError(res.error)
-        : { status: Number(res.error?.status || 0), title: "승인 처리 실패", message: res.error?.message || "오류가 발생했습니다.", hint: "", needsSameDayConfirm: false };
+      const formatted = formatApprovalCommitError(res.error, { isReschedule });
       setCommitError(formatted);
       if (formatted.needsSameDayConfirm) {
         setServerSameDayRequired(true);
         setConfirmOriginalSameDayNotHeld(false);
       }
+      if (formatted.needsForceApprove) {
+        setServerForceApproveRequired(true);
+      }
     }
   };
-  const originalTeacherId = getOriginalTeacherId(item);
-  const originalTeacherName = teachersMap[originalTeacherId]?.name || item.requesterName;
+  const originalTeacherNames = formatRequestCellTeachers(src, teachersMap, item.requesterName);
+  const targetTeacherNames = formatRequestCellTeachers(tgt, teachersMap, item.partnerName || "보강 미지정");
 
   const getTeacherAgreeBadge = (teacherId) => {
     if (!teacherId) return null;
@@ -154,10 +159,10 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
       return <span className="badge badge-blue">요청자</span>;
     }
     const found = participants.find((p) => p.id === teacherId);
-    const agreed = found ? found.agreed : Boolean(item.partnerAgreed);
+    if (!found) return null;
     return (
-      <span className={`badge ${agreed ? "badge-green" : "badge-red"}`}>
-        {agreed ? "동의 완료" : "동의 대기"}
+      <span className={`badge ${found.agreed ? "badge-green" : "badge-red"}`}>
+        {found.agreed ? "동의 완료" : "동의 대기"}
       </span>
     );
   };
@@ -193,7 +198,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             <span>
               {item.sourceDate ? `원본일 ${item.sourceDate} ↔ ` : ""}적용일 <b>{item.targetDate || "정규 공통"}</b> · 요청자 <b>{item.requesterName}</b> · 유형{" "}
               <b>{formatRequestTypeLabel(item.requestType, item)}</b> · 사유: {item.reason}
-              {item.agreementNote ? ` (합의 메모: ${item.agreementNote})` : ""}
+              {item.agreementNote ? ` (참고 메모: ${item.agreementNote})` : ""}
             </span>
           </div>
 
@@ -319,7 +324,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
                   <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
                   <div style={{ fontSize: 14, marginTop: 4 }}>
-                    {src.subject} ({isMakeupReplace ? makeupReplaceInfo.donorTeacherNames : originalTeacherName})
+                    {src.subject} ({isMakeupReplace ? makeupReplaceInfo.donorTeacherNames : originalTeacherNames})
                   </div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
                 </div>
@@ -335,7 +340,7 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
                     {tgt.className || src.className}반 {DAYS[tgt.dayOfWeek || src.dayOfWeek] || ""} {tgt.period || src.period}교시
                   </div>
                   <div style={{ fontSize: 14, marginTop: 4 }}>
-                    {tgt.subject || src.subject} ({isMakeupReplace ? makeupReplaceInfo.makeupTeacherNames : item.partnerName || "보강 미지정"})
+                    {tgt.subject || src.subject} ({isMakeupReplace ? makeupReplaceInfo.makeupTeacherNames : targetTeacherNames})
                   </div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
                 </div>

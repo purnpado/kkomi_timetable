@@ -1,8 +1,8 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList } from "lucide-react";
 import {
-  apiFetch, checkInClassNow, clearAuthToken, connectDesktopBridge,
-  disconnectDesktopBridge, getAuthToken, hasRole, isFacultyTeacher, isWailsRuntime,
+  apiFetch, buildBrowserWebSocketUrl, checkInClassNow, clearAuthToken, connectDesktopBridge,
+  disconnectDesktopBridge, getAuthToken, getDefaultServerUrl, hasRole, isFacultyTeacher, isWailsRuntime,
   resolveServerUrl, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
   toggleSideDockBridge,
 } from "./events/eventStore";
@@ -40,7 +40,7 @@ const ReportsSettlementView = lazyWithRetry(() => import("./features/reports/Rep
 const AdminRemoteView = lazyWithRetry(() => import("./features/admin-remote/AdminRemoteView"));
 
 export default function App() {
-  const [serverUrl, setServerUrl] = useState("http://127.0.0.1:18090");
+  const [serverUrl, setServerUrl] = useState(() => getDefaultServerUrl());
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [setupStep, setSetupStep] = useState(1);
@@ -52,7 +52,7 @@ export default function App() {
   const [approvalIndex, setApprovalIndex] = useState(0);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [clockText, setClockText] = useState(() => new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-  const [wsStatus, setWsStatus] = useState("connected");
+  const [wsStatus, setWsStatus] = useState(() => (isWailsRuntime() ? "connected" : "reconnecting"));
   const [updateBanner, setUpdateBanner] = useState(null);
   const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [updateProgress, setUpdateProgress] = useState({ open: false });
@@ -187,6 +187,7 @@ export default function App() {
       return () => unsubDesktop();
     }
 
+    setWsStatus("reconnecting");
     let alive = true;
     let socket = null;
     let retryTimer = null;
@@ -194,11 +195,7 @@ export default function App() {
 
     const connectBrowserWS = () => {
       if (!alive) return;
-      const token = getAuthToken();
-      const wsBase = serverUrl.replace(/^http/, "ws");
-      const wsUrl = token
-        ? `${wsBase}/ws?token=${encodeURIComponent(token)}`
-        : `${wsBase}/ws?teacherId=${encodeURIComponent(user.id)}`;
+      const wsUrl = buildBrowserWebSocketUrl(serverUrl, { token: getAuthToken(), teacherId: user.id });
       try {
         socket = new WebSocket(wsUrl);
         socket.onopen = () => {
@@ -264,25 +261,14 @@ export default function App() {
     try {
       await apiFetch(serverUrl, "/api/timetable/requests/agree", user.id, {
         method: "POST",
-        body: JSON.stringify({
-          requestId: reqItem.id,
-          agreed,
-          decline,
-          note: decline ? `${user.name} 거절` : `${user.name} ${agreed ? "원클릭 동의" : "동의 보류"}`,
-        }),
+        body: JSON.stringify({ requestId: reqItem.id, agreed, decline, note: decline ? `${user.name} 요청 거절` : `${user.name} ${agreed ? "직접 동의" : "동의 취소"}` }),
       });
       pushToast(
-        decline ? "수업교환 요청 거절 완료" : agreed ? "수업교환 동의 완료" : "동의 상태 변경",
-        decline
-          ? `${reqItem.requesterName} 선생님의 수업교환 요청을 거절했습니다.`
-          : agreed
-            ? `${reqItem.requesterName} 선생님의 요청에 동의했습니다.`
-            : "동의가 보류 상태로 변경되었습니다."
+        decline ? "수업교환 요청 거절 완료" : agreed ? "수업교환 동의 완료" : "내 동의 취소 완료",
+        decline ? `${reqItem.requesterName} 선생님의 수업교환 요청을 거절했습니다.` : agreed ? `${reqItem.requesterName} 선생님의 요청에 직접 동의했습니다.` : "내 동의가 취소되어 동의 대기 상태로 변경되었습니다."
       );
       await refreshAll();
-    } catch (err) {
-      pushToast("동의/거절 처리 실패", err.message, true);
-    }
+    } catch (err) { pushToast("동의/거절 처리 실패", err.message, true); }
   };
 
   const handleNavigate = (tab, options = {}) => {
@@ -308,6 +294,11 @@ export default function App() {
     }
 
     const pendingQueue = requests.filter((r) => r.status === "STAGING");
+    const openApprovalModal = (targetRequestId = "") => {
+      const idx = typeof targetRequestId === "string" && targetRequestId ? pendingQueue.findIndex((item) => item.id === targetRequestId) : 0;
+      setApprovalIndex(idx >= 0 ? idx : 0);
+      setApprovalOpen(true);
+    };
     const pendingEventCount = events.filter((e) => e.status === "STAGING").length;
     const isAnyAdmin = hasRole(user, "TIMETABLE_ADMIN", "INTERNAL_EXAM_ADMIN", "EXTERNAL_EXAM_ADMIN", "EVENT_ADMIN");
     const teachersMap = {};
@@ -411,7 +402,7 @@ export default function App() {
                 teachersCount={teachers.filter(isFacultyTeacher).length}
                 cellsCount={cells.length}
                 onNavigate={handleNavigate}
-                onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
+                onOpenApproval={openApprovalModal}
                 onRespondAgreement={handleRespondAgreement}
                 onNotify={pushToast}
               />
@@ -428,7 +419,7 @@ export default function App() {
                 schoolConfig={summary?.schoolConfig}
                 requestedSubTab={timetableSubTab}
                 onRefresh={() => refreshAll()}
-                onOpenApproval={() => { setApprovalIndex(0); setApprovalOpen(true); }}
+                onOpenApproval={openApprovalModal}
                 onRespondAgreement={handleRespondAgreement}
                 onNotify={pushToast}
               />

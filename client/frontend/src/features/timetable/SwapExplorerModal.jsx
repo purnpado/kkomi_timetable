@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, CheckCircle2, Compass, RefreshCw, Sparkles, X } from "lucide-react";
 import { apiFetch, hasRole } from "../../events/eventStore";
+import { AGREEMENT_MEMO_HELPER, AGREEMENT_MEMO_PLACEHOLDER } from "./agreementUiUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const TYPE_LABELS = {
@@ -125,10 +126,12 @@ export default function SwapExplorerModal({
         }),
       });
       onNotify?.(
-        isAdmin && instantApply ? "시간표 즉시 반영 완료" : "교체 경로 대기열 등록 완료",
-        isAdmin && instantApply
+        instant ? "시간표 즉시 반영 완료" : otherTeachers.size > 0 ? "교체 경로 신청 완료 (동의 대기)" : "교체 경로 대기열 등록 완료",
+        instant
           ? `${opt.title} (${isDateOnly ? "일회성" : "정규"})이 즉시 반영되었습니다.`
-          : `${opt.title} 경로가 승인 대기열에 등록되었습니다.`
+          : otherTeachers.size > 0
+            ? `${opt.title} 경로가 참여 교사 동의 대기 상태로 등록되었습니다.`
+            : `${opt.title} 경로가 승인 대기열에 등록되었습니다.`
       );
       onOpenChange(false);
       onRefresh?.();
@@ -177,20 +180,26 @@ export default function SwapExplorerModal({
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-            <input
-              className="input"
-              style={{ flex: 1, minWidth: 220 }}
-              value={agreementNote}
-              onChange={(e) => setAgreementNote(e.target.value)}
-              placeholder="상대 교사 사전 합의 메모 (선택, 예: 홍길동 선생님 구두 합의 완료)"
-            />
-            {isAdmin && (
-              <label style={{ fontSize: 12.5, fontWeight: 700, color: "#087f5b", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <input type="checkbox" checked={instantApply} onChange={(e) => setInstantApply(e.target.checked)} />
-                일과계 즉시 반영 (대기열 건너뛰기)
-              </label>
-            )}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <span className={`badge ${isAdmin && instantApply ? "badge-green" : "badge-amber"}`}>
+                {isAdmin && instantApply ? "일과계 즉시 반영" : "참여 교사 동의 대기"}
+              </span>
+              <input
+                className="input"
+                style={{ flex: 1, minWidth: 220 }}
+                value={agreementNote}
+                onChange={(e) => setAgreementNote(e.target.value)}
+                placeholder={AGREEMENT_MEMO_PLACEHOLDER}
+              />
+              {isAdmin && (
+                <label style={{ fontSize: 12.5, fontWeight: 700, color: "#087f5b", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <input type="checkbox" checked={instantApply} onChange={(e) => setInstantApply(e.target.checked)} />
+                  일과계 즉시 반영 (대기열 건너뛰기)
+                </label>
+              )}
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748b" }}>{AGREEMENT_MEMO_HELPER}</div>
           </div>
 
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>

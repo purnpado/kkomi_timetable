@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeftRight, CalendarRange, CheckCircle2, Send, Sparkles } from "lucide-react";
 import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher } from "../../events/eventStore";
+import { shouldSetCrossWeekPartnerAgreed } from "./agreementUiUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금"];
 const ABSENCE_REASONS = ["갑작스러운 병가", "긴급 경조사", "공무·긴급 출장", "개인 연가·조퇴"];
@@ -210,6 +211,10 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
     if (!selectedSourceCell) return;
     const srcTeacher = facultyTeachers.find((t) => t.id === selectedSourceCell.teacherId);
     const tgtTeacher = facultyTeachers.find((t) => t.id === cand.targetCell.teacherId);
+    const partnerAgreed = shouldSetCrossWeekPartnerAgreed({
+      requesterId: selectedSourceCell.teacherId,
+      partnerId: cand.targetCell.teacherId,
+    });
     try {
       await apiFetch(serverUrl, "/api/timetable/requests", user.id, {
         method: "POST",
@@ -222,14 +227,19 @@ export default function MultiWeekAbsenceView({ serverUrl, user, teachers, baseCe
           requesterName: srcTeacher?.name || user.name,
           partnerId: cand.targetCell.teacherId,
           partnerName: tgtTeacher?.name || cand.targetCell.teacherId,
-          partnerAgreed: true,
+          partnerAgreed,
           sourceCell: selectedSourceCell,
           targetCell: cand.targetCell,
           chainSteps: cand.chainSteps,
           reason: `[다른 주 교환(+${cwOffsetWeeks}주)] ${cand.reason}`,
         }),
       });
-      onNotify("다른 주 교환 승인 대기 등록", "담당 교사가 최종 반영하면 해당 두 주 시간표에만 정확히 교차 반영됩니다.");
+      onNotify(
+        partnerAgreed ? "다른 주 교환 승인 대기 등록" : "다른 주 교환 신청 완료 (상대 동의 대기)",
+        partnerAgreed
+          ? "담당 교사가 최종 반영하면 해당 두 주 시간표에만 정확히 교차 반영됩니다."
+          : "상대 교사 동의 대기 상태로 등록되었습니다. 상대 교사 동의 후 일과계 승인으로 반영됩니다."
+      );
       onRefresh();
     } catch (err) {
       onNotify("신청 실패", err.message, true);

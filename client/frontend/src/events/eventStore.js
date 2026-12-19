@@ -1,15 +1,31 @@
 import { Call, Events } from "@wailsio/runtime";
+import {
+  buildBrowserWebSocketUrl,
+  detectWailsRuntime,
+  getDefaultServerUrl,
+  resolveRuntimeServerUrl,
+} from "./runtimeEnv.js";
 
 const BRIDGE_SERVICE = "kkomi-timetable/client/internal/bridge.AppBridge";
 
 const AUTH_TOKEN_KEY = "kkomi_auth_token";
 const AUTO_LOGIN_KEY = "kkomi_auto_login";
 
+function safeGetStorageItem(storage, key) {
+  try {
+    return storage && typeof storage.getItem === "function" ? storage.getItem(key) : "";
+  } catch {
+    return "";
+  }
+}
+
 let authToken =
-  sessionStorage.getItem(AUTH_TOKEN_KEY) ||
-  (localStorage.getItem(AUTO_LOGIN_KEY) === "1" ? localStorage.getItem(AUTH_TOKEN_KEY) : "") ||
+  safeGetStorageItem(typeof sessionStorage !== "undefined" ? sessionStorage : null, AUTH_TOKEN_KEY) ||
+  (safeGetStorageItem(typeof localStorage !== "undefined" ? localStorage : null, AUTO_LOGIN_KEY) === "1"
+    ? safeGetStorageItem(typeof localStorage !== "undefined" ? localStorage : null, AUTH_TOKEN_KEY)
+    : "") ||
   "";
-let desktopBridgeDetected = typeof window !== "undefined" && Boolean(window._wails);
+let desktopBridgeDetected = false;
 let unauthorizedHandler = null;
 
 export function getAuthToken() {
@@ -48,29 +64,31 @@ export function triggerUnauthorized() {
   if (unauthorizedHandler) unauthorizedHandler();
 }
 
+export { buildBrowserWebSocketUrl, getDefaultServerUrl };
+
 export function isWailsRuntime() {
-  return Boolean(desktopBridgeDetected || (typeof window !== "undefined" && window._wails));
+  return Boolean(desktopBridgeDetected || detectWailsRuntime());
 }
 
-// Wails 데스크톱 앱 또는 웹 브라우저 폴백 환경에 맞게 서버 기본 주소를 결정합니다.
+// Wails 데스크톱 앱 또는 웹 브라우저 환경에 맞게 서버 기본 주소를 결정합니다.
 export async function resolveServerUrl() {
-  const saved = localStorage.getItem("kkomi_server_url");
-  try {
-    const url = await Call.ByName(`${BRIDGE_SERVICE}.GetServerURL`);
+  const { url, bridgeConfirmed } = await resolveRuntimeServerUrl({
+    isDesktop: isWailsRuntime(),
+    getBridgeServerUrl: () => Call.ByName(`${BRIDGE_SERVICE}.GetServerURL`),
+  });
+  if (bridgeConfirmed) {
     desktopBridgeDetected = true;
-    if (saved) return saved;
-    if (url) return url;
-  } catch {
-    // 브라우저로 서버에 직접 접속한 경우 동일 Origin 사용
   }
-  if (window.location.port === "5173") return saved || "http://127.0.0.1:18090";
-  if (window.location.protocol.startsWith("http")) return window.location.origin;
-  if (saved) return saved;
-  return "http://127.0.0.1:18090";
+  return url;
 }
 
 export async function connectDesktopBridge(serverUrl, teacherId, token = authToken) {
-  localStorage.setItem("kkomi_server_url", serverUrl);
+  try {
+    localStorage.setItem("kkomi_server_url", serverUrl);
+  } catch {
+    // ignore storage errors
+  }
+  if (!isWailsRuntime()) return;
   try {
     await Call.ByName(`${BRIDGE_SERVICE}.ConnectServer`, serverUrl, teacherId, token || "");
     desktopBridgeDetected = true;
@@ -80,6 +98,7 @@ export async function connectDesktopBridge(serverUrl, teacherId, token = authTok
 }
 
 export async function disconnectDesktopBridge() {
+  if (!isWailsRuntime()) return;
   try {
     await Call.ByName(`${BRIDGE_SERVICE}.Disconnect`);
   } catch {
@@ -88,6 +107,7 @@ export async function disconnectDesktopBridge() {
 }
 
 export async function toggleSideDockBridge(enable) {
+  if (!isWailsRuntime()) return;
   try {
     await Call.ByName(`${BRIDGE_SERVICE}.ToggleSideDockMode`, enable);
   } catch {
@@ -100,6 +120,7 @@ export async function applySelfUpdateBridge() {
 }
 
 export async function getClientVersionBridge() {
+  if (!isWailsRuntime()) return "";
   try {
     return await Call.ByName(`${BRIDGE_SERVICE}.GetClientVersion`);
   } catch {
@@ -108,6 +129,10 @@ export async function getClientVersionBridge() {
 }
 
 export async function printDesktopWindow() {
+  if (!isWailsRuntime()) {
+    window.print();
+    return;
+  }
   try {
     await Call.ByName(`${BRIDGE_SERVICE}.PrintWindow`);
   } catch {
@@ -116,6 +141,9 @@ export async function printDesktopWindow() {
 }
 
 export function subscribeDesktopEvents(onDomainEvent, onDockChange) {
+  if (!isWailsRuntime()) {
+    return () => {};
+  }
   const cleanups = [];
   try {
     cleanups.push(
@@ -160,10 +188,7 @@ function toSafeHeaderValue(val) {
 
 // apiFetch는 Authorization Bearer 세션 토큰을 자동 포함해 서버 API를 호출합니다.
 export async function apiFetch(serverUrl, path, teacherId, options = {}) {
-  const fallbackBase =
-    typeof window !== "undefined" && window.location?.protocol?.startsWith("http") && window.location.port !== "5173"
-      ? window.location.origin
-      : "http://127.0.0.1:18090";
+  const fallbackBase = getDefaultServerUrl();
   const base = (serverUrl || fallbackBase).replace(/\/+$/, "");
   const headers = {
     ...(options.headers || {}),
