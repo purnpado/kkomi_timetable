@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, CalendarX2, History, RotateCcw } from "lucide-react";
+import { AlertTriangle, CalendarX2, ClipboardCheck, History, RotateCcw } from "lucide-react";
 import { FoldCard } from "../../components/ui/SmartVisualKit";
 import MakeupNotHeldModal from "./MakeupNotHeldModal";
+import MakeupSourceLessonModal from "./MakeupSourceLessonModal";
 import { formatMakeupReplaceSummary } from "./makeupReplaceUtils";
+import { getEffectiveSourceLessonResult, getSourceLessonStateMeta } from "./makeupSourceLessonUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -21,9 +23,14 @@ export default function LedgerMakeupExceptionsSection({
   onNotify,
 }) {
   const [selectedId, setSelectedId] = useState("");
+  const [selectedSourceId, setSelectedSourceId] = useState("");
   const selectedRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedId) || null,
     [requests, selectedId]
+  );
+  const selectedSourceRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedSourceId) || null,
+    [requests, selectedSourceId]
   );
 
   if (heldItems.length === 0 && notHeldItems.length === 0) {
@@ -143,11 +150,14 @@ export default function LedgerMakeupExceptionsSection({
                         </div>
                         <div style={{ fontSize: 11, color: "#c92a2a", marginTop: 2, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                           <CalendarX2 size={11} /> 미실시 정정 · 원장 시수·나이스 제외
-                          {isReplace && (
-                            <span className="badge badge-amber" style={{ fontSize: 10 }}>
-                              원수업 실시 확인 필요
-                            </span>
-                          )}
+                          {isReplace && (() => {
+                            const sm = getSourceLessonStateMeta(getEffectiveSourceLessonResult(request));
+                            return (
+                              <span className={`badge badge-${sm.tone}`} style={{ fontSize: 10 }}>
+                                {sm.symbol} {sm.label}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </td>
                       <td style={{ fontSize: 12, maxWidth: 220 }}>
@@ -169,13 +179,24 @@ export default function LedgerMakeupExceptionsSection({
                       </td>
                       <td>
                         {request ? (
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${isAdmin ? "btn-primary" : ""}`}
-                            onClick={() => setSelectedId(request.id)}
-                          >
-                            {isAdmin ? <><RotateCcw size={12} /> 복원 · 이력</> : <><History size={12} /> 이력 보기</>}
-                          </button>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                            {isReplace && isAdmin && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => setSelectedSourceId(request.id)}
+                              >
+                                <ClipboardCheck size={12} /> 원수업 확인
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${isAdmin ? "btn-primary" : ""}`}
+                              onClick={() => setSelectedId(request.id)}
+                            >
+                              {isAdmin ? <><RotateCcw size={12} /> 복원 · 이력</> : <><History size={12} /> 이력 보기</>}
+                            </button>
+                          </div>
                         ) : (
                           <span style={{ fontSize: 11.5, color: "#94a3b8" }}>-</span>
                         )}
@@ -194,6 +215,18 @@ export default function LedgerMakeupExceptionsSection({
         onOpenChange={(open) => { if (!open) setSelectedId(""); }}
         request={selectedRequest}
         heldMakeupIds={heldMakeupIds}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onChanged}
+        onNotify={onNotify}
+      />
+
+      <MakeupSourceLessonModal
+        open={Boolean(selectedSourceId)}
+        onOpenChange={(open) => { if (!open) setSelectedSourceId(""); }}
+        request={selectedSourceRequest}
         serverUrl={serverUrl}
         user={user}
         isAdmin={isAdmin}

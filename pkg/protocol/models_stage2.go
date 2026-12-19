@@ -261,9 +261,12 @@ type SemesterLedgerRow struct {
 	HeldMakeupHours int `json:"heldMakeupHours"`
 	// 날짜 경과 후 일과계가 미실시로 정정한(NOT_HELD) 보강 건수. AddedHours·예정·실시에는 넣지 않습니다
 	NotHeldMakeupHours int `json:"notHeldMakeupHours"`
-	// 미실시로 정정된 수업 대체 보강이 내어받았던 원수업 건수(이 행 = 원수업 학급·과목). 실제 진행 여부가 미확정이라
+	// 미실시로 정정된 수업 대체 보강이 내어받았던 원수업 중 실시 확인 전 건수(이 행 = 원수업 학급·과목). 실제 진행 여부가 미확정이라
 	// 원장 기존 계산(ActualHours)은 바꾸지 않고 확인이 필요한 건수로만 표시합니다
 	NotHeldSourceUncertainHours int `json:"notHeldSourceUncertainHours"`
+	// 위 원수업 중 일과계가 실제 진행 여부를 확인한 건수(실시·미실시, models_source_lesson.go). ActualHours·결손은 바꾸지 않습니다
+	NotHeldSourceHeldHours    int `json:"notHeldSourceHeldHours"`
+	NotHeldSourceNotHeldHours int `json:"notHeldSourceNotHeldHours"`
 	// 승인됐지만 원수업이 없거나 동의하지 않은 교사 수업으로 바뀌어 실제 시간표에 반영되지 못한(보류) 일회성 대강 건수(이 행 = 원수업 학급·과목).
 	// BlockedHours·결손·부채에는 넣지 않습니다(models_overlay_hold.go). 보강 보류(HeldMakeupHours)와 별개입니다
 	HeldSubstitutionHours int `json:"heldSubstitutionHours"`

@@ -118,10 +118,32 @@ export function canCorrectMakeupNotHeld(req, isAdmin = false, todayISO = getLoca
   }
 
   if (status === STATUS_NOT_HELD) {
+    const sourceResult =
+      isMakeupReplaceRequest(req) &&
+      (String(req?.sourceLessonResult || "").trim().toUpperCase() === "HELD" ||
+        String(req?.sourceLessonResult || "").trim().toUpperCase() === "NOT_HELD")
+        ? String(req.sourceLessonResult).trim().toUpperCase()
+        : "";
+    if (sourceResult) {
+      const stateText = sourceResult === "HELD" ? "실시 확인(HELD)" : "미실시 확인(NOT_HELD)";
+      return {
+        status,
+        canMark: false,
+        canRestore: false,
+        needsSourceLessonClear: true,
+        sourceLessonResult: sourceResult,
+        hasHistory: historyCount > 0,
+        blockedReason: isAdmin
+          ? `내어준 원수업의 실시 확인 기록(${stateText})이 있어 복원할 수 없습니다. 먼저 원수업 확인을 취소(CLEAR)하세요.`
+          : "미실시 정정 복원은 일과계 담당자만 처리할 수 있습니다.",
+      };
+    }
     return {
       status,
       canMark: false,
       canRestore: Boolean(isAdmin),
+      needsSourceLessonClear: false,
+      sourceLessonResult: "",
       hasHistory: historyCount > 0,
       blockedReason: isAdmin ? "" : "미실시 정정 복원은 일과계 담당자만 처리할 수 있습니다.",
     };
@@ -240,14 +262,22 @@ export function formatMakeupNotHeldError(err, action = MAKEUP_NOT_HELD_ACTION_MA
   const isRestore = String(action || "").trim().toUpperCase() === MAKEUP_NOT_HELD_ACTION_RESTORE;
 
   if (status === 409) {
+    const isSourceLessonConflict =
+      isRestore && (rawMessage.includes("원수업") || rawMessage.toUpperCase().includes("CLEAR"));
     return {
       status,
       isConflict: true,
-      title: isRestore ? "승인(실시) 복원 불가 · 시간표/연결 충돌" : "미실시 정정 불가 (상태·날짜 조건)",
+      title: isSourceLessonConflict
+        ? "복원 불가 · 원수업 확인 취소(CLEAR) 필요"
+        : isRestore
+          ? "승인(실시) 복원 불가 · 시간표/연결 충돌"
+          : "미실시 정정 불가 (상태·날짜 조건)",
       message: rawMessage,
-      hint: isRestore
-        ? "미실시 정정 이후 같은 교시에 다른 수업·변경이 들어갔거나, 연결된 대강에 새 보강이 연결되어 복원할 수 없습니다. 최신 시간표와 연결 대강 상태를 확인해 주세요."
-        : "승인(APPROVED) 상태이면서 날짜가 지난(당일 제외) 보강만 미실시로 정정할 수 있습니다.",
+      hint: isSourceLessonConflict
+        ? "내어준 원수업의 실시 확인 기록이 남아 있으면 보강 미실시 정정을 복원할 수 없습니다. 먼저 [원수업 확인]에서 확인 취소(CLEAR)를 처리한 뒤 다시 복원해 주세요."
+        : isRestore
+          ? "미실시 정정 이후 같은 교시에 다른 수업·변경이 들어갔거나, 연결된 대강에 새 보강이 연결되어 복원할 수 없습니다. 최신 시간표와 연결 대강 상태를 확인해 주세요."
+          : "승인(APPROVED) 상태이면서 날짜가 지난(당일 제외) 보강만 미실시로 정정할 수 있습니다.",
     };
   }
   if (status === 403) {
@@ -296,6 +326,18 @@ export function summarizeNotHeldMakeups(report) {
     0
   );
   const uncertainSourceCount = Math.max(summaryUncertainCount, rowUncertainSourceTotal);
+  const summaryHeldSourceCount = Math.max(0, Number(summary.makeupNotHeldSourceHeldCount || 0));
+  const rowHeldSourceTotal = rows.reduce(
+    (acc, r) => acc + Math.max(0, Number(r?.notHeldSourceHeldHours || 0)),
+    0
+  );
+  const heldSourceCount = Math.max(summaryHeldSourceCount, rowHeldSourceTotal);
+  const summaryNotHeldSourceCount = Math.max(0, Number(summary.makeupNotHeldSourceNotHeldCount || 0));
+  const rowNotHeldSourceTotal = rows.reduce(
+    (acc, r) => acc + Math.max(0, Number(r?.notHeldSourceNotHeldHours || 0)),
+    0
+  );
+  const notHeldSourceCount = Math.max(summaryNotHeldSourceCount, rowNotHeldSourceTotal);
   return {
     notHeldIds,
     notHeldCount,
@@ -304,6 +346,12 @@ export function summarizeNotHeldMakeups(report) {
     uncertainSourceCount,
     rowUncertainSourceTotal,
     hasUncertainSource: uncertainSourceCount > 0,
+    heldSourceCount,
+    rowHeldSourceTotal,
+    hasHeldSource: heldSourceCount > 0,
+    notHeldSourceCount,
+    rowNotHeldSourceTotal,
+    hasNotHeldSource: notHeldSourceCount > 0,
   };
 }
 
@@ -337,7 +385,11 @@ export function filterNeisEligibleRequests(approvedList = []) {
   return (approvedList || []).filter((r) => !isNotHeldMakeupRequest(r));
 }
 
-// collectNotHeldUncertainSourceRequests는 미실시 정정된 수업 대체형 보강(원수업 실시 확인 필요) 목록을 추출합니다.
+// collectNotHeldUncertainSourceRequests는 미실시 정정된 수업 대체형 보강 중 원수업 실시 확인 전(확인 필요) 목록을 추출합니다.
 export function collectNotHeldUncertainSourceRequests(requests = []) {
-  return (requests || []).filter((r) => isNotHeldReplaceMakeupRequest(r));
+  return (requests || []).filter((r) => {
+    if (!isNotHeldReplaceMakeupRequest(r)) return false;
+    const res = String(r?.sourceLessonResult || "").trim().toUpperCase();
+    return res !== "HELD" && res !== "NOT_HELD";
+  });
 }

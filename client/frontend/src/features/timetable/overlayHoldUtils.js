@@ -384,6 +384,20 @@ export function buildLedgerAlertItems({
       message: "미실시로 정정된 수업 대체 보강의 내어준 원수업은 실제 진행 여부가 확정되지 않았습니다. 원장 기존 시수 계산(미차감)을 유지하므로 해당 과목의 실확보 시수를 확정된 실제 시수로 오인하지 않도록 확인이 필요합니다.",
     });
   }
+  if (notHeldSummary?.hasNotHeldSource) {
+    items.push({
+      badge: `원수업 미실시 확인 ${notHeldSummary.notHeldSourceCount}건 (원장 미차감 · 참고)`,
+      tone: "red",
+      message: "일과계가 미실시로 확인한 원수업은 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 제외됩니다. 원장 실제 시수 차감·결손 기준은 미확정이므로 원장 기존 계산은 바꾸지 않고 건수로만 표시합니다.",
+    });
+  }
+  if (notHeldSummary?.hasHeldSource) {
+    items.push({
+      badge: `원수업 실시 확인 ${notHeldSummary.heldSourceCount}건 (정상 수업 반영)`,
+      tone: "green",
+      message: "일과계가 실제 진행됨으로 확인한 원수업은 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 정상 수업으로 집계됩니다.",
+    });
+  }
   items.push(...buildOverlayHoldAlertItems(overlayHoldSummary));
   return items;
 }

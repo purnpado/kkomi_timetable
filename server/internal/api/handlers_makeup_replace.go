@@ -111,3 +111,44 @@ func (a *ServerApp) handleMakeupNotHeld(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 	}
 }
+
+// handleMakeupSourceLesson은 미실시로 정정된 수업 대체 보강의 원수업 실제 진행 여부 확인을 처리합니다(일과계 전용).
+// GET  ?pending=1 → []SourceLessonReviewItem (확인 대상 목록, pending=1이면 확인 전 건만)
+// POST {requestId, result: "HELD"|"NOT_HELD"|"CLEAR", reason(필수)} → SourceLessonConfirmResult
+//
+// 오류: 사유·입력 누락 400, 권한 없음 403, 없는 신청 404, 상태·같은 결과·취소할 기록 없음 409.
+func (a *ServerApp) handleMakeupSourceLesson(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "GET 또는 POST 요청만 허용됩니다")
+		return
+	}
+	actor, ok := a.requireRole(w, r, protocol.RoleTimetableAdmin)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		items, err := a.Timetable.ListMakeupSourceLessonReviews(r.URL.Query().Get("pending") == "1")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+		return
+	}
+	var body protocol.SourceLessonConfirmInput
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	res, err := a.Timetable.ConfirmMakeupSourceLesson(body, actor.ID, actor.Name)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, res)
+	case errors.Is(err, timetable.ErrSourceLessonConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case strings.Contains(err.Error(), "찾을 수 없습니다"):
+		writeError(w, http.StatusNotFound, err.Error())
+	default:
+		writeError(w, http.StatusBadRequest, err.Error())
+	}
+}

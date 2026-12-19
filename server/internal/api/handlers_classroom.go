@@ -125,7 +125,7 @@ func (a *ServerApp) handlePublicClassroomBoard(w http.ResponseWriter, r *http.Re
 	weeklyChanges := make([]changeBadge, 0)
 	changedCellKey := make(map[string]string) // "dayOfWeek|period" -> note
 	// 시간표에 반영되지 못한(보류) 변경은 학급 알림에 띄우지 않음(원장·나이스 도우미와 같은 기준)
-	holdIdx, hErr := a.Timetable.RequestHoldIndex()
+	holdIdx, hErr := a.Timetable.PublicRequestHoldIndex() // 공개 조회: 판정 기록을 쓰지 않음(필요 시 백그라운드 갱신만 예약)
 	if hErr != nil { // 보류 판정을 못 하면 반영되지 않은 변경을 정상 변경처럼 띄울 수 있어 알림을 만들지 않음
 		log.Printf("[교실보드] 반영 보류 판정 실패: %v", hErr)
 		writeError(w, http.StatusServiceUnavailable, "시간표 변경 정보를 확인하지 못했습니다. 잠시 후 다시 시도하세요")

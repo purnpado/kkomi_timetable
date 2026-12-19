@@ -165,7 +165,7 @@ func overlayHoldExcluded(h protocol.OverlayHold) bool { return !h.PastReview }
 // loadOverlayHolds는 현재 저장된 자료와 판정 기록으로 반영 보류 건을 계산합니다(판정 기록 갱신 포함).
 func (s *Service) loadOverlayHolds(cells []protocol.TimetableCell, tMap map[string]protocol.Teacher, reqs []protocol.TimetableChangeRequest,
 	events []protocol.SchoolEvent) (map[string]protocol.OverlayHold, map[string]protocol.OverlayHold, error) {
-	return s.evaluateOverlayHolds(cells, tMap, reqs, events)
+	return s.evaluateOverlayHolds(cells, tMap, reqs, events, true)
 }
 
 // annotateOverlayHolds는 원장에 보류 대강 건수(원수업 행 HeldSubstitutionHours, 요약 substitutionHeldCount)와

@@ -9,10 +9,16 @@ import {
   isMakeupReplaceRequest,
 } from "./makeupReplaceUtils";
 import {
-  collectNotHeldUncertainSourceRequests,
   filterNeisEligibleRequests,
   isNotHeldMakeupRequest,
 } from "./makeupNotHeldUtils";
+import {
+  getEffectiveSourceLessonResult,
+  getSourceLessonStateMeta,
+  partitionNotHeldSourceRequests,
+  SOURCE_LESSON_HELD,
+  SOURCE_LESSON_NOT_HELD,
+} from "./makeupSourceLessonUtils";
 import {
   OVERLAY_HOLD_KIND_CROSS_WEEK_SWAP,
   OVERLAY_HOLD_KIND_SUBSTITUTION,
@@ -117,10 +123,14 @@ export default function NeisHelperCard({
     () => (requests || []).filter((r) => isNotHeldMakeupRequest(r)).length,
     [requests]
   );
-  const uncertainSourceList = useMemo(
-    () => collectNotHeldUncertainSourceRequests(requests),
+  const sourcePartition = useMemo(
+    () => partitionNotHeldSourceRequests(requests),
     [requests]
   );
+  const uncertainSourceList = sourcePartition.pending;
+  const notHeldSourceList = sourcePartition.notHeld;
+  const heldSourceList = sourcePartition.held;
+  const allSourceLessonList = sourcePartition.all;
 
   const alertItems = [];
   if (heldSubCount > 0) {
@@ -170,11 +180,27 @@ export default function NeisHelperCard({
       badge: `원수업 실시 확인 필요 ${uncertainSourceList.length}건`,
       tone: "amber",
       message:
-        "미실시로 정정된 수업 대체 보강의 내어준 원수업은 실제 진행 여부가 확정되지 않아 나이스 일괄 자료·시수 합계에 실시 수업으로 집계되지 않습니다. 실제 진행 여부를 확인한 뒤 입력 여부를 판단하세요.",
+        "미실시로 정정된 수업 대체 보강의 내어준 원수업은 실제 진행 여부가 확인되지 않아 나이스 일괄 자료·시수 합계에 실시 수업으로 집계되지 않습니다. 실제 진행 여부를 확인한 뒤 입력 여부를 판단하세요.",
+    });
+  }
+  if (notHeldSourceList.length > 0) {
+    alertItems.push({
+      badge: `원수업 미실시 확인 ${notHeldSourceList.length}건 · 시수 제외`,
+      tone: "red",
+      message:
+        "일과계가 미실시로 확인한 원수업은 나이스 일괄 자료·교사별 시수 합계에서 실시 수업으로 세지 않습니다.",
+    });
+  }
+  if (heldSourceList.length > 0) {
+    alertItems.push({
+      badge: `원수업 실시 확인 ${heldSourceList.length}건 · 정상 수업`,
+      tone: "green",
+      message:
+        "일과계가 실제 진행됨으로 확인한 원수업은 나이스 일괄 자료·교사별 시수 합계에서 정상 수업으로 집계됩니다.",
     });
   }
 
-  const hasMakeupExclusion = heldMakeupCount > 0 || notHeldCount > 0;
+  const hasMakeupExclusion = heldMakeupCount > 0 || notHeldCount > 0 || notHeldSourceList.length > 0;
   const hasReviewNotice = reviewOverlayCount > 0 || linkedSubHoldCount > 0 || uncertainSourceList.length > 0;
   const alertTitle =
     overlayHoldCount > 0 && (hasMakeupExclusion || hasReviewNotice)
@@ -365,7 +391,7 @@ export default function NeisHelperCard({
         </div>
       )}
 
-      {uncertainSourceList.length > 0 && (
+      {allSourceLessonList.length > 0 && (
         <div
           style={{
             border: "1px dashed #d97706",
@@ -379,11 +405,19 @@ export default function NeisHelperCard({
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
             <span style={{ fontSize: 12.5, fontWeight: 800, color: "#92400e" }}>
-              원수업 실시 확인 필요 목록 (실시 확정·나이스 복사 제외)
+              미실시 보강 · 원수업 실시 확인 현황 (나이스 자료·합계 반영 기준)
             </span>
-            <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
-              확인 필요 {uncertainSourceList.length}건
-            </span>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {uncertainSourceList.length > 0 && (
+                <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>확인 필요 {uncertainSourceList.length}건</span>
+              )}
+              {notHeldSourceList.length > 0 && (
+                <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>미실시 확인 {notHeldSourceList.length}건</span>
+              )}
+              {heldSourceList.length > 0 && (
+                <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>실시 확인 {heldSourceList.length}건</span>
+              )}
+            </div>
           </div>
           <div style={{ maxHeight: 160, overflowY: "auto", background: "#ffffff", borderRadius: 8, border: "1px solid #fde68a" }}>
             <table className="table" style={{ margin: 0, fontSize: 12 }}>
@@ -391,27 +425,36 @@ export default function NeisHelperCard({
                 <tr>
                   <th>일자 · 학급</th>
                   <th>교시</th>
-                  <th>원수업 (확인 필요)</th>
+                  <th>원수업</th>
                   <th>미실시 보강</th>
-                  <th>상태</th>
+                  <th>원수업 확인 상태</th>
                 </tr>
               </thead>
               <tbody>
-                {uncertainSourceList.map((r) => {
+                {allSourceLessonList.map((r) => {
                   const src = r.sourceCell || {};
                   const tgt = r.targetCell || {};
+                  const sr = getEffectiveSourceLessonResult(r);
+                  const sm = getSourceLessonStateMeta(sr);
+                  const rowBg = sr === SOURCE_LESSON_NOT_HELD ? "#fff5f5" : sr === SOURCE_LESSON_HELD ? "#f0fdf4" : "#fffbeb";
                   return (
-                    <tr key={`uncertain-${r.id}`} style={{ background: "#fffbeb" }}>
+                    <tr key={`source-lesson-${r.id}`} style={{ background: rowBg }}>
                       <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                         <b>{r.targetDate || r.sourceDate || "-"}</b> · {src.className || tgt.className || "-"}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>{src.period || tgt.period || "-"}교시</td>
-                      <td><b>{src.subject || "-"}</b></td>
+                      <td>
+                        <b style={sr === SOURCE_LESSON_NOT_HELD ? { textDecoration: "line-through", color: "#c92a2a" } : undefined}>
+                          {src.subject || "-"}
+                        </b>
+                      </td>
                       <td style={{ color: "#64748b", textDecoration: "line-through" }}>
                         {tgt.subject || "-"} (미실시)
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        <span className="badge badge-amber">원수업 실시 확인 필요</span>
+                        <span className={`badge badge-${sm.tone}`}>
+                          {sm.symbol} {sm.label}{sr === SOURCE_LESSON_NOT_HELD ? " (시수 제외)" : sr === SOURCE_LESSON_HELD ? " (정상 집계)" : ""}
+                        </span>
                       </td>
                     </tr>
                   );

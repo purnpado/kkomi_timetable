@@ -45,14 +45,22 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 
 	h1 := []string{"학교명", "학년", "학급", "요일", "교시", "과목명", "나이스과목코드", "담당교사", "교실", "비고"}
 	writeHeaderRow(f, s1, h1)
-	uncertainCount := 0
+	uncertainCount, notHeldCount := 0, 0
 	for _, c := range sorted {
 		if c.LessonUncertain {
 			uncertainCount++
 		}
+		if c.LessonNotHeld {
+			notHeldCount++
+		}
 	}
-	if uncertainCount > 0 {
+	switch {
+	case uncertainCount > 0 && notHeldCount > 0:
+		_ = f.SetCellValue(s1, "L1", fmt.Sprintf("입력 참고용: 실시 확인 필요 %d건·원수업 미실시 확인 %d건은 교사·과목 시수 합계에서 제외됩니다.", uncertainCount, notHeldCount))
+	case uncertainCount > 0:
 		_ = f.SetCellValue(s1, "L1", fmt.Sprintf("입력 참고용: 실시 확인 필요 %d건은 교사·과목 시수 합계에서 제외됩니다.", uncertainCount))
+	case notHeldCount > 0:
+		_ = f.SetCellValue(s1, "L1", fmt.Sprintf("입력 참고용: 원수업 미실시 확인 %d건은 교사·과목 시수 합계에서 제외됩니다.", notHeldCount))
 	}
 	for i, c := range sorted {
 		row := []interface{}{
@@ -70,7 +78,7 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 	tClasses := make(map[string]map[string]bool)
 	for _, c := range sorted {
 		for _, tid := range protocol.AllCellTeachers(c) {
-			if !c.LessonUncertain { // 실시 여부 미확정 수업은 시수로 세지 않습니다
+			if protocol.CellCountsAsLesson(c) { // 실시 여부 미확정·미실시 확인 수업은 시수로 세지 않습니다
 				tHours[tid]++
 			}
 			if tClasses[tid] == nil {
@@ -111,7 +119,7 @@ func BuildNEISPackXLSX(schoolName string, cells []protocol.TimetableCell, teache
 	}
 	codeCount := make(map[codeKey]int)
 	for _, c := range sorted {
-		if !c.LessonUncertain {
+		if protocol.CellCountsAsLesson(c) {
 			codeCount[codeKey{c.Grade, c.Subject, c.SubjectCode}]++
 		}
 	}
@@ -142,6 +150,9 @@ func uncertainLessonNote(c protocol.TimetableCell) string {
 	if c.LessonUncertain {
 		return "실시 확인 필요(보강 미실시 정정) · 시수 미집계"
 	}
+	if c.LessonNotHeld {
+		return "원수업 미실시 확인(보강 미실시 정정) · 시수 미집계"
+	}
 	return ""
 }
 
@@ -149,6 +160,9 @@ func uncertainLessonNote(c protocol.TimetableCell) string {
 func uncertainLessonSuffix(c protocol.TimetableCell) string {
 	if c.LessonUncertain {
 		return " (실시 확인 필요)"
+	}
+	if c.LessonNotHeld {
+		return " (미실시 확인)"
 	}
 	return ""
 }

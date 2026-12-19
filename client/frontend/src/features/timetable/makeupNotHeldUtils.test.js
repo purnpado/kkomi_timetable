@@ -212,3 +212,59 @@ test("getNotHeldCorrectionMeta와 wasHeldAtLastNotHeldMark는 보류 상태 복�
     false
   );
 });
+
+test("원수업 확인 결과가 남아 있는 미실시 수업 대체 보강은 복원이 차단되고 원장·확인필요 집계에 반영된다", () => {
+  const confirmedHeld = {
+    id: "mk-src-1",
+    requestType: "MAKEUP_CLASS",
+    makeupMode: "REPLACE_LESSON",
+    status: "NOT_HELD",
+    targetDate: "2026-12-10",
+    sourceLessonResult: "HELD",
+  };
+  const confirmedNotHeld = {
+    ...confirmedHeld,
+    id: "mk-src-2",
+    sourceLessonResult: "NOT_HELD",
+  };
+  const pendingSource = {
+    ...confirmedHeld,
+    id: "mk-src-3",
+    sourceLessonResult: "",
+  };
+
+  const blocked = canCorrectMakeupNotHeld(confirmedHeld, true, "2026-12-19");
+  assert.equal(blocked.canRestore, false);
+  assert.equal(blocked.needsSourceLessonClear, true);
+  assert.match(blocked.blockedReason, /CLEAR/);
+
+  const cleared = canCorrectMakeupNotHeld(pendingSource, true, "2026-12-19");
+  assert.equal(cleared.canRestore, true);
+  assert.equal(cleared.needsSourceLessonClear, false);
+
+  const errClear = Object.assign(new Error("먼저 원수업 확인을 취소(CLEAR)하세요"), { status: 409 });
+  const fmtClear = formatMakeupNotHeldError(errClear, MAKEUP_NOT_HELD_ACTION_RESTORE);
+  assert.match(fmtClear.title, /CLEAR/);
+
+  const sum = summarizeNotHeldMakeups({
+    summary: {
+      makeupNotHeldCount: 3,
+      makeupNotHeldSourceUncertainCount: 1,
+      makeupNotHeldSourceHeldCount: 1,
+      makeupNotHeldSourceNotHeldCount: 1,
+    },
+    rows: [
+      { notHeldMakeupHours: 3, notHeldSourceUncertainHours: 1, notHeldSourceHeldHours: 1, notHeldSourceNotHeldHours: 1 },
+    ],
+  });
+  assert.equal(sum.uncertainSourceCount, 1);
+  assert.equal(sum.heldSourceCount, 1);
+  assert.equal(sum.notHeldSourceCount, 1);
+  assert.equal(sum.hasHeldSource, true);
+  assert.equal(sum.hasNotHeldSource, true);
+
+  assert.deepEqual(
+    collectNotHeldUncertainSourceRequests([confirmedHeld, confirmedNotHeld, pendingSource]).map((r) => r.id),
+    ["mk-src-3"]
+  );
+});

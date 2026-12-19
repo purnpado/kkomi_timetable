@@ -104,10 +104,8 @@ export default function TimetableCanvas({
     () => (cells || []).filter((c) => !filterClass || filterClass === "ALL" || c.className === filterClass),
     [cells, filterClass]
   );
-  const uncertainCount = useMemo(
-    () => visibleCells.filter((c) => Boolean(c?.lessonUncertain)).length,
-    [visibleCells]
-  );
+  const uncertainCount = useMemo(() => visibleCells.filter((c) => Boolean(c?.lessonUncertain)).length, [visibleCells]);
+  const notHeldCount = useMemo(() => visibleCells.filter((c) => Boolean(c?.lessonNotHeld)).length, [visibleCells]);
 
   const periods = useMemo(() => {
     let maxP = 7;
@@ -199,8 +197,10 @@ export default function TimetableCanvas({
         const sc = cell ? subjectColor(cell.subject) : null;
 
         const isUncertain = Boolean(cell?.lessonUncertain);
+        const isNotHeld = Boolean(cell?.lessonNotHeld);
         let bg = isOffPeriod ? "#f8fafc" : "#ffffff";
         if (cell?.blockedBy) bg = "#fff1f2";
+        else if (isNotHeld) bg = "#fff5f5";
         else if (isUncertain) bg = "#fffbeb";
         else if (cell?.changeNote) bg = "#fff9db";
         else if (cell?.electiveGroup) bg = "#f3f0ff";
@@ -215,17 +215,17 @@ export default function TimetableCanvas({
 
         ctx.fillStyle = bg;
         ctx.fillRect(x + 1, y + 1, colW - 2, rowH - 2);
-        if (isUncertain && !cell?.blockedBy) {
-          ctx.fillStyle = "#d97706";
+        if ((isNotHeld || isUncertain) && !cell?.blockedBy) {
+          ctx.fillStyle = isNotHeld ? "#e03131" : "#d97706";
           ctx.fillRect(x + 1, y + 1, 4, rowH - 2);
         } else if (sc && !cell?.blockedBy) {
           ctx.fillStyle = sc.bar;
           ctx.fillRect(x + 1, y + 1, 4, rowH - 2);
         }
         ctx.save();
-        if (isUncertain && !isHovered) {
+        if ((isNotHeld || isUncertain) && !isHovered) {
           ctx.setLineDash([4, 3]);
-          ctx.strokeStyle = "#d97706";
+          ctx.strokeStyle = isNotHeld ? "#e03131" : "#d97706";
           ctx.lineWidth = 1.5;
         } else {
           ctx.strokeStyle = isHovered ? "#3b5bdb" : "#e2e8f0";
@@ -256,7 +256,11 @@ export default function TimetableCanvas({
           const subMaxChars = Math.max(16, Math.floor((colW - 18) / 7.5));
           ctx.fillText(subLine.slice(0, subMaxChars), x + 10, y + 36);
           const creativeTopic = !cell.blockedBy ? findCreativeTopicForCell(weekEvents, formatDateISO(weekStart, dIdx), p, cell) : "";
-          if (isUncertain) {
+          if (isNotHeld) {
+            ctx.fillStyle = "#c92a2a";
+            ctx.font = "bold 10px Pretendard, sans-serif";
+            ctx.fillText("✕ 원수업 미실시 확인".slice(0, subMaxChars + 3), x + 10, y + 50);
+          } else if (isUncertain) {
             ctx.fillStyle = "#b45309";
             ctx.font = "bold 10px Pretendard, sans-serif";
             ctx.fillText("⚠ 원수업 실시 확인 필요".slice(0, subMaxChars + 3), x + 10, y + 50);
@@ -412,9 +416,10 @@ export default function TimetableCanvas({
           <span className="badge badge-amber"><StatusDot tone="amber" label="삼각·사각 연쇄교환 가능" /></span>
           <span className="badge badge-red"><StatusDot tone="red" label="충돌 불가" /></span>
           {uncertainCount > 0 && (
-            <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
-              ⚠ 원수업 실시 확인 필요 {uncertainCount}건
-            </span>
+            <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>⚠ 원수업 확인 필요 {uncertainCount}건</span>
+          )}
+          {notHeldCount > 0 && (
+            <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>✕ 원수업 미실시 확인 {notHeldCount}건</span>
           )}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -428,18 +433,14 @@ export default function TimetableCanvas({
         </div>
       </div>
 
-      {uncertainCount > 0 && (
+      {(uncertainCount > 0 || notHeldCount > 0) && (
         <div style={{ marginBottom: 8 }}>
           <AlertBox
-            tone="amber"
-            title="원수업 실시 확인 필요 교시가 포함되어 있습니다"
+            tone={notHeldCount > 0 ? "red" : "amber"}
+            title={notHeldCount > 0 && uncertainCount > 0 ? "원수업 미실시 확인 및 실시 확인 필요 교시가 있습니다" : notHeldCount > 0 ? "원수업 미실시 확인 교시가 포함되어 있습니다" : "원수업 실시 확인 필요 교시가 포함되어 있습니다"}
             items={[
-              {
-                badge: `확인 필요 ${uncertainCount}건`,
-                tone: "amber",
-                message:
-                  "수업 대체 보강이 미실시로 정정된 교시는 원수업의 실제 진행 여부가 확정되지 않아 점선 테두리로 구분됩니다. 실시 확정 수업이나 시수 합계로 오인하지 마세요.",
-              },
+              ...(uncertainCount > 0 ? [{ badge: `확인 필요 ${uncertainCount}건`, tone: "amber", message: "미실시 정정 보강의 원수업은 실제 진행 여부가 확인되지 않아 노란 점선으로 구분되며 시수 합계에서 제외됩니다." }] : []),
+              ...(notHeldCount > 0 ? [{ badge: `미실시 확인 ${notHeldCount}건`, tone: "red", message: "일과계가 미실시로 확인한 원수업은 빨간 점선으로 구분되며 나이스 자료·교사별 시수 합계에서 실시 수업으로 세지 않습니다." }] : []),
             ]}
           />
         </div>

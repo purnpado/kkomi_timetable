@@ -81,6 +81,10 @@ func (s *Service) CorrectMakeupNotHeld(in protocol.MakeupNotHeldInput, actorID, 
 			if mk.Status != protocol.StatusNotHeld {
 				return fmt.Errorf("%w: 미실시로 정정된 보강만 되돌릴 수 있습니다 (현재 상태: %s)", ErrMakeupNotHeldConflict, mk.Status)
 			}
+			if r := effectiveSourceLessonResult(*mk); r != "" { // 원수업 확인 기록과 모순되지 않게(makeup_source_confirm.go)
+				return fmt.Errorf("%w: 내어준 원수업의 실시 확인 기록(%s)이 있어 보강 미실시 정정을 되돌릴 수 없습니다. 먼저 원수업 확인을 취소(CLEAR)하세요",
+					ErrMakeupNotHeldConflict, r)
+			}
 			probe := *mk
 			probe.Status = protocol.StatusApproved
 			// 정정 뒤 같은 칸·같은 대강에 다른 변경이 반영됐을 수 있으므로 승인 때와 같은 검증을 다시 거칩니다.
@@ -211,8 +215,17 @@ func markNotHeldMakeupsInWeek(out []protocol.TimetableCell, reqs []protocol.Time
 		if idx < 0 || !sameLesson(out[idx], rq.SourceCell) {
 			continue
 		}
-		// 학생·학급 화면에도 보이는 표시라 요청 ID·사유는 넣지 않습니다
-		out[idx].ChangeNote = strings.TrimSpace(out[idx].ChangeNote + fmt.Sprintf(" %s %s 보강 미실시 · 원수업 실시 확인 필요", notHeldMakeupNoteTag, rq.TargetCell.Subject))
-		out[idx].LessonUncertain = true
+		// 학생·학급 화면에도 보이는 표시라 요청 ID·사유는 넣지 않습니다. 일과계의 원수업 실시 확인 결과가 있으면 그에 따릅니다
+		state := "원수업 실시 확인 필요"
+		switch effectiveSourceLessonResult(rq) {
+		case protocol.SourceLessonHeld:
+			state = "원수업 실시 확인"
+		case protocol.SourceLessonNotHeld:
+			state = "원수업 미실시 확인"
+			out[idx].LessonNotHeld = true
+		default:
+			out[idx].LessonUncertain = true
+		}
+		out[idx].ChangeNote = strings.TrimSpace(out[idx].ChangeNote + fmt.Sprintf(" %s %s 보강 미실시 · %s", notHeldMakeupNoteTag, rq.TargetCell.Subject, state))
 	}
 }

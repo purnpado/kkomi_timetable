@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, Ban, CalendarCheck2, CalendarClock, CalendarX2, History, RotateCcw } from "lucide-react";
+import { AlertTriangle, Ban, CalendarCheck2, CalendarClock, CalendarX2, ClipboardCheck, History, RotateCcw } from "lucide-react";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupNotHeldModal from "./MakeupNotHeldModal";
 import MakeupCancelModal from "./MakeupCancelModal";
 import MakeupRescheduleModal from "./MakeupRescheduleModal";
+import MakeupSourceLessonModal from "./MakeupSourceLessonModal";
 import {
   buildHeldMakeupIdSet,
   formatMakeupReplaceSummary,
@@ -26,6 +27,7 @@ import {
   isCancelledByReschedule,
 } from "./makeupRescheduleUtils";
 import { buildOverlayHoldMap, getLinkedSubstitutionHoldForRequest } from "./overlayHoldUtils";
+import { getEffectiveSourceLessonResult, getSourceLessonStateMeta } from "./makeupSourceLessonUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -45,6 +47,7 @@ export default function ApprovedMakeupReplaceListCard({
   onNotify,
 }) {
   const [selectedNotHeldId, setSelectedNotHeldId] = useState("");
+  const [selectedSourceId, setSelectedSourceId] = useState("");
   const [selectedCancelId, setSelectedCancelId] = useState("");
   const [selectedRescheduleId, setSelectedRescheduleId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
@@ -100,6 +103,10 @@ export default function ApprovedMakeupReplaceListCard({
   const selectedNotHeldRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedNotHeldId) || null,
     [requests, selectedNotHeldId]
+  );
+  const selectedSourceRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedSourceId) || null,
+    [requests, selectedSourceId]
   );
   const selectedCancelRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedCancelId) || null,
@@ -229,14 +236,17 @@ export default function ApprovedMakeupReplaceListCard({
                           <span>회복할 결손이 확정되지 않아 시수 확인 필요</span>
                         </div>
                       )}
-                      {notHeld && (
-                        <div style={{ fontSize: 11, color: "#c92a2a", marginTop: 2, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                          <CalendarX2 size={11} /> 사후 미실시 정정 · 원장·나이스 제외
-                          <span className="badge badge-amber" style={{ fontSize: 10 }}>
-                            원수업 실시 확인 필요
-                          </span>
-                        </div>
-                      )}
+                      {notHeld && (() => {
+                        const sm = getSourceLessonStateMeta(getEffectiveSourceLessonResult(req));
+                        return (
+                          <div style={{ fontSize: 11, color: "#c92a2a", marginTop: 2, display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                            <CalendarX2 size={11} /> 사후 미실시 정정 · 원장·나이스 제외
+                            <span className={`badge badge-${sm.tone}`} style={{ fontSize: 10 }}>
+                              {sm.symbol} {sm.label}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
@@ -282,19 +292,26 @@ export default function ApprovedMakeupReplaceListCard({
                               <History size={12} /> 이력
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${notHeld && elig.canRestore ? "btn-primary" : elig.canMark ? "btn-danger" : ""}`}
-                              onClick={() => setSelectedNotHeldId(req.id)}
-                            >
-                              {notHeld && elig.canRestore ? (
-                                <><RotateCcw size={12} /> 복원</>
-                              ) : elig.canMark ? (
-                                <><CalendarX2 size={12} /> 미실시</>
-                              ) : (
-                                <><History size={12} /> 이력</>
+                            <>
+                              {notHeld && isAdmin && (
+                                <button type="button" className="btn btn-sm" onClick={() => setSelectedSourceId(req.id)}>
+                                  <ClipboardCheck size={12} /> 원수업
+                                </button>
                               )}
-                            </button>
+                              <button
+                                type="button"
+                                className={`btn btn-sm ${notHeld && elig.canRestore ? "btn-primary" : elig.canMark ? "btn-danger" : ""}`}
+                                onClick={() => setSelectedNotHeldId(req.id)}
+                              >
+                                {notHeld && elig.canRestore ? (
+                                  <><RotateCcw size={12} /> 복원</>
+                                ) : elig.canMark ? (
+                                  <><CalendarX2 size={12} /> 미실시</>
+                                ) : (
+                                  <><History size={12} /> 이력</>
+                                )}
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -314,6 +331,17 @@ export default function ApprovedMakeupReplaceListCard({
             onOpenChange={(open) => { if (!open) setSelectedNotHeldId(""); }}
             request={selectedNotHeldRequest}
             heldMakeupIds={heldMakeupIds}
+            serverUrl={serverUrl}
+            user={user}
+            isAdmin={isAdmin}
+            teachersMap={teachersMap}
+            onChanged={onRefresh}
+            onNotify={onNotify}
+          />
+          <MakeupSourceLessonModal
+            open={Boolean(selectedSourceId)}
+            onOpenChange={(open) => { if (!open) setSelectedSourceId(""); }}
+            request={selectedSourceRequest}
             serverUrl={serverUrl}
             user={user}
             isAdmin={isAdmin}

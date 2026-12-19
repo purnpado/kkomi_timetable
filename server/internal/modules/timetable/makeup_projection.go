@@ -121,7 +121,8 @@ func projectedClassHours(start, end, className string, cells []protocol.Timetabl
 					return nil, false
 				}
 			}
-			if cell.LessonDate == date && cell.ClassName == className && projectionCountsCell(cell, events) && strings.TrimSpace(cell.Subject) != "" {
+			// 일과계가 미실시로 확인한 원수업(LessonNotHeld)은 실시하지 않은 수업이므로 세지 않습니다(makeup_source_confirm.go)
+			if cell.LessonDate == date && cell.ClassName == className && !cell.LessonNotHeld && projectionCountsCell(cell, events) && strings.TrimSpace(cell.Subject) != "" {
 				result[cell.Subject]++
 			}
 		}

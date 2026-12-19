@@ -79,3 +79,36 @@ func TestNEISPackUncertainLessonAndStatusLabels(t *testing.T) {
 		t.Fatalf("교사별 인쇄는 미확정 수업을 표시하되 합계에서 빼야 합니다")
 	}
 }
+
+// TestNEISExportSourceLessonNotHeld는 원수업 미실시 확인 칸(LessonNotHeld)을 나이스 일괄 자료에 남기되 교사 시수·과목 배정 합계에서
+// 빼고 비고에 표시하는지, 시간표 인쇄의 교사 합계에서도 빠지는지 확인합니다.
+func TestNEISExportSourceLessonNotHeld(t *testing.T) {
+	teachers := []protocol.Teacher{{ID: "t2", Name: "이과학", Subject: "과학", Position: "교사"}}
+	cells := []protocol.TimetableCell{
+		{ID: "c1", DayOfWeek: 1, Period: 1, ClassName: "1-1", Grade: 1, Subject: "과학", SubjectCode: "SCI", TeacherID: "t2", LessonNotHeld: true},
+		{ID: "c2", DayOfWeek: 1, Period: 2, ClassName: "1-1", Grade: 1, Subject: "과학", SubjectCode: "SCI", TeacherID: "t2"},
+	}
+	raw, err := BuildNEISPackXLSX("학교", cells, teachers)
+	if err != nil {
+		t.Fatalf("나이스 엑셀 생성 실패: %v", err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("나이스 엑셀 파싱 실패: %v", err)
+	}
+	if v, _ := f.GetCellValue("나이스_학급별시간표", "J2"); !strings.Contains(v, "원수업 미실시 확인") {
+		t.Fatalf("미실시 확인 칸 비고가 있어야 합니다: %q", v)
+	}
+	if v, _ := f.GetCellValue("나이스_학급별시간표", "L1"); !strings.Contains(v, "원수업 미실시 확인 1건") {
+		t.Fatalf("제외 안내가 있어야 합니다: %q", v)
+	}
+	if v, _ := f.GetCellValue("나이스_교사별시수", "D2"); v != "1" {
+		t.Fatalf("교사 시수는 미실시 확인 칸을 빼고 1이어야 합니다: %q", v)
+	}
+	if v, _ := f.GetCellValue("나이스_과목코드일람", "D2"); v != "1" {
+		t.Fatalf("과목 배정 교시는 미실시 확인 칸을 빼고 1이어야 합니다: %q", v)
+	}
+	if out := BuildTimetablePrintPackHTML("by-teacher", "학교", "주간", cells, teachers, nil); !strings.Contains(out, "미실시 확인") {
+		t.Fatal("교사별 인쇄에 미실시 확인 꼬리표가 있어야 합니다")
+	}
+}

@@ -280,7 +280,7 @@ func BuildTeacherTimetableHWPXData(schoolName, periodLabel, targetTeacherID stri
 		if !matched {
 			continue
 		}
-		if !c.LessonUncertain { // 실시 여부 미확정 수업은 합계에서 뺍니다
+		if protocol.CellCountsAsLesson(c) { // 실시 여부 미확정·미실시 확인 수업은 합계에서 뺍니다
 			totalHours++
 		}
 		if grid[c.DayOfWeek] == nil {

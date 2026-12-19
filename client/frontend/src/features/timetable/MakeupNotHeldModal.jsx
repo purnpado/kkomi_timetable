@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AlertTriangle, CalendarX2, CheckCircle2, History, Lock, RotateCcw } from "lucide-react";
+import { AlertTriangle, CalendarX2, CheckCircle2, ClipboardCheck, History, Lock, RotateCcw } from "lucide-react";
 import { apiFetch } from "../../events/eventStore";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupLinkHistoryBox from "./MakeupLinkHistoryBox";
+import MakeupSourceLessonModal from "./MakeupSourceLessonModal";
 import { formatMakeupReplaceSummary, isHeldMakeupRequest, isMakeupReplaceRequest } from "./makeupReplaceUtils";
+import { getEffectiveSourceLessonResult, getSourceLessonStateMeta } from "./makeupSourceLessonUtils";
 import {
   buildMakeupNotHeldPayload,
   canCorrectMakeupNotHeld,
@@ -45,6 +47,7 @@ export default function MakeupNotHeldModal({
   const [lastWarnings, setLastWarnings] = useState([]);
   const [lastRestoredAsHeld, setLastRestoredAsHeld] = useState(false);
   const [localRequest, setLocalRequest] = useState(request || null);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
 
   useEffect(() => {
     setLocalRequest(request || null);
@@ -72,6 +75,8 @@ export default function MakeupNotHeldModal({
 
   const isNotHeld = isNotHeldMakeupRequest(activeReq);
   const isReplace = isMakeupReplaceRequest(activeReq);
+  const sourceResult = getEffectiveSourceLessonResult(activeReq);
+  const sourceStateMeta = getSourceLessonStateMeta(sourceResult);
   const latestCorrection = getLatestNotHeldCorrection(activeReq);
   const latestCorrMeta = latestCorrection ? getNotHeldCorrectionMeta(latestCorrection) : null;
   const isHeld =
@@ -202,7 +207,19 @@ export default function MakeupNotHeldModal({
                   </span>
                   <span className="badge badge-blue">{isReplace ? "수업 대체형 보강" : "빈 교시 보강"}</span>
                   {isNotHeld && isReplace && (
-                    <span className="badge badge-amber">원수업 실시 확인 필요</span>
+                    <span className={`badge badge-${sourceStateMeta.tone}`}>
+                      {sourceStateMeta.symbol} {sourceStateMeta.label}
+                    </span>
+                  )}
+                  {isNotHeld && isReplace && isAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ fontSize: 11, padding: "2px 8px" }}
+                      onClick={() => setSourceModalOpen(true)}
+                    >
+                      <ClipboardCheck size={11} /> 원수업 확인 · 취소
+                    </button>
                   )}
                   {activeReq.linkedSubstitutionId && (
                     <span className="badge badge-gray">대강 연결됨</span>
@@ -360,27 +377,47 @@ export default function MakeupNotHeldModal({
                   </div>
                 </form>
               ) : (
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
-                    fontSize: 12.5,
-                    color: "#475569",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span>{eligibility.blockedReason || "현재 상태에서는 정정할 수 없습니다."}</span>
-                  <Dialog.Close asChild>
-                    <button type="button" className="btn btn-sm">
-                      닫기
-                    </button>
-                  </Dialog.Close>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {eligibility.needsSourceLessonClear && (
+                    <AlertBox
+                      tone="amber"
+                      title="정정 복원 전 원수업 확인 취소(CLEAR)가 필요합니다"
+                      items={[
+                        {
+                          badge: sourceStateMeta.label,
+                          tone: sourceStateMeta.tone,
+                          message: eligibility.blockedReason,
+                        },
+                      ]}
+                    />
+                  )}
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      fontSize: 12.5,
+                      color: "#475569",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span>{eligibility.blockedReason || "현재 상태에서는 정정할 수 없습니다."}</span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      {eligibility.needsSourceLessonClear && isAdmin && (
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => setSourceModalOpen(true)}>
+                          <ClipboardCheck size={12} /> 원수업 확인 취소(CLEAR) 열기
+                        </button>
+                      )}
+                      <Dialog.Close asChild>
+                        <button type="button" className="btn btn-sm">닫기</button>
+                      </Dialog.Close>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -439,6 +476,17 @@ export default function MakeupNotHeldModal({
           )}
         </Dialog.Content>
       </Dialog.Portal>
+      <MakeupSourceLessonModal
+        open={sourceModalOpen}
+        onOpenChange={setSourceModalOpen}
+        request={activeReq}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onChanged}
+        onNotify={onNotify}
+      />
     </Dialog.Root>
   );
 }

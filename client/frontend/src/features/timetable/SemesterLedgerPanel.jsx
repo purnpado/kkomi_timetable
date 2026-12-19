@@ -20,6 +20,7 @@ import {
 import LedgerMakeupExceptionsSection from "./LedgerMakeupExceptionsSection";
 import LedgerOverlayHoldsSection from "./LedgerOverlayHoldsSection";
 import MakeupReplaceRecheckPanel from "./MakeupReplaceRecheckPanel";
+import MakeupSourceLessonPanel from "./MakeupSourceLessonPanel";
 import {
   buildLedgerAlertItems,
   buildOverlayHoldMap,
@@ -158,7 +159,7 @@ export default function SemesterLedgerPanel({
     [overlayHoldSummary.heldLinkedMakeupIds, requests, overlayHoldMap]
   );
   const hasUncertainSource = notHeldSummary.hasUncertainSource;
-  const hasUnconfirmedActualHours = hasReplaceMakeupLedger || hasUncertainSource;
+  const hasUnconfirmedActualHours = hasReplaceMakeupLedger || hasUncertainSource || notHeldSummary.hasNotHeldSource;
 
   const ledgerAlertItems = buildLedgerAlertItems({
     hasReplaceMakeupLedger,
@@ -242,9 +243,13 @@ export default function SemesterLedgerPanel({
                 {summary.totalActualHours || 0}시간
               </span>
               {hasUncertainSource && (
-                <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  원수업 확인 필요 {notHeldSummary.uncertainSourceCount}건
-                </span>
+                <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 확인 필요 {notHeldSummary.uncertainSourceCount}건</span>
+              )}
+              {notHeldSummary.hasNotHeldSource && (
+                <span className="badge badge-red" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 미실시 {notHeldSummary.notHeldSourceCount}건</span>
+              )}
+              {notHeldSummary.hasHeldSource && (
+                <span className="badge badge-green" style={{ fontVariantNumeric: "tabular-nums" }}>원수업 실시 {notHeldSummary.heldSourceCount}건</span>
               )}
             </div>
           </div>
@@ -281,6 +286,10 @@ export default function SemesterLedgerPanel({
           reloadKey={recheckReloadKey}
           onNotify={onNotify}
         />
+      )}
+
+      {isAdmin && (
+        <MakeupSourceLessonPanel serverUrl={serverUrl} user={user} requests={requests || []} teachersMap={teachersMap} reloadKey={recheckReloadKey} onChanged={() => { loadLedger(); setRecheckReloadKey((k) => k + 1); onRefresh?.(); }} onNotify={onNotify} />
       )}
 
       <LedgerOverlayHoldsSection
@@ -353,7 +362,7 @@ export default function SemesterLedgerPanel({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={`${r.className}-${r.subject}`} style={(r.notHeldSourceUncertainHours || 0) > 0 ? { background: "#fffbeb" } : undefined}>
+                <tr key={`${r.className}-${r.subject}`} style={(r.notHeldSourceUncertainHours || 0) > 0 ? { background: "#fffbeb" } : (r.notHeldSourceNotHeldHours || 0) > 0 ? { background: "#fff5f5" } : undefined}>
                   <td><b>{r.className}</b></td>
                   <td>{r.subject}</td>
                   <td>{r.teacherName}</td>
@@ -403,11 +412,13 @@ export default function SemesterLedgerPanel({
                   <td style={{ fontVariantNumeric: "tabular-nums" }}>
                     <b>{r.actualHours}</b>
                     {(r.notHeldSourceUncertainHours || 0) > 0 && (
-                      <div style={{ marginTop: 2 }}>
-                        <span className="badge badge-amber" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
-                          원수업 실시 확인 필요 {r.notHeldSourceUncertainHours}건
-                        </span>
-                      </div>
+                      <div style={{ marginTop: 2 }}><span className="badge badge-amber" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 확인 필요 {r.notHeldSourceUncertainHours}건</span></div>
+                    )}
+                    {(r.notHeldSourceHeldHours || 0) > 0 && (
+                      <div style={{ marginTop: 2 }}><span className="badge badge-green" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 실시 확인 {r.notHeldSourceHeldHours}건</span></div>
+                    )}
+                    {(r.notHeldSourceNotHeldHours || 0) > 0 && (
+                      <div style={{ marginTop: 2 }}><span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 미실시 확인 {r.notHeldSourceNotHeldHours}건 (미차감)</span></div>
                     )}
                   </td>
                   <td>{r.achievedPct}%</td>

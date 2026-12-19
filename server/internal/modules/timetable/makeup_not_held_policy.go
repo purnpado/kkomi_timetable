@@ -31,6 +31,7 @@ func redactNotHeldHistory(reqs []protocol.TimetableChangeRequest, isAdmin bool) 
 		}
 		reqs[i].NotHeldHistory = h
 	}
+	redactSourceLessonHistory(reqs) // 원수업 실시 확인 사유·처리자(makeup_source_confirm.go)
 }
 
 // notHeldNotifyPayload는 관련 교사 알림에 실을 보강 자료입니다(미실시 정정·개별 취소 공통). 일반 교사도 받으므로 사유·처리자를 비웁니다.
@@ -159,8 +160,11 @@ func linkedSubstitutionWarningTx(tx *database.TxStore, subID, action string) (st
 
 // annotateNotHeldSourceUncertain은 미실시로 정정된 수업 대체 보강의 원수업(내어준 수업) 건수를 원수업 학급·과목 행과
 // 요약(makeupNotHeldSourceUncertainCount)에 '실시 확인 필요'로 표시합니다. 기존 시수 계산은 바꾸지 않습니다.
+// 일과계가 실제 진행 여부를 확인한 건은 실시·미실시 건수로 나눠 표시합니다(makeup_source_confirm.go).
 func annotateNotHeldSourceUncertain(rows []protocol.SemesterLedgerRow, summary map[string]int, reqs []protocol.TimetableChangeRequest, include bool) {
 	summary["makeupNotHeldSourceUncertainCount"] = 0
+	summary["makeupNotHeldSourceHeldCount"] = 0
+	summary["makeupNotHeldSourceNotHeldCount"] = 0
 	if !include {
 		return
 	}
@@ -168,11 +172,26 @@ func annotateNotHeldSourceUncertain(rows []protocol.SemesterLedgerRow, summary m
 		if !IsMakeupReplaceRequest(mk) || mk.Status != protocol.StatusNotHeld {
 			continue
 		}
-		summary["makeupNotHeldSourceUncertainCount"]++
+		result := effectiveSourceLessonResult(mk)
+		switch result {
+		case protocol.SourceLessonHeld:
+			summary["makeupNotHeldSourceHeldCount"]++
+		case protocol.SourceLessonNotHeld:
+			summary["makeupNotHeldSourceNotHeldCount"]++
+		default:
+			summary["makeupNotHeldSourceUncertainCount"]++
+		}
 		cls, subj := strings.TrimSpace(mk.SourceCell.ClassName), strings.TrimSpace(mk.SourceCell.Subject)
 		for i := range rows {
 			if rows[i].ClassName == cls && rows[i].Subject == subj {
-				rows[i].NotHeldSourceUncertainHours++
+				switch result {
+				case protocol.SourceLessonHeld:
+					rows[i].NotHeldSourceHeldHours++
+				case protocol.SourceLessonNotHeld:
+					rows[i].NotHeldSourceNotHeldHours++
+				default:
+					rows[i].NotHeldSourceUncertainHours++
+				}
 				break
 			}
 		}

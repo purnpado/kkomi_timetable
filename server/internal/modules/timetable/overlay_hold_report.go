@@ -35,7 +35,7 @@ func (s *Service) NEISHelperList() ([]protocol.NEISHelperItem, error) {
 	})
 	holds := map[string]protocol.OverlayHold{}
 	if len(approved) > 0 {
-		state, sErr := s.currentHoldState(reqs)
+		state, sErr := s.currentHoldState(reqs, true)
 		if sErr != nil {
 			return nil, sErr
 		}
@@ -67,7 +67,8 @@ type holdState struct {
 }
 
 // currentHoldState는 시간표·교사·행사를 불러와(실패 시 오류) 판정 기록 기준 보류를 계산합니다.
-func (s *Service) currentHoldState(reqs []protocol.TimetableChangeRequest) (holdState, error) {
+// record=false면 판정 기록을 바로 저장하지 않고 필요할 때 백그라운드 갱신만 예약합니다(공개 조회용).
+func (s *Service) currentHoldState(reqs []protocol.TimetableChangeRequest, record bool) (holdState, error) {
 	var st holdState
 	cells, err := s.ListCells()
 	if err != nil {
@@ -77,7 +78,7 @@ func (s *Service) currentHoldState(reqs []protocol.TimetableChangeRequest) (hold
 	if err != nil {
 		return st, err
 	}
-	holds, frozen, err := s.evaluateOverlayHolds(cells, tMap, reqs, events)
+	holds, frozen, err := s.evaluateOverlayHolds(cells, tMap, reqs, events, record)
 	if err != nil {
 		return st, err
 	}
@@ -138,7 +139,7 @@ func checkOverlayHoldOnApproveTx(tx *database.TxStore, rq protocol.TimetableChan
 	if err != nil {
 		return err
 	}
-	delete(frozen, rq.ID) // 이번에 승인하는 건은 현재 상태로 판정
+	delete(frozen, rq.ID)                                                        // 이번에 승인하는 건은 현재 상태로 판정
 	weeks := buildWeeksWith(mons, cells, tMap, withProbe, events, holds, frozen) // 두 주를 함께 만들어 양쪽 판정이 같게(week_engine.go)
 	h, held := holds[rq.ID]
 	if !held {
@@ -167,6 +168,16 @@ func isMakeupSlot(c protocol.TimetableCell) bool {
 //   - Review: 지난 날짜라 현재 시간표 기준으로는 보류지만 집계를 유지하는 확인 필요 건(settlePastOverlayHolds)과
 //     반영 보류 대강에 연결된 승인 보강(시수 확정 전 확인 필요).
 func (s *Service) RequestHoldIndex() (protocol.RequestHoldIndex, error) {
+	return s.requestHoldIndex(true)
+}
+
+// PublicRequestHoldIndex는 RequestHoldIndex와 같은 기준의 보류 목록을 판정 기록 저장 없이 돌려줍니다.
+// 인증 없이 자주 조회하는 공개 교실보드용이며, 기록이 필요하면 간격을 두고 백그라운드 갱신만 예약합니다.
+func (s *Service) PublicRequestHoldIndex() (protocol.RequestHoldIndex, error) {
+	return s.requestHoldIndex(false)
+}
+
+func (s *Service) requestHoldIndex(record bool) (protocol.RequestHoldIndex, error) {
 	idx := protocol.RequestHoldIndex{Held: map[string]string{}, Review: map[string]string{}}
 	reqs, err := s.ListRequests()
 	if err != nil {
@@ -182,7 +193,7 @@ func (s *Service) RequestHoldIndex() (protocol.RequestHoldIndex, error) {
 	if !hasApproved {
 		return idx, nil
 	}
-	st, err := s.currentHoldState(reqs)
+	st, err := s.currentHoldState(reqs, record)
 	if err != nil {
 		return idx, err
 	}

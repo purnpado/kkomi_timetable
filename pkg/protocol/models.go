@@ -117,9 +117,9 @@ type TimetableCell struct {
 	BlockedBy     string `json:"blockedBy"`            // 행사 등으로 수업 블록 처리된 사유
 	LessonDate    string `json:"lessonDate,omitempty"` // 주차별 조회 시 해당 수업 실제 일자 (YYYY-MM-DD)
 	ChangeNote    string `json:"changeNote,omitempty"` // [주차교환] / [일일보강] 등 주차별 변동 표시
-	// LessonUncertain은 이 수업이 실제로 진행됐는지 확정할 수 없는 칸입니다(예: 미실시로 정정된 수업 대체 보강의 원수업).
-	// 시수 집계·나이스 자료에서 실시한 수업으로 세지 않고 '실시 확인 필요'로 표시합니다(models_makeup_not_held.go).
+	// 실제 진행 여부 미확정(LessonUncertain)·미실시 확인(LessonNotHeld) 칸: 시수 집계·나이스 자료에서 실시로 세지 않음(models_source_lesson.go)
 	LessonUncertain bool `json:"lessonUncertain,omitempty"`
+	LessonNotHeld   bool `json:"lessonNotHeld,omitempty"`
 }
 
 // SpecialRoom은 교과교실제 전용 강의실 및 특별실(과학실·컴퓨터실·음악실 등) 정의입니다.
@@ -296,6 +296,8 @@ type TimetableChangeRequest struct {
 	DonorSurplus         *MakeupDonorSurplusCheck `json:"donorSurplus,omitempty"` // 수업 대체형 보강의 내어주는 과목 여유 확인 근거 (서버 관리)
 	NotHeldHistory       []MakeupNotHeldCorrection `json:"notHeldHistory,omitempty"` // 보강 사후 미실시 정정·되돌리기 이력 (서버 관리, models_makeup_not_held.go)
 	CancelHistory        []MakeupCancellation      `json:"cancelHistory,omitempty"`  // 승인 보강 개별 취소 이력 (서버 관리, models_makeup_cancel.go)
+	SourceLessonResult   string                    `json:"sourceLessonResult,omitempty"`  // 미실시 수업 대체 보강의 원수업 실시 확인 결과 HELD·NOT_HELD (서버 관리, models_source_lesson.go)
+	SourceLessonHistory  []SourceLessonConfirmation `json:"sourceLessonHistory,omitempty"` // 원수업 실시 확인·변경·취소 이력 (서버 관리)
 	ReschedulesMakeupID  string                    `json:"reschedulesMakeupId,omitempty"` // 이 보강 신청이 일정을 재편성(대체)하는 기존 승인 보강 ID (models_makeup_reschedule.go)
 	RescheduleRecord     *MakeupRescheduleRecord   `json:"rescheduleRecord,omitempty"`    // 재편성 대상 기존 보강의 모습·승인 확인 (서버 관리)
 	ReviewedByID       string          `json:"reviewedById,omitempty"`       // 확정·반려 처리자 ID

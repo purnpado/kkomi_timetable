@@ -280,6 +280,9 @@ func (rt *ServerRuntime) Shutdown() {
 		defer cancel()
 		_ = srvRef.Shutdown(ctx)
 	}
+	if appRef != nil && appRef.Timetable != nil && !appRef.Timetable.StopOverlayHoldRefresh(5*time.Second) {
+		log.Printf("[종료] 반영 보류 판정 기록 갱신이 끝나지 않아 기다리지 않고 종료합니다(다음 시작 뒤 다시 기록)")
+	}
 	if storeRef != nil {
 		_ = storeRef.Close()
 	} else {

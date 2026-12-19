@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { Ban, CalendarClock, CalendarX2, History, RotateCcw } from "lucide-react";
+import { Ban, CalendarClock, CalendarX2, ClipboardCheck, History, RotateCcw } from "lucide-react";
 import { AlertBox, HelpTip } from "../../components/ui/SmartVisualKit";
 import MakeupNotHeldModal from "./MakeupNotHeldModal";
 import MakeupCancelModal from "./MakeupCancelModal";
 import MakeupRescheduleModal from "./MakeupRescheduleModal";
+import MakeupSourceLessonModal from "./MakeupSourceLessonModal";
 import {
   buildHeldMakeupIdSet,
   formatMakeupReplaceSummary,
@@ -27,6 +28,12 @@ import {
   isCancelledByReschedule,
 } from "./makeupRescheduleUtils";
 import { buildOverlayHoldMap, getLinkedSubstitutionHoldForRequest } from "./overlayHoldUtils";
+import {
+  getEffectiveSourceLessonResult,
+  getSourceLessonStateMeta,
+  SOURCE_LESSON_HELD,
+  SOURCE_LESSON_NOT_HELD,
+} from "./makeupSourceLessonUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -55,6 +62,7 @@ export default function MakeupNotHeldListCard({
 }) {
   const [filter, setFilter] = useState("ALL");
   const [selectedNotHeldId, setSelectedNotHeldId] = useState("");
+  const [selectedSourceId, setSelectedSourceId] = useState("");
   const [selectedCancelId, setSelectedCancelId] = useState("");
   const [selectedRescheduleId, setSelectedRescheduleId] = useState("");
   const todayISO = useMemo(() => getLocalTodayISO(), []);
@@ -96,14 +104,21 @@ export default function MakeupNotHeldListCard({
 
   const counts = useMemo(() => {
     let notHeld = 0;
-    let notHeldReplace = 0;
+    let sourcePending = 0;
+    let sourceNotHeld = 0;
+    let sourceHeld = 0;
     let cancelled = 0;
     let passed = 0;
     let planned = 0;
     for (const item of items) {
       if (item.notHeld) {
         notHeld += 1;
-        if (item.isReplace) notHeldReplace += 1;
+        if (item.isReplace) {
+          const sr = getEffectiveSourceLessonResult(item.req);
+          if (sr === SOURCE_LESSON_HELD) sourceHeld += 1;
+          else if (sr === SOURCE_LESSON_NOT_HELD) sourceNotHeld += 1;
+          else sourcePending += 1;
+        }
       } else if (item.cancelled) {
         cancelled += 1;
       } else if (item.elig.canMark || (item.appMeta && item.appMeta.state === "DONE")) {
@@ -112,7 +127,7 @@ export default function MakeupNotHeldListCard({
         planned += 1;
       }
     }
-    return { total: items.length, notHeld, notHeldReplace, cancelled, passed, planned };
+    return { total: items.length, notHeld, sourcePending, sourceNotHeld, sourceHeld, cancelled, passed, planned };
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -134,6 +149,10 @@ export default function MakeupNotHeldListCard({
   const selectedNotHeldRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedNotHeldId) || null,
     [requests, selectedNotHeldId]
+  );
+  const selectedSourceRequest = useMemo(
+    () => (requests || []).find((r) => r.id === selectedSourceId) || null,
+    [requests, selectedSourceId]
   );
   const selectedCancelRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedCancelId) || null,
@@ -202,13 +221,31 @@ export default function MakeupNotHeldListCard({
               message:
                 "미실시 정정 보강은 이력이 보존되며 학기 원장 시수·연결 대강 보충·나이스 입력 도우미에서 자동 제외됩니다.",
             },
-            ...(counts.notHeldReplace > 0
+            ...(counts.sourcePending > 0
               ? [
                   {
-                    badge: `원수업 실시 확인 필요 ${counts.notHeldReplace}건`,
+                    badge: `원수업 실시 확인 필요 ${counts.sourcePending}건`,
                     tone: "amber",
                     message:
-                      "수업 대체 보강이 미실시로 정정된 교시는 내어준 원수업의 실제 진행 여부가 확정되지 않아 시간표·원장·나이스에서 확인 필요로 구분됩니다.",
+                      "수업 대체 보강이 미실시로 정정된 교시는 내어준 원수업의 실제 진행 여부가 확인되지 않아 시간표·원장·나이스에서 확인 필요로 구분됩니다.",
+                  },
+                ]
+              : []),
+            ...(counts.sourceNotHeld > 0
+              ? [
+                  {
+                    badge: `원수업 미실시 확인 ${counts.sourceNotHeld}건`,
+                    tone: "red",
+                    message: "원수업도 진행되지 않음으로 확인된 교시는 시간표·나이스·시수 합계에서 제외됩니다(원장 기존 계산 불변).",
+                  },
+                ]
+              : []),
+            ...(counts.sourceHeld > 0
+              ? [
+                  {
+                    badge: `원수업 실시 확인 ${counts.sourceHeld}건`,
+                    tone: "green",
+                    message: "원수업이 실제 진행된 것으로 확인된 교시는 정상 수업으로 집계됩니다.",
                   },
                 ]
               : []),
@@ -279,11 +316,14 @@ export default function MakeupNotHeldListCard({
                       {notHeld ? (
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
                           <span className="badge badge-red">미실시 정정 (NOT_HELD)</span>
-                          {isReplace && (
-                            <span className="badge badge-amber" style={{ fontSize: 10 }}>
-                              원수업 실시 확인 필요
-                            </span>
-                          )}
+                          {isReplace && (() => {
+                            const sm = getSourceLessonStateMeta(getEffectiveSourceLessonResult(req));
+                            return (
+                              <span className={`badge badge-${sm.tone}`} style={{ fontSize: 10 }}>
+                                {sm.symbol} {sm.label}
+                              </span>
+                            );
+                          })()}
                         </div>
                       ) : cancelled ? (
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
@@ -340,19 +380,26 @@ export default function MakeupNotHeldListCard({
                             <History size={12} /> 이력
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${notHeld && elig.canRestore ? "btn-primary" : elig.canMark ? "btn-danger" : ""}`}
-                            onClick={() => setSelectedNotHeldId(req.id)}
-                          >
-                            {notHeld && elig.canRestore ? (
-                              <><RotateCcw size={12} /> 복원 · 이력</>
-                            ) : elig.canMark ? (
-                              <><CalendarX2 size={12} /> 미실시 정정</>
-                            ) : (
-                              <><History size={12} /> 이력 보기</>
+                          <>
+                            {notHeld && isReplace && isAdmin && (
+                              <button type="button" className="btn btn-sm" onClick={() => setSelectedSourceId(req.id)}>
+                                <ClipboardCheck size={12} /> 원수업 확인
+                              </button>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${notHeld && elig.canRestore ? "btn-primary" : elig.canMark ? "btn-danger" : ""}`}
+                              onClick={() => setSelectedNotHeldId(req.id)}
+                            >
+                              {notHeld && elig.canRestore ? (
+                                <><RotateCcw size={12} /> 복원 · 이력</>
+                              ) : elig.canMark ? (
+                                <><CalendarX2 size={12} /> 미실시 정정</>
+                              ) : (
+                                <><History size={12} /> 이력 보기</>
+                              )}
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -369,6 +416,18 @@ export default function MakeupNotHeldListCard({
         onOpenChange={(open) => { if (!open) setSelectedNotHeldId(""); }}
         request={selectedNotHeldRequest}
         heldMakeupIds={heldMakeupIds}
+        serverUrl={serverUrl}
+        user={user}
+        isAdmin={isAdmin}
+        teachersMap={teachersMap}
+        onChanged={onRefresh}
+        onNotify={onNotify}
+      />
+
+      <MakeupSourceLessonModal
+        open={Boolean(selectedSourceId)}
+        onOpenChange={(open) => { if (!open) setSelectedSourceId(""); }}
+        request={selectedSourceRequest}
         serverUrl={serverUrl}
         user={user}
         isAdmin={isAdmin}

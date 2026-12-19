@@ -181,7 +181,7 @@ func renderByTeacherPrintBody(cells []protocol.TimetableCell, teachers []protoco
 				byTeacher[tid] = make(map[string]protocol.TimetableCell)
 			}
 			byTeacher[tid][fmt.Sprintf("%d-%d", c.DayOfWeek, c.Period)] = c
-			if !c.LessonUncertain { // 실시 여부 미확정 수업은 주 시간 합계에서 뺍니다
+			if protocol.CellCountsAsLesson(c) { // 실시 여부 미확정·미실시 확인 수업은 주 시간 합계에서 뺍니다
 				countMap[tid]++
 			}
 		}

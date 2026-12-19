@@ -21,7 +21,10 @@ type Service struct {
 	holdMu sync.Mutex // 반영 보류 판정 기록 갱신 직렬화(overlay_hold_history.go)
 
 	holdRefreshQueued atomic.Bool    // 이벤트 뒤 판정 기록 갱신이 예약됐는지(중복 실행 합치기)
-	holdRefreshWG     sync.WaitGroup // 예약된 갱신 완료 대기(WaitOverlayHoldRefresh)
+	holdRefreshWG     sync.WaitGroup // 예약된 갱신 완료 대기(WaitOverlayHoldRefresh·StopOverlayHoldRefresh)
+	holdSchedMu       sync.Mutex     // 갱신 예약과 종료 표시 직렬화(overlay_hold_record.go)
+	holdStopping      bool           // 서버 종료 중: 새 갱신 예약 안 함
+	holdNudgeAt       atomic.Int64   // 공개 조회가 마지막으로 갱신을 예약한 시각(UnixNano, 간격 제한)
 }
 
 // NewService는 시간표 모듈을 초기화하고 타 부서 도메인 이벤트 구독을 연결합니다.
