@@ -21,6 +21,7 @@ import LedgerMakeupExceptionsSection from "./LedgerMakeupExceptionsSection";
 import LedgerOverlayHoldsSection from "./LedgerOverlayHoldsSection";
 import MakeupReplaceRecheckPanel from "./MakeupReplaceRecheckPanel";
 import MakeupSourceLessonPanel from "./MakeupSourceLessonPanel";
+import SourceNotHeldPolicy from "./SourceNotHeldPolicy";
 import {
   buildLedgerAlertItems,
   buildOverlayHoldMap,
@@ -288,6 +289,7 @@ export default function SemesterLedgerPanel({
         />
       )}
 
+      {isAdmin && <SourceNotHeldPolicy serverUrl={serverUrl} user={user} mode={report?.sourceNotHeldLedgerMode} onChanged={(result) => { loadLedger(); onRefresh?.(); onNotify?.("원장 기준 변경", (result?.warnings || []).join(" ") || "원장 기준을 변경했습니다."); }} />}
       {isAdmin && (
         <MakeupSourceLessonPanel serverUrl={serverUrl} user={user} requests={requests || []} teachersMap={teachersMap} reloadKey={recheckReloadKey} onChanged={() => { loadLedger(); setRecheckReloadKey((k) => k + 1); onRefresh?.(); }} onNotify={onNotify} />
       )}

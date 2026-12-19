@@ -16,7 +16,8 @@ import (
 //
 //   - 대상은 상태가 NOT_HELD인 수업 대체 보강뿐이며, 결과(SourceLessonResult)는 그 상태일 때만 효력이 있습니다.
 //   - HELD·NOT_HELD·CLEAR 모두 사유가 필수이고 SourceLessonHistory와 감사 로그에 남으며 기존 기록은 지우지 않습니다.
-//   - 원장 기존 계산은 바꾸지 않고, 주차 시간표 칸 표시(LessonUncertain/LessonNotHeld)와 그에 따른 출력·예상 계산만 달라집니다.
+//   - 주차 시간표 칸 표시(LessonUncertain/LessonNotHeld)와 그에 따른 출력·예상 계산이 달라지고, 원장 실제 시수·결손은
+//     일과계가 고른 반영 방식(ledger_source_not_held.go, 기본 REFERENCE = 기존 계산 유지)을 따릅니다. 응답 LedgerEffect로 알립니다.
 
 // ErrSourceLessonConflict는 보강 상태·현재 확인 결과 때문에 원수업 실시 확인을 처리할 수 없을 때 반환됩니다(409).
 var ErrSourceLessonConflict = errors.New("원수업 실시 확인을 처리할 수 없습니다")
@@ -105,6 +106,7 @@ func (s *Service) ConfirmMakeupSourceLesson(in protocol.SourceLessonConfirmInput
 	}
 	now := currentTime().Format("2006-01-02 15:04:05")
 	var saved protocol.TimetableChangeRequest
+	prevDebtResolved := false
 	err := s.store.WithTx(func(tx *database.TxStore) error {
 		mk, lErr := database.LoadRecordTx[protocol.TimetableChangeRequest](tx, "timetable_requests", id)
 		if lErr != nil || mk == nil {
@@ -137,6 +139,18 @@ func (s *Service) ConfirmMakeupSourceLesson(in protocol.SourceLessonConfirmInput
 		if last, ok := lastNotHeldMark(*mk); ok {
 			conf.NotHeldMarkedAt = last.DecidedAt
 		}
+		ledgerCfg, cErr := loadLedgerConfigTx(tx)
+		if cErr != nil {
+			return cErr
+		}
+		conf.LedgerMode = effectiveSourceNotHeldMode(ledgerCfg, "")
+		if prev == protocol.SourceLessonNotHeld && conf.LedgerMode == protocol.SourceNotHeldLedgerDeductDebt {
+			resolved, rErr := debtResolvedTx(tx, sourceNotHeldDebtID(*mk))
+			if rErr != nil {
+				return rErr
+			}
+			prevDebtResolved = resolved
+		}
 		mk.SourceLessonResult = next
 		mk.SourceLessonHistory = append(mk.SourceLessonHistory, conf)
 		if sErr := tx.SaveRecord("timetable_requests", mk.ID, *mk); sErr != nil {
@@ -152,6 +166,12 @@ func (s *Service) ConfirmMakeupSourceLesson(in protocol.SourceLessonConfirmInput
 		}); aErr != nil {
 			return fmt.Errorf("원수업 실시 확인 감사 로그 기록 실패: %w", aErr)
 		}
+		// 저장 뒤 같은 트랜잭션 자료로 원장 반영 결과를 평가(원장 계산과 같은 기준, ledger_source_not_held.go)
+		inputs, iErr := loadSourceNotHeldInputsTx(tx, nil)
+		if iErr != nil {
+			return iErr
+		}
+		res.LedgerEffect = sourceNotHeldEffectOf(conf.LedgerMode, evalSourceNotHeld(inputs, ledgerCfg.IncludeCurrent), mk.ID)
 		saved, res.Confirmation = *mk, conf
 		return nil
 	})
@@ -163,11 +183,15 @@ func (s *Service) ConfirmMakeupSourceLesson(in protocol.SourceLessonConfirmInput
 	}
 	switch res.Confirmation.NewResult {
 	case protocol.SourceLessonNotHeld:
-		res.Warnings = append(res.Warnings, "원수업 미실시로 기록했습니다. 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 실시 수업으로 세지 않습니다. 원장 실제 시수 차감·결손 처리 기준은 정해지지 않아 원장 기존 계산은 바꾸지 않습니다")
+		res.Warnings = append(res.Warnings, "원수업 미실시로 기록했습니다. 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 실시 수업으로 세지 않습니다")
+		res.Warnings = append(res.Warnings, sourceNotHeldEffectWarning(res.LedgerEffect))
 	case protocol.SourceLessonHeld:
 		res.Warnings = append(res.Warnings, "원수업 실시로 기록했습니다. 시간표·나이스 일괄 자료·교사별 합계·보강 여유 예상에서 정상 수업으로 셉니다")
 	default:
 		res.Warnings = append(res.Warnings, "원수업 확인을 취소해 다시 '실시 확인 필요'로 표시합니다")
+	}
+	if prevDebtResolved {
+		res.Warnings = append(res.Warnings, "보충완료로 표시했던 원수업 미실시 결손이 원장에서 빠집니다(표시 기록은 남지만 다시 미실시로 확인하면 새 결손으로 잡힙니다)")
 	}
 	res.Request = saved
 	s.publishSourceLessonConfirmed(saved, res.Confirmation, actorID, actorName)

@@ -28,6 +28,7 @@ func withActiveSemester(cfg protocol.SemesterLedgerConfig, semester int) protoco
 	}
 	cfg.ActiveSemester = semester
 	cfg.EffectiveWeeks = cfg.WeeksForSemester(semester)
+	cfg.SourceNotHeldLedgerMode = effectiveSourceNotHeldMode(cfg, "") // 빈 값·알 수 없는 값은 REFERENCE로 보여 줌
 	return cfg
 }
 
@@ -57,6 +58,7 @@ func loadLedgerConfigTx(tx *database.TxStore) (protocol.SemesterLedgerConfig, er
 
 // SaveSemesterLedgerConfig는 학기 시수 원장 기준을 저장합니다.
 // 학기별 주수는 1·2학기만, 1~30주만 받으며 0은 "공통 값 사용"으로 지웁니다. 응답 전용 값은 저장하지 않습니다.
+// 원수업 미실시 반영 방식은 저장된 값을 유지합니다(값을 보내지 않으면 그대로, 다른 값이면 ErrSourceNotHeldPolicyViaConfig·409).
 func (s *Service) SaveSemesterLedgerConfig(cfg protocol.SemesterLedgerConfig) (protocol.SemesterLedgerConfig, error) {
 	cfg.ID = "default"
 	if strings.TrimSpace(cfg.SemesterName) == "" {
@@ -88,11 +90,26 @@ func (s *Service) SaveSemesterLedgerConfig(cfg protocol.SemesterLedgerConfig) (p
 		cfg.SemesterWeeks = weeks
 	}
 	cfg.ActiveSemester, cfg.EffectiveWeeks = 0, 0
-	if err := s.store.SaveRecord("semester_ledger_config", cfg.ID, cfg); err != nil {
+	var semester int
+	err := s.store.WithTx(func(tx *database.TxStore) error {
+		stored, lErr := loadLedgerConfigTx(tx)
+		if lErr != nil {
+			return lErr
+		}
+		cur := effectiveSourceNotHeldMode(stored, "")
+		if in := strings.TrimSpace(cfg.SourceNotHeldLedgerMode); in != "" {
+			if next, ok := protocol.NormalizeSourceNotHeldLedgerMode(in); !ok || next != cur {
+				return fmt.Errorf("%w (현재: %s, 받은 값: %s)", ErrSourceNotHeldPolicyViaConfig, cur, in)
+			}
+		}
+		cfg.SourceNotHeldLedgerMode = stored.SourceNotHeldLedgerMode
+		semester = loadSchoolConfigTx(tx).Semester
+		return tx.SaveRecord("semester_ledger_config", cfg.ID, cfg)
+	})
+	if err != nil {
 		return cfg, err
 	}
-	school, _ := s.GetSchoolConfig()
-	return withActiveSemester(cfg, school.Semester), nil
+	return withActiveSemester(cfg, semester), nil
 }
 
 // semesterWindow는 날짜가 속한 학기와 그 학기 기간을 학교 설정에서 찾습니다.

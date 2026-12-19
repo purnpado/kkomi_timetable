@@ -274,6 +274,10 @@ func (a *ServerApp) handleSemesterLedgerConfig(w http.ResponseWriter, r *http.Re
 			return
 		}
 		saved, err := a.Timetable.SaveSemesterLedgerConfig(cfg)
+		if errors.Is(err, timetable.ErrSourceNotHeldPolicyViaConfig) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -301,7 +305,7 @@ func (a *ServerApp) handleSemesterLedgerDebt(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := a.Timetable.SetMakeupDebtResolved(body.DebtID, body.Resolved); err != nil {
-		if errors.Is(err, timetable.ErrMakeupDebtResolveConflict) {
+		if errors.Is(err, timetable.ErrMakeupDebtResolveConflict) || errors.Is(err, timetable.ErrSourceNotHeldDebtInactive) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}

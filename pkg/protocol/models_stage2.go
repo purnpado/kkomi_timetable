@@ -234,6 +234,9 @@ type SemesterLedgerConfig struct {
 	// 응답 전용(저장 무시): 학교 설정의 현재 학기와 그 학기에 실제 적용되는 기준 주수
 	ActiveSemester int `json:"activeSemester,omitempty"`
 	EffectiveWeeks int `json:"effectiveWeeks,omitempty"`
+	// 원수업 미실시 확인의 원장 반영 방식(models_source_lesson_ledger.go). 빈 값 = REFERENCE(기존 계산 유지).
+	// 일반 설정 저장으로는 바꿀 수 없고 /api/timetable/ledger/source-not-held-policy로만 바꿉니다
+	SourceNotHeldLedgerMode string `json:"sourceNotHeldLedgerMode,omitempty"`
 }
 
 // SemesterLedgerRow는 학급·과목별 학기 목표 시수 대비 실제 확보 시수 행입니다.
@@ -267,6 +270,11 @@ type SemesterLedgerRow struct {
 	// 위 원수업 중 일과계가 실제 진행 여부를 확인한 건수(실시·미실시, models_source_lesson.go). ActualHours·결손은 바꾸지 않습니다
 	NotHeldSourceHeldHours    int `json:"notHeldSourceHeldHours"`
 	NotHeldSourceNotHeldHours int `json:"notHeldSourceNotHeldHours"`
+	// 원수업 미실시 확인 중 반영 방식(DEDUCT 계열)에 따라 BlockedHours에 넣어 ActualHours에서 뺀 건수(이미 BlockedHours에 포함)
+	SourceNotHeldDeductedHours int `json:"sourceNotHeldDeductedHours"`
+	// 원수업 미실시 확인이지만 ActualHours에 반영하지 않은 건수(REFERENCE 방식, 학기 밖·칸 없음·중복 제외 건 포함).
+	// 시간표·나이스 자료·보강 여유 예상은 이 칸을 실시로 세지 않으므로 원장 실제 시수와 그만큼 다를 수 있습니다
+	SourceNotHeldUndeductedHours int `json:"sourceNotHeldUndeductedHours"`
 	// 승인됐지만 원수업이 없거나 동의하지 않은 교사 수업으로 바뀌어 실제 시간표에 반영되지 못한(보류) 일회성 대강 건수(이 행 = 원수업 학급·과목).
 	// BlockedHours·결손·부채에는 넣지 않습니다(models_overlay_hold.go). 보강 보류(HeldMakeupHours)와 별개입니다
 	HeldSubstitutionHours int `json:"heldSubstitutionHours"`
@@ -316,4 +324,7 @@ type SemesterLedgerReport struct {
 	OverlayHolds        []OverlayHold `json:"overlayHolds,omitempty"`
 	// 반영 보류(집계 제외) 대강에 연결된 승인 보강 요청 ID(시수 확정 전 확인 필요)
 	HeldLinkedMakeupIDs []string `json:"heldLinkedMakeupIds,omitempty"`
+	// 이 원장 계산에 쓴 원수업 미실시 확인 반영 방식(REFERENCE·DEDUCT·DEDUCT_WITH_DEBT)과 차감한 보강 요청 ID
+	SourceNotHeldLedgerMode  string   `json:"sourceNotHeldLedgerMode"`
+	SourceNotHeldDeductedIDs []string `json:"sourceNotHeldDeductedIds,omitempty"`
 }

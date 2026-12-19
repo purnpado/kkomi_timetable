@@ -22,6 +22,11 @@ type resolvedDebtRecord struct {
 // CalculateSemesterLedger는 정규 시간표 기준 학기 목표 시수, 행사/결강 결손 시수,
 // 보강/대강 누적 변동 및 미보충 부채 잔고를 산출합니다.
 func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, error) {
+	return s.calculateSemesterLedger("")
+}
+
+// calculateSemesterLedger는 원장을 계산합니다. srcModeOverride가 있으면 원수업 미실시 반영 방식만 그 값으로 바꿔 계산합니다(미리보기용).
+func (s *Service) calculateSemesterLedger(srcModeOverride string) (protocol.SemesterLedgerReport, error) {
 	cfg, _ := s.GetSemesterLedgerConfig()
 	cells, err := s.ListCells()
 	if err != nil {
@@ -332,6 +337,13 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		}
 	}
 
+	// 3. 원수업 미실시 확인: 일과계가 고른 반영 방식에 따라 실제 시수 차감·결손 항목 생성(ledger_source_not_held.go, 기본은 건수만)
+	school, _ := s.GetSchoolConfig()
+	srcMode := effectiveSourceNotHeldMode(cfg, srcModeOverride)
+	srcCands := evalSourceNotHeld(sourceNotHeldInputs{cells: cells, tMap: tMap, reqs: allReqs, events: events, frozen: frozen, school: school}, cfg.IncludeCurrent)
+	srcIDs, srcStats := applySourceNotHeldLedger(srcMode, srcCands, func(cls, subj string) *protocol.SemesterLedgerRow { return rowAcc[rowKey{cls, subj}] },
+		resolvedMap, &debts, ensureBal, tMap)
+
 	var rows []protocol.SemesterLedgerRow
 	summary := map[string]int{
 		"totalTargetHours":           0,
@@ -345,6 +357,9 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 		"diffSubjectUncreditedCount": diffSubjectUncreditedCount,
 		"creditOverrideCount":        creditOverrideCount,
 		"defaultDriftCount":          defaultDriftCount,
+	}
+	for k, v := range srcStats {
+		summary[k] = v
 	}
 	for _, r := range rowAcc {
 		r.ActualHours = r.TargetHours - r.BlockedHours + r.AddedHours
@@ -417,16 +432,18 @@ func (s *Service) CalculateSemesterLedger() (protocol.SemesterLedgerReport, erro
 	notHeldIDs := annotateNotHeldMakeupsLedger(rows, summary, reqs, cfg.IncludeCurrent) // 사후 미실시 정정 건수(makeup_not_held.go)
 	heldSubIDs, holdList, heldLinkedIDs := annotateOverlayHolds(rows, summary, reqs, overlayHolds, cfg.IncludeCurrent)
 	return protocol.SemesterLedgerReport{
-		Config:              cfg,
-		Summary:             summary,
-		Rows:                rows,
-		Debts:               debts,
-		TeacherBalances:     balances,
-		HeldMakeupIDs:       heldIDs,
-		NotHeldMakeupIDs:    notHeldIDs,
-		HeldSubstitutionIDs: heldSubIDs,
-		OverlayHolds:        holdList,
-		HeldLinkedMakeupIDs: heldLinkedIDs,
+		Config:                   cfg,
+		Summary:                  summary,
+		Rows:                     rows,
+		Debts:                    debts,
+		TeacherBalances:          balances,
+		HeldMakeupIDs:            heldIDs,
+		NotHeldMakeupIDs:         notHeldIDs,
+		HeldSubstitutionIDs:      heldSubIDs,
+		OverlayHolds:             holdList,
+		HeldLinkedMakeupIDs:      heldLinkedIDs,
+		SourceNotHeldLedgerMode:  srcMode,
+		SourceNotHeldDeductedIDs: srcIDs,
 	}, nil
 }
 

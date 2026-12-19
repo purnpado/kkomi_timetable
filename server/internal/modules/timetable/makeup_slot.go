@@ -194,6 +194,9 @@ func checkLinkedDebtNotResolvedTx(tx *database.TxStore, subID string) error {
 
 // checkDebtResolvableTx는 미인정 대강 결손의 수동 보충완료 표시 전에 대기·승인 중인 연결 보강이 있는지 확인합니다.
 func checkDebtResolvableTx(tx *database.TxStore, debtID string) error {
+	if strings.HasPrefix(debtID, protocol.SourceNotHeldDebtPrefix) {
+		return checkSourceNotHeldDebtResolvableTx(tx, debtID) // 원수업 미실시 결손(source_not_held_policy.go)
+	}
 	subID, ok := strings.CutPrefix(debtID, substitutionDebtPrefix)
 	if !ok || subID == "" {
 		return nil

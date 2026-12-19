@@ -166,6 +166,7 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/timetable/ledger", a.handleSemesterLedger)
 	mux.HandleFunc("/api/timetable/ledger/config", a.handleSemesterLedgerConfig)
 	mux.HandleFunc("/api/timetable/ledger/debt", a.handleSemesterLedgerDebt)
+	mux.HandleFunc("/api/timetable/ledger/source-not-held-policy", a.handleSourceNotHeldPolicy) // 원수업 미실시 원장 반영 방식
 	mux.HandleFunc("/api/timetable/constraints", a.handleTimetableConstraints)
 	mux.HandleFunc("/api/timetable/constraints/batch", a.handleTimetableConstraintsBatch)
 	mux.HandleFunc("/api/timetable/scenarios", a.handleTimetableScenarios)
