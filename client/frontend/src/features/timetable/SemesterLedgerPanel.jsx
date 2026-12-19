@@ -420,7 +420,7 @@ export default function SemesterLedgerPanel({
                       <div style={{ marginTop: 2 }}><span className="badge badge-green" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 실시 확인 {r.notHeldSourceHeldHours}건</span></div>
                     )}
                     {(r.notHeldSourceNotHeldHours || 0) > 0 && (
-                      <div style={{ marginTop: 2 }}><span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 미실시 확인 {r.notHeldSourceNotHeldHours}건 (미차감)</span></div>
+                      <div style={{ marginTop: 2 }}><span className="badge badge-red" style={{ fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>원수업 미실시 {r.notHeldSourceNotHeldHours}건 · 차감 {r.sourceNotHeldDeductedHours || 0}건 · 미차감 {r.sourceNotHeldUndeductedHours || 0}건</span></div>
                     )}
                   </td>
                   <td>{r.achievedPct}%</td>
