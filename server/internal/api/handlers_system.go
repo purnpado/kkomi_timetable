@@ -144,6 +144,7 @@ func (a *ServerApp) handleRestoreBackup(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	a.Bus.ClearHistory()
 	a.Bus.Publish(protocol.DomainEvent{
 		Type:      protocol.EventSystemRestored,
 		Title:     "암호화 백업 데이터 복원 완료",
@@ -248,6 +249,7 @@ func (a *ServerApp) handleSystemReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	a.Bus.ClearHistory()
 	a.Bus.Publish(protocol.DomainEvent{
 		Type:      protocol.EventSystemReset,
 		Title:     "시스템 데이터 초기화 실행",

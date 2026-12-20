@@ -79,3 +79,22 @@ func EventBlocksClasses(ev SchoolEvent) bool {
 	return ev.Status == StatusApproved &&
 		(ev.LinkType == EventLinkClassBlock || ev.LinkType == EventLinkHoliday)
 }
+
+// IsStudentVisible은 해당 행사가 학생용 교실보드에 공개 가능한 행사인지 반환합니다.
+func (e SchoolEvent) IsStudentVisible() bool {
+	if e.LinkType == EventLinkTeacherTrip || strings.EqualFold(strings.TrimSpace(e.TargetAudience), "FACULTY") {
+		return false
+	}
+	if e.StudentVisible != nil {
+		return *e.StudentVisible
+	}
+	return true
+}
+
+// IsCountsAsClass는 수업블록 행사 시간을 교과수업 이수로 인정할지(결손·미보충 부채 제외) 반환합니다.
+func (e SchoolEvent) IsCountsAsClass() bool {
+	if e.CountsAsClass != nil {
+		return *e.CountsAsClass
+	}
+	return true
+}

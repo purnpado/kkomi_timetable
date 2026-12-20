@@ -33,7 +33,11 @@ func weekSlot(t *testing.T, h http.Handler, tok string, className string, period
 }
 
 func bindSubBody(period int, teacher, partner string) map[string]interface{} {
-	src := map[string]interface{}{"className": "9-9", "dayOfWeek": partDay, "period": period, "subject": "국어", "teacherId": teacher}
+	subject := map[int]string{1: "과학", 2: "수학", 3: "영어"}[period] // seedParticipantCells의 실제 과목(원수업 과목 확인, substitution_source_guard.go)
+	if subject == "" {
+		subject = "국어"
+	}
+	src := map[string]interface{}{"className": "9-9", "dayOfWeek": partDay, "period": period, "subject": subject, "teacherId": teacher}
 	return map[string]interface{}{
 		"requestType": "SUBSTITUTE", "scope": "DATE_ONLY", "sourceDate": partDate, "targetDate": partDate,
 		"partnerId": partner, "partnerName": "대강", "sourceCell": src, "targetCell": src, "reason": "빈 칸 위조 대강",

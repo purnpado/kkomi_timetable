@@ -2,9 +2,9 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList } from "lucide-react";
 import {
   apiFetch, buildBrowserWebSocketUrl, checkInClassNow, clearAuthToken, connectDesktopBridge,
-  disconnectDesktopBridge, getAuthToken, getDefaultServerUrl, hasRole, isFacultyTeacher, isWailsRuntime,
-  resolveServerUrl, setAuthToken, setUnauthorizedHandler, subscribeDesktopEvents,
-  toggleSideDockBridge,
+  disconnectDesktopBridge, formatIncomingDomainEvent, getAuthToken, getDefaultServerUrl, hasRole,
+  isFacultyTeacher, isWailsRuntime, resolveServerUrl, setAuthToken, setUnauthorizedHandler,
+  subscribeDesktopEvents, toggleSideDockBridge,
 } from "./events/eventStore";
 import { ChunkErrorBoundary, lazyWithRetry } from "./utils/lazyWithRetry";
 import { AppTooltipProvider } from "./components/ui/AppTooltip";
@@ -61,6 +61,8 @@ export default function App() {
 
   const [summary, setSummary] = useState(null);
   const [teachers, setTeachers] = useState([]);
+  const teachersMapRef = useRef({});
+  teachersMapRef.current = useMemo(() => Object.fromEntries((teachers || []).map((t) => [t.id, t])), [teachers]);
   const [cells, setCells] = useState([]);
   const [requests, setRequests] = useState([]);
   const [events, setEvents] = useState([]);
@@ -175,7 +177,8 @@ export default function App() {
       if (evt.type === "SystemUpdateAvailable") {
         setUpdateBanner(evt.payload || { version: "최신", message: evt.message });
       }
-      pushToast(evt.title, evt.message, evt.urgent);
+      const notice = formatIncomingDomainEvent(evt, teachersMapRef.current);
+      pushToast(notice.title, notice.message, notice.urgent);
       refreshAll(serverUrl, user);
     };
 

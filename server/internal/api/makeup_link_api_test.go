@@ -75,10 +75,10 @@ func TestMakeupLinkAPI(t *testing.T) {
 	found := false
 	for _, rq := range list {
 		if rq.ID == mk.ID {
-			found = rq.Status == protocol.StatusCancelled && len(rq.MakeupLinkHistory) == 1 && rq.MakeupLinkHistory[0].Reason == ""
+			found = rq.Status == protocol.StatusCancelled && len(rq.MakeupLinkHistory) == 1 && rq.MakeupLinkHistory[0].Reason == "" && rq.MakeupLinkHistory[0].DecidedBy == "" && rq.MakeupLinkHistory[0].DecidedByID == ""
 		}
 	}
 	if code != http.StatusOK || !found {
-		t.Fatalf("취소된 보강은 목록에 CANCELLED로 보존되고 일반 교사에게 사유는 숨겨져야 합니다: %d", code)
+		t.Fatalf("취소된 보강은 보존되고 일반 교사에게 사유와 처리자는 숨겨져야 합니다: %d", code)
 	}
 }

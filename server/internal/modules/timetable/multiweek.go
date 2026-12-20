@@ -82,7 +82,41 @@ func buildEffectiveWeekCells(
 	return buildWeeksWith([]string{mon}, baseCells, tMap, reqs, events, nil, frozen)[mon]
 }
 
+// findEffectiveSlotByReq는 일회성 대강이 반영될 날짜·학급·교시 칸을 찾습니다.
+// 신청 확인(request_participants.go·substitution_source_guard.go)·주차 반영(week_engine.go)·보류 이력(overlay_hold_history.go)이 같은 칸을 보도록 함께 씁니다.
+//   - SourceSlotRule=EXACT_ID(새 신청·이번 기준으로 승인된 건): 그 칸의 수업 중 원수업 ID(요일 대체 복제 칸 포함)와 같은 수업만 고르고,
+//     칸이 비었을 때만 그 날짜의 같은 ID 수업을 찾습니다. 맞는 수업이 없으면 -1(반영 보류: 원수업 없음)입니다.
+//   - 규칙 값이 없는 기존 기록: 이미 승인·반영된 결과가 소급해 바뀌지 않도록 예전 방식(학급·교시 첫 칸, 칸이 없으면 같은 ID)을 그대로 씁니다.
 func findEffectiveSlotByReq(cells []protocol.TimetableCell, dateStr string, rq protocol.TimetableChangeRequest) int {
+	if rq.SourceSlotRule != SourceSlotRuleExactID {
+		return findEffectiveSlotLegacy(cells, dateStr, rq)
+	}
+	refID := strings.TrimSpace(rq.SourceCell.ID)
+	if refID == "" {
+		return -1
+	}
+	slotHas := false
+	for i := range cells {
+		if cells[i].LessonDate != dateStr || cells[i].ClassName != rq.SourceCell.ClassName || cells[i].Period != rq.SourceCell.Period {
+			continue
+		}
+		slotHas = true
+		if sameEffectiveLesson(cells[i], refID, dateStr) {
+			return i
+		}
+	}
+	if !slotHas {
+		for i := range cells {
+			if cells[i].LessonDate == dateStr && sameEffectiveLesson(cells[i], refID, dateStr) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// findEffectiveSlotLegacy는 반영 칸 규칙이 없는 기존 일회성 대강의 예전 칸 찾기입니다(학급·교시 첫 칸, 칸이 없으면 그 날짜의 같은 ID).
+func findEffectiveSlotLegacy(cells []protocol.TimetableCell, dateStr string, rq protocol.TimetableChangeRequest) int {
 	if idx := findEffectiveSlot(cells, dateStr, rq.SourceCell.ClassName, rq.SourceCell.Period); idx >= 0 {
 		return idx
 	}

@@ -169,10 +169,10 @@ func (s *Service) publishMakeupNotHeld(mk protocol.TimetableChangeRequest, corr 
 			msg = fmt.Sprintf("%s %s 보강의 미실시 정정이 취소되었으나 실제 시간표 적용 보류 상태로 복원되었습니다.", mk.TargetDate, mk.TargetCell.Subject)
 		}
 	}
-	s.bus.Publish(protocol.DomainEvent{
+	s.publishTargeted(hideNoticeActor(protocol.DomainEvent{
 		Type: protocol.EventMakeupNotHeldCorrected, Title: title, Message: msg, TargetIDs: makeupNotifyIDs(mk),
 		ActorID: strings.TrimSpace(actorID), ActorName: actorName, Payload: notHeldNotifyPayload(mk),
-	})
+	}))
 }
 
 // annotateNotHeldMakeupsLedger는 원장에 미실시로 정정된 보강 건수를 보강 과목 행과 요약(makeupNotHeldCount)에 표시합니다.

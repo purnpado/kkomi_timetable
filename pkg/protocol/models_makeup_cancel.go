@@ -40,10 +40,13 @@ type MakeupCancellation struct {
 	SameDayNotHeldConfirmed bool   `json:"sameDayNotHeldConfirmed,omitempty"`
 	LinkedSubstitutionID    string `json:"linkedSubstitutionId,omitempty"` // 취소 시점에 연결된 대강
 	RescheduledToID         string `json:"rescheduledToId,omitempty"`      // 일정 재편성 승인으로 취소됐으면 대체한 새 보강 ID
-	Reason                  string `json:"reason"`                         // 필수 사유
-	DecidedByID             string `json:"decidedById"`
-	DecidedBy               string `json:"decidedBy"`
-	DecidedAt               string `json:"decidedAt"`
+	// 자동 출장 대강(EVENT_TRIP·EXTERNAL_TRIP) 명시 취소·정정 때만 씀(timetable/auto_trip_cancel.go)
+	PastNotHeldConfirmed bool   `json:"pastNotHeldConfirmed,omitempty"` // 지난 날짜 건의 '실제 출장·대강 없음' 정정 확인
+	AutoTripReviewReason string `json:"autoTripReviewReason,omitempty"` // 취소 시점 확인 사유(SOURCE_REMOVED | NOT_TARGET)
+	Reason               string `json:"reason"`                         // 필수 사유
+	DecidedByID          string `json:"decidedById"`
+	DecidedBy            string `json:"decidedBy"`
+	DecidedAt            string `json:"decidedAt"`
 }
 
 // MakeupCancelInput은 승인 보강 개별 취소 API 입력입니다.

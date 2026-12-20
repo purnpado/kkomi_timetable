@@ -29,7 +29,11 @@ var ErrLessonParticipantMismatch = errors.New("원수업 교사가 신청의 동
 const substitutionOverlayNote = "[대강 미반영·원수업 교사 확인 필요]"
 
 // substitutionTargetsConsentedLesson은 대강 신청 rq가 수업 slot의 교사를 바꿔도 되는지(동의 결속) 판단합니다.
+// 승인 때 반영 허용 교사를 고정한 EXACT_ID 대강은 그 범위도 함께 통과해야 합니다(substitution_source_binding.go).
 func substitutionTargetsConsentedLesson(slot protocol.TimetableCell, rq protocol.TimetableChangeRequest) bool {
+	if !sourceBindingAllows(slot, rq) {
+		return false
+	}
 	teachers := protocol.AllCellTeachers(slot)
 	if slices.Contains(teachers, strings.TrimSpace(rq.RequesterID)) {
 		return true

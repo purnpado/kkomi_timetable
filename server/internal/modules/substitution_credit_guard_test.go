@@ -25,7 +25,8 @@ func TestSubstitutionCreditRaiseGuard(t *testing.T) {
 		}
 	}
 	cellA := protocol.TimetableCell{ID: "c-gd-a", DayOfWeek: 1, Period: 3, ClassName: "2-8", Grade: 2, Subject: "국어", TeacherID: kor.ID, Room: "2-8"}
-	cellB := protocol.TimetableCell{ID: "c-gd-b", DayOfWeek: 1, Period: 4, ClassName: "2-7", Grade: 2, Subject: "국어", TeacherID: kor.ID, Room: "2-7"}
+	// cellB는 대강 날짜 2026-10-06(화)와 같은 요일 수업(원수업 요일 확인, substitution_source_guard.go)
+	cellB := protocol.TimetableCell{ID: "c-gd-b", DayOfWeek: 2, Period: 4, ClassName: "2-7", Grade: 2, Subject: "국어", TeacherID: kor.ID, Room: "2-7"}
 	for _, c := range []protocol.TimetableCell{cellA, cellB} {
 		if err := store.SaveRecord("timetable_cells", c.ID, c); err != nil {
 			t.Fatalf("셀 저장 실패: %v", err)

@@ -114,7 +114,9 @@ func (s *Store) ResetSystem(mode string) (string, error) {
 		// 원수업 미실시 반영 방식 변경 이력(timetable/source_not_held_policy.go): 방식을 담은 semester_ledger_config와
 		// 대상 요청이 함께 지워지므로 이력만 남으면 현재 방식(REFERENCE)과 어긋남. 감사 로그(audit_logs)와 초기화 전 백업에는 남음
 		"semester_ledger_source_policy",
-		"overlay_hold_history", // 반영 보류 판정 기록(timetable/overlay_hold_history.go)
+		"overlay_hold_history",  // 반영 보류 판정 기록(timetable/overlay_hold_history.go)
+		"auto_trip_reviews",     // 대상에서 빠진 승인 자동 출장 대강 확인 기록(timetable/auto_trip_sync.go)
+		"auto_trip_withdrawals", // 철회한 자동 출장 대기 건 기록(timetable/auto_trip_withdraw.go): 대상 요청과 함께 지움, 감사 로그·백업에 남음
 	}
 
 	// 신학기 초기화 대상: 교외 시험감독(external_exams)과 생활·안전지도 구역설정(duty_configs)은 보존하고 학기 당번표만 비웁니다.

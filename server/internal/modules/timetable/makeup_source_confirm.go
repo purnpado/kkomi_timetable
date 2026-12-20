@@ -231,10 +231,10 @@ func (s *Service) publishSourceLessonConfirmed(mk protocol.TimetableChangeReques
 		msg = fmt.Sprintf("%s %s 보강 미실시 건의 원수업(%s) 확인이 취소되어 다시 실시 확인이 필요합니다.", mk.TargetDate, mk.TargetCell.Subject, mk.SourceCell.Subject)
 	}
 	ids := uniqueIDs(append(makeupNotifyIDs(mk), protocol.AllCellTeachers(mk.SourceCell)...))
-	s.bus.Publish(protocol.DomainEvent{
+	s.publishTargeted(hideNoticeActor(protocol.DomainEvent{
 		Type: protocol.EventMakeupSourceConfirmed, Title: title, Message: msg, TargetIDs: ids,
 		ActorID: strings.TrimSpace(actorID), ActorName: actorName, Payload: notHeldNotifyPayload(mk),
-	})
+	}))
 }
 
 // ListMakeupSourceLessonReviews는 원수업 실시 확인 대상(미실시 수업 대체 보강) 목록을 날짜순으로 돌려줍니다(일과계 전용).

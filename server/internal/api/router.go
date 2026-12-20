@@ -138,6 +138,10 @@ func (a *ServerApp) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/timetable/cross-week-candidates", a.handleCrossWeekCandidates)
 	mux.HandleFunc("/api/timetable/makeup-replace-candidates", a.handleMakeupReplaceCandidates)
 	mux.HandleFunc("/api/timetable/makeup-replace-recheck", a.handleMakeupReplaceRecheck)
+	mux.HandleFunc("/api/timetable/auto-trip-reviews", a.handleAutoTripReviews)
+	mux.HandleFunc("/api/timetable/auto-trip-reviews/cancel", a.handleAutoTripCancel)
+	mux.HandleFunc("/api/timetable/auto-trip-withdrawals", a.handleAutoTripWithdrawals)
+	mux.HandleFunc("/api/timetable/auto-trip-withdrawals/reissue", a.handleAutoTripReissue)
 	mux.HandleFunc("/api/timetable/requests/makeup-not-held", a.handleMakeupNotHeld)
 	mux.HandleFunc("/api/timetable/requests/makeup-source-lesson", a.handleMakeupSourceLesson) // 미실시 보강 원수업 실시 확인
 	mux.HandleFunc("/api/timetable/requests/makeup-cancel", a.handleMakeupCancel)

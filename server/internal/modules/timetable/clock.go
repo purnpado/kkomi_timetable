@@ -35,3 +35,6 @@ func SetClockForTest(fn func() time.Time) (restore func()) {
 		clockMu.Unlock()
 	}
 }
+
+// TodayDate는 서버 판정 기준 오늘 날짜(YYYY-MM-DD)입니다. API 계층도 취소·재발행과 같은 기준일을 쓰도록 공개합니다(테스트 시계 주입 반영).
+func TodayDate() string { return todayDate() }

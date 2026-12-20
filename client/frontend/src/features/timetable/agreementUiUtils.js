@@ -5,6 +5,7 @@
 import {
   collectCellTeacherIds,
   formatTeacherNames,
+  isEmptyPeriodMakeupRequest,
   isMakeupReplaceRequest,
   isMakeupRequest,
 } from "./makeupReplaceUtils.js";
@@ -102,6 +103,9 @@ export function getRequestParticipants(req, teachersMap = {}) {
   if (isMakeupReplaceRequest(req)) {
     collectCellTeacherIds(req.targetCell).forEach((id) => pushOrder(id, ""));
     collectCellTeacherIds(req.sourceCell).forEach((id) => pushOrder(id, ""));
+  }
+  if (isEmptyPeriodMakeupRequest(req)) {
+    collectCellTeacherIds(req.targetCell).forEach((id) => pushOrder(id, ""));
   }
   if (isReschedule) {
     collectCellTeacherIds(req.targetCell).forEach((id) => pushOrder(id, ""));
@@ -347,4 +351,60 @@ export function shouldSetCrossWeekPartnerAgreed({ requesterId = "", partnerId = 
   const reqId = String(requesterId || "").trim();
   const partId = String(partnerId || "").trim();
   return Boolean(reqId && partId && reqId === partId);
+}
+
+// buildSubstitutionSubmitNotification은 대강 신청(POST /api/timetable/requests) 서버 응답 정본을 기준으로
+// 완료 토스트 제목·안내 문구를 생성합니다.
+// 목록의 동의 상태 판정(getRequestParticipants·isRequestAllParticipantsAgreed)과 동일한 기준을 사용해
+// 일과계 본인 대강 등 전원 동의 완료된 대기 등록에 '상대 교사 동의 대기'가 잘못 표시되지 않도록 합니다.
+export function buildSubstitutionSubmitNotification({
+  savedRequest = null,
+  instantApply = false,
+  teachersMap = {},
+} = {}) {
+  const status = String(savedRequest?.status || "").trim().toUpperCase();
+  // 실 서버(pkg/protocol/models.go StatusApproved)는 즉시 반영 완료 시 status="APPROVED"를 반환합니다.
+  // 구버전 호환을 위해 status="COMMITTED" 또는 status 없는 응답의 instantApply 폴백만 유지하며,
+  // status="STAGING" 등 명시적 상태가 있으면 instantApply 플래그보다 서버 응답 정본을 우선합니다.
+  if (status === "APPROVED" || status === "COMMITTED" || (!status && instantApply)) {
+    return {
+      title: "대강 즉시 반영 완료",
+      message: "일과계 즉시 반영으로 처리되었습니다.",
+    };
+  }
+  if (!savedRequest || typeof savedRequest !== "object") {
+    return {
+      title: "대강 승인 대기 등록 완료",
+      message: "승인 대기열에 등록되었습니다.",
+    };
+  }
+  const participants = getRequestParticipants(savedRequest, teachersMap);
+  const allAgreed = isRequestAllParticipantsAgreed(savedRequest, participants);
+  if (allAgreed) {
+    return {
+      title: "대강 승인 대기 등록 완료",
+      message:
+        participants.length > 0
+          ? "전원 동의 완료 상태로 승인 대기열에 등록되었습니다. 일과계 승인 후 시간표에 반영됩니다."
+          : "추가 동의 없이 승인 대기열에 등록되었습니다. 일과계 승인 후 시간표에 반영됩니다.",
+    };
+  }
+  const pendingNames = participants
+    .filter((p) => !p.agreed)
+    .map((p) => String(p.name || "").trim())
+    .filter(Boolean);
+  if (pendingNames.length > 0) {
+    const namesLabel =
+      pendingNames.length > 1
+        ? `${pendingNames.join("·")} 교사(${pendingNames.length}명)`
+        : `${pendingNames[0]} 교사`;
+    return {
+      title: "대강 신청 완료",
+      message: `${namesLabel} 동의 대기 상태로 등록되었습니다. 대상 교사 화면에 동의 알림이 표시됩니다.`,
+    };
+  }
+  return {
+    title: "대강 신청 완료",
+    message: "상대 교사 동의 대기 상태로 등록되었습니다. 대상 교사 화면에 동의 알림이 표시됩니다.",
+  };
 }

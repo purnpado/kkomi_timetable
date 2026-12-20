@@ -349,7 +349,13 @@ func (a *ServerApp) handleDashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *ServerApp) handleRecentEvents(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireAuth(w, r); !ok {
+	actor, ok := a.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	// 감사 로그 원본(처리자·사유 포함)은 일과계 전용, 그 밖의 교사는 받을 수 있었던 알림만(recent_events_policy.go)
+	if !auth.HasRole(actor, protocol.RoleTimetableAdmin) {
+		writeJSON(w, http.StatusOK, recentEventsForTeacher(a.Bus.RecentEvents(recentEventsScanLimit), actor.ID, 30))
 		return
 	}
 	logs, err := a.Store.ListAuditLogs(30)

@@ -171,7 +171,7 @@ func (s *Service) publishMakeupCancelled(mk protocol.TimetableChangeRequest, c p
 	if IsMakeupReplaceRequest(mk) && !c.WasHeld {
 		msg += fmt.Sprintf(" 원수업 %s(%s) 수업이 원래대로 진행됩니다.", mk.SourceCell.Subject, mk.PartnerName)
 	}
-	s.bus.Publish(protocol.DomainEvent{
+	s.publishTargeted(hideNoticeActor(protocol.DomainEvent{
 		Type:      protocol.EventMakeupCancelled,
 		Title:     fmt.Sprintf("[보강 취소] %s반 %d교시", mk.TargetCell.ClassName, mk.TargetCell.Period),
 		Message:   msg,
@@ -179,7 +179,7 @@ func (s *Service) publishMakeupCancelled(mk protocol.TimetableChangeRequest, c p
 		ActorID:   strings.TrimSpace(actorID),
 		ActorName: actorName,
 		Payload:   notHeldNotifyPayload(mk),
-	})
+	}))
 }
 
 // redactCancelHistory는 일과계가 아닌 사용자에게 보낼 목록에서 개별 취소 사유와 처리자를 숨깁니다(취소 사실·상태·시각은 유지).

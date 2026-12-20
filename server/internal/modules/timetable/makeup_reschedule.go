@@ -228,14 +228,14 @@ func (s *Service) publishMakeupRescheduled(orig, next protocol.TimetableChangeRe
 	if IsMakeupReplaceRequest(orig) && !(sameTime && IsMakeupReplaceRequest(next)) {
 		msg += fmt.Sprintf(" 기존 날짜의 원수업 %s(%s) 수업은 원래대로 진행됩니다.", orig.SourceCell.Subject, orig.PartnerName)
 	}
-	s.bus.Publish(protocol.DomainEvent{
+	s.publishTargeted(hideNoticeActor(protocol.DomainEvent{
 		Type:      protocol.EventMakeupRescheduled,
 		Title:     fmt.Sprintf("[보강 일정 변경] %s반 %d교시", orig.TargetCell.ClassName, orig.TargetCell.Period),
 		Message:   msg,
 		TargetIDs: uniqueIDs(append(makeupNotifyIDs(orig), makeupNotifyIDs(next)...)),
 		ActorName: actorName,
 		Payload:   notHeldNotifyPayload(orig), // 일반 교사도 받으므로 처리 사유·처리자 등 비공개 기록 제거
-	})
+	}))
 }
 
 // rescheduleParticipantIDs는 재편성 신청에서 동의가 필요한 보강 교사(새 보강·기존 보강, 협력 교사 포함)입니다.

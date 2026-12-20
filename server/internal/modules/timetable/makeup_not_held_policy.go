@@ -41,7 +41,26 @@ func notHeldNotifyPayload(mk protocol.TimetableChangeRequest) protocol.Timetable
 	redactNotHeldHistory(one, false)
 	redactCancelHistory(one, false) // 개별 취소 사유·처리자(makeup_cancel.go)
 	one[0].CreditDecision, one[0].CreditHistory = nil, nil
+	one[0].ForceApproveReason = ""
 	return one[0]
+}
+
+// publishTargeted는 수신자가 없는 개별 알림이 전체 공지로 바뀌지 않도록 합니다.
+func (s *Service) publishTargeted(evt protocol.DomainEvent) {
+	if s.bus == nil || len(uniqueIDs(evt.TargetIDs)) == 0 {
+		return
+	}
+	s.bus.Publish(evt)
+}
+
+// adminNoticeActorLabel은 처리자 대신 알림 최상위 actor에 넣는 역할 이름입니다.
+const adminNoticeActorLabel = "일과계"
+
+// hideNoticeActor는 일과계 정정·취소·재발행 알림의 최상위 처리자(actorId·actorName)를 역할 이름으로 바꿉니다.
+// 이 알림은 일반 교사도 WebSocket·최근 알림으로 받으므로 처리자를 싣지 않습니다(처리자·사유 원본은 트랜잭션 감사 기록에 남음).
+func hideNoticeActor(evt protocol.DomainEvent) protocol.DomainEvent {
+	evt.ActorID, evt.ActorName = "", adminNoticeActorLabel
+	return evt
 }
 
 // lastNotHeldMark는 가장 최근 미실시 정정(NOT_HELD) 기록을 돌려줍니다.

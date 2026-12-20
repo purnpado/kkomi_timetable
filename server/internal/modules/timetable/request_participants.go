@@ -220,6 +220,9 @@ func resolveLessonParticipantsTx(tx *database.TxStore, req *protocol.TimetableCh
 	if err != nil {
 		return err
 	}
+	if err := r.pinSubstitutionSource(req); err != nil { // 일회성 대강 원수업·날짜 확인 후 원수업 ID 칸 고정(substitution_source_guard.go)
+		return err
+	}
 	requester := strings.TrimSpace(req.RequesterID)
 	for _, id := range r.resolve(req) {
 		if id != requester {
@@ -244,9 +247,31 @@ func resolveLessonParticipantsTx(tx *database.TxStore, req *protocol.TimetableCh
 	return nil
 }
 
+// pinSourceOnApproveTx는 승인 검사 전에 일회성 대강의 원수업을 대상 날짜 실제 칸으로 확인·고정하고(substitution_source_guard.go),
+// 고정 전 신청 자료 기준의 기존 참여 교사(known)를 돌려줍니다.
+// 고정은 원수업 교사 값을 실제 칸 값으로 고치므로, known을 고정 뒤에 계산하면 신청 뒤 바뀐 원수업 교사가 이미 아는 교사로 보여
+// 새 참여 교사 미동의 판정이 빠집니다. 보강 덮어쓰기 검사(checkMakeupOverwriteTx)·동의 재확인·반영 보류 검사가
+// 모두 같은 반영 칸(EXACT_ID)을 보도록 commitRequestTx가 이 함수를 그 검사들보다 먼저 부릅니다.
+func pinSourceOnApproveTx(tx *database.TxStore, loaded *protocol.TimetableChangeRequest) ([]string, error) {
+	known := CollectParticipantTeacherIDs(*loaded)
+	if isMakeupRequest(*loaded) || !isSubstitutionType(loaded.RequestType) || loaded.Scope != "DATE_ONLY" {
+		return known, nil
+	}
+	r, err := newLessonResolverTx(tx, loaded.ID)
+	if err != nil {
+		return nil, err
+	}
+	// 신청 뒤 그 날짜 수업이 바뀌었거나 기존 대기 자료가 어긋나면 거부, 기존 대기 건도 여기서 원수업 ID 칸으로 고정
+	if err := r.pinSubstitutionSource(loaded); err != nil {
+		return nil, err
+	}
+	return known, nil
+}
+
 // checkParticipantAgreementTx는 승인 직전 원수업 참여 교사를 다시 확인하고 참여 교사 전원 동의를 검증합니다.
+// known은 원수업 고정 전 신청 자료 기준 참여 교사입니다(pinSourceOnApproveTx).
 // 신청 뒤 원수업 교사가 바뀌어 새 참여 교사가 생기면 미동의로 기록하며, 미동의 건은 사유 있는 예외 확정으로만 승인합니다.
-func checkParticipantAgreementTx(tx *database.TxStore, loaded *protocol.TimetableChangeRequest, forceApprove bool, forceApproveReason string) error {
+func checkParticipantAgreementTx(tx *database.TxStore, loaded *protocol.TimetableChangeRequest, known []string, forceApprove bool, forceApproveReason string) error {
 	var added []string
 	if !isMakeupRequest(*loaded) {
 		r, err := newLessonResolverTx(tx, loaded.ID)
@@ -255,7 +280,6 @@ func checkParticipantAgreementTx(tx *database.TxStore, loaded *protocol.Timetabl
 		}
 		probe := *loaded
 		probe.ChainSteps = slices.Clone(loaded.ChainSteps)
-		known := CollectParticipantTeacherIDs(*loaded)
 		for _, id := range r.resolve(&probe) {
 			if id != strings.TrimSpace(loaded.RequesterID) && !slices.Contains(known, id) {
 				added = append(added, id)

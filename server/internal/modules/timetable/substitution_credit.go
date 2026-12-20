@@ -264,7 +264,7 @@ func (s *Service) ChangeSubstitutionCreditWithMakeups(requestID, actorID, actorN
 	}
 	if s.bus != nil {
 		last := target.CreditHistory[len(target.CreditHistory)-1]
-		s.bus.Publish(protocol.DomainEvent{
+		s.publishTargeted(protocol.DomainEvent{
 			Type:      protocol.EventSubstitutionCreditChanged,
 			Title:     fmt.Sprintf("[%s반 %d교시] 대강 시수 인정 변경", target.SourceCell.ClassName, target.SourceCell.Period),
 			Message:   fmt.Sprintf("%s 대강의 시수 인정이 %s(으)로 변경되었습니다. (사유: %s)", target.TargetDate, creditLabel(last.Credited), last.Reason),

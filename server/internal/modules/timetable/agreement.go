@@ -212,14 +212,14 @@ func (s *Service) RespondAgreement(requestID, actorID, actorName string, agreed,
 	if s.bus != nil && updated != nil {
 		targets := append([]string{updated.RequesterID}, participants...)
 		if decline {
-			s.bus.Publish(protocol.DomainEvent{
+			s.publishTargeted(protocol.DomainEvent{
 				Type:      protocol.EventTimetableRejected,
 				Title:     fmt.Sprintf("[%s] 수업 교환 요청 거절", actorName),
 				Message:   updated.RejectReason,
 				TargetIDs: compactIDs(targets...),
 				ActorID:   actorID,
 				ActorName: actorName,
-				Payload:   *updated,
+				Payload:   notHeldNotifyPayload(*updated),
 			})
 		} else {
 			statusMsg := "참여 교사 전원 동의 완료"
@@ -230,14 +230,14 @@ func (s *Service) RespondAgreement(requestID, actorID, actorName string, agreed,
 					statusMsg = fmt.Sprintf("%s 동의 보류", actorName)
 				}
 			}
-			s.bus.Publish(protocol.DomainEvent{
+			s.publishTargeted(protocol.DomainEvent{
 				Type:      protocol.EventTimetableRequested,
 				Title:     fmt.Sprintf("[%s] 수업 교환 동의 상태 변경", actorName),
-				Message:   fmt.Sprintf("%s반 %d교시 (%s)", updated.SourceCell.ClassName, updated.SourceCell.Period, statusMsg),
+				Message:   fmt.Sprintf("%s (%s)", requestSlotLabel(*updated), statusMsg),
 				TargetIDs: compactIDs(targets...),
 				ActorID:   actorID,
 				ActorName: actorName,
-				Payload:   *updated,
+				Payload:   notHeldNotifyPayload(*updated),
 			})
 		}
 	}

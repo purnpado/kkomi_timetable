@@ -1,161 +1,58 @@
 package timetable
 
 import (
-	"fmt"
-	"slices"
+	"log"
 	"strings"
-	"time"
 
 	"kkomi-timetable/pkg/protocol"
-	"kkomi-timetable/server/internal/database"
 )
 
+// 행사·외부 감독 연동 자동 출장 대강은 이벤트 자료 대신 트랜잭션 안에서 다시 읽은 현재 원천 상태로 맞춥니다(auto_trip_sync.go).
+// 이벤트 자료는 원천 ID를 알아내는 데만 써서, 순서가 뒤바뀐 옛 이벤트가 최신 결과를 덮지 않습니다.
+
+func (s *Service) syncAutoTripsLogged(allKind string, sources ...autoTripSource) {
+	if err := s.syncAutoTripSources(allKind, sources...); err != nil {
+		log.Printf("[경고] 자동 출장 대강 대기열 동기화 실패 (%v %s): %v", sources, allKind, err)
+	}
+}
+
 func (s *Service) onExternalExamConfirmed(evt protocol.DomainEvent) {
-	notice, ok := evt.Payload.(protocol.ExternalExamNotice)
-	if !ok {
-		return
-	}
-	prefix := fmt.Sprintf("ext-trip-%s-", notice.ID)
-	existingReqs, _ := s.ListRequests()
-
-	desired := make(map[string]protocol.TimetableChangeRequest)
-	if parsedDate, err := time.Parse("2006-01-02", notice.ExamDate); err == nil {
-		wd := int(parsedDate.Weekday()) // 0=일, 1=월 ... 5=금, 6=토
-		if wd >= 1 && wd <= 5 && len(notice.ConfirmedIDs) > 0 {
-			cells, _ := s.ListCells()
-			teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-			tNameMap := make(map[string]string, len(teachers))
-			for _, t := range teachers {
-				tNameMap[t.ID] = t.Name
-			}
-			nowStr := time.Now().Format("2006-01-02 15:04:05")
-			for _, tid := range notice.ConfirmedIDs {
-				for _, c := range cells {
-					if c.DayOfWeek == wd && slices.Contains(protocol.AllCellTeachers(c), tid) {
-						id := fmt.Sprintf("%s%s-%s", prefix, tid, c.ID)
-						desired[id] = protocol.TimetableChangeRequest{
-							ID: id, RequestType: "EXTERNAL_TRIP", Scope: "DATE_ONLY",
-							SourceDate: notice.ExamDate, TargetDate: notice.ExamDate,
-							RequesterID: tid, RequesterName: tNameMap[tid],
-							PartnerName: "보강교사 미배정", SourceCell: c, TargetCell: c,
-							Reason:    fmt.Sprintf("[외부감독 자동이관] %s 파견 출장", notice.Title),
-							Status:    protocol.StatusStaging,
-							CreatedAt: nowStr,
-						}
-					}
-				}
-			}
-		}
-	}
-
-	for _, rq := range existingReqs {
-		if !strings.HasPrefix(rq.ID, prefix) {
-			continue
-		}
-		if _, keep := desired[rq.ID]; !keep {
-			if rq.Status == protocol.StatusStaging {
-				_ = s.store.DeleteRecord("timetable_requests", rq.ID)
-			}
-		} else if rq.Status == protocol.StatusApproved {
-			delete(desired, rq.ID)
-		}
-	}
-	for _, rq := range desired {
-		_ = s.store.SaveRecord("timetable_requests", rq.ID, rq)
+	if notice, ok := evt.Payload.(protocol.ExternalExamNotice); ok && strings.TrimSpace(notice.ID) != "" {
+		s.syncAutoTripsLogged("", autoTripSource{kind: protocol.AutoTripKindExternalExam, id: notice.ID})
 	}
 }
 
+// onExternalExamUpdated는 공고 삭제({deletedId})와 공고 수정(시험일 변경 등)에 맞춰 파견 출장 대기 건을 다시 맞춥니다.
+// 확정되지 않은 공고는 원하는 항목이 없어 남은 승인 대기 건만 정리됩니다.
 func (s *Service) onExternalExamUpdated(evt protocol.DomainEvent) {
-	info, ok := evt.Payload.(map[string]string)
-	if !ok {
-		return
+	id := ""
+	switch p := evt.Payload.(type) {
+	case map[string]string:
+		id = p["deletedId"]
+	case protocol.ExternalExamNotice:
+		id = p.ID
 	}
-	deletedID := strings.TrimSpace(info["deletedId"])
-	if deletedID == "" {
-		return
-	}
-	prefix := fmt.Sprintf("ext-trip-%s-", deletedID)
-	reqs, _ := s.ListRequests()
-	for _, rq := range reqs {
-		if strings.HasPrefix(rq.ID, prefix) && rq.Status == protocol.StatusStaging {
-			_ = s.store.DeleteRecord("timetable_requests", rq.ID)
-		}
+	if id = strings.TrimSpace(id); id != "" {
+		s.syncAutoTripsLogged("", autoTripSource{kind: protocol.AutoTripKindExternalExam, id: id})
 	}
 }
 
+// onSchoolEventPublished는 행사 확정·수정 재발행 때 인솔 출장 대기 건을 현재 행사 내용에 맞춥니다.
+// [학년/전교 수업블록]·[공휴일/휴업일]은 정규 timetable_cells를 오염시키지 않고 해당 주차 조회에서 동적 합성합니다.
 func (s *Service) onSchoolEventPublished(evt protocol.DomainEvent) {
-	ev, ok := evt.Payload.(protocol.SchoolEvent)
-	if !ok || ev.Status != protocol.StatusApproved {
-		return
-	}
-	// 기존 승인 대기가 있던 행사 수정 재발행 시 이전 대기열 정리
-	prefix := fmt.Sprintf("evt-trip-%s-", ev.ID)
-	existingReqs, _ := s.ListRequests()
-	for _, rq := range existingReqs {
-		if strings.HasPrefix(rq.ID, prefix) && rq.Status == protocol.StatusStaging {
-			_ = s.store.DeleteRecord("timetable_requests", rq.ID)
-		}
-	}
-	// [학년/전교 수업블록]·[공휴일/휴업일]은 정규 timetable_cells를 오염시키지 않고 해당 주차 조회에서 동적 합성
-	if ev.LinkType != protocol.EventLinkTeacherTrip {
-		return
-	}
-	cells, _ := s.ListCells()
-	teachers, _ := database.LoadCollection[protocol.Teacher](s.store, "teachers")
-	tNameMap := make(map[string]string, len(teachers))
-	for _, t := range teachers {
-		tNameMap[t.ID] = t.Name
-	}
-
-	nowStr := time.Now().Format("2006-01-02 15:04:05")
-	dates := protocol.EventDates(ev)
-	multiDay := len(dates) > 1
-	for _, dateStr := range dates {
-		parsedDate, err := time.Parse("2006-01-02", dateStr)
-		if err != nil {
-			continue
-		}
-		wd := int(parsedDate.Weekday())
-		if wd < 1 || wd > 5 {
-			continue
-		}
-		for _, tid := range ev.LeadTeachers {
-			for _, c := range cells {
-				if c.DayOfWeek == wd && slices.Contains(protocol.AllCellTeachers(c), tid) &&
-					(ev.StartPeriod == 0 || (c.Period >= ev.StartPeriod && c.Period <= ev.EndPeriod)) {
-					reqID := fmt.Sprintf("evt-trip-%s-%s-%s", ev.ID, tid, c.ID)
-					if multiDay {
-						reqID = fmt.Sprintf("evt-trip-%s-%s-%s-%s", ev.ID, dateStr, tid, c.ID)
-					}
-					req := protocol.TimetableChangeRequest{
-						ID: reqID,
-						RequestType: "EVENT_TRIP", Scope: "DATE_ONLY",
-						SourceDate: dateStr, TargetDate: dateStr,
-						RequesterID: tid, RequesterName: tNameMap[tid],
-						PartnerName: "보강교사 미배정", SourceCell: c, TargetCell: c,
-						Reason:    fmt.Sprintf("[행사 자동이관] %s 인솔 출장", ev.Title),
-						Status:    protocol.StatusStaging,
-						CreatedAt: nowStr,
-					}
-					_ = s.store.SaveRecord("timetable_requests", req.ID, req)
-				}
-			}
-		}
+	if ev, ok := evt.Payload.(protocol.SchoolEvent); ok && strings.TrimSpace(ev.ID) != "" {
+		s.syncAutoTripsLogged("", autoTripSource{kind: protocol.AutoTripKindSchoolEvent, id: ev.ID})
 	}
 }
 
+// onSchoolEventDeleted는 행사 삭제 때 승인 대기 건을 정리합니다. 일괄 초기화처럼 행사 ID가 없으면
+// 기록된 모든 행사 원천을 현재 상태로 맞춥니다(삭제된 행사의 대기 건 정리, 남은 행사는 변화 없음).
 func (s *Service) onSchoolEventDeleted(evt protocol.DomainEvent) {
-	ev, ok := evt.Payload.(protocol.SchoolEvent)
-	if !ok || strings.TrimSpace(ev.ID) == "" {
+	if ev, ok := evt.Payload.(protocol.SchoolEvent); ok && strings.TrimSpace(ev.ID) != "" {
+		s.syncAutoTripsLogged("", autoTripSource{kind: protocol.AutoTripKindSchoolEvent, id: ev.ID})
 		return
 	}
-	prefix := fmt.Sprintf("evt-trip-%s-", ev.ID)
-	reqs, _ := s.ListRequests()
-	for _, rq := range reqs {
-		if strings.HasPrefix(rq.ID, prefix) && rq.Status == protocol.StatusStaging {
-			_ = s.store.DeleteRecord("timetable_requests", rq.ID)
-		}
-	}
+	s.syncAutoTripsLogged(protocol.AutoTripKindSchoolEvent)
 }
 
 func compactIDs(ids ...string) []string {

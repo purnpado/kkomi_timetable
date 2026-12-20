@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardCopy, ClipboardList, Compass, FileText, Grid3x3, Inbox, Lock, Redo2, SlidersHorizontal, TableProperties, Undo2, Zap } from "lucide-react";
+import { AlertTriangle, CheckSquare, ChevronLeft, ChevronRight, ClipboardCopy, ClipboardList, FileText, Grid3x3, Inbox, Lock, Redo2, SlidersHorizontal, TableProperties, Undo2, Zap } from "lucide-react";
 import TimetableCanvas from "../../components/canvas/TimetableCanvas";
-import { apiFetch, hasRegularClasses, hasRole, isFacultyTeacher, isSubstituteExcluded } from "../../events/eventStore";
+import { apiFetch, hasRole, isFacultyTeacher, isSubstituteExcluded } from "../../events/eventStore";
 import { buildTimetableNoticeText, copyTextToClipboard } from "../../utils/messengerNotice";
 import ActionMenu from "../../components/ui/ActionMenu";
 import AppTooltip from "../../components/ui/AppTooltip";
@@ -13,36 +13,26 @@ import MasterBoardGridView from "./MasterBoardGridView";
 import { buildTimetableExportMenuItems } from "./timetableExportItems";
 import MultiWeekAbsenceView, { addDaysISO, getMondayISO } from "./MultiWeekAbsenceView";
 import SwapExplorerModal from "./SwapExplorerModal";
+import TimetableQuickActionBar from "./TimetableQuickActionBar";
 import TimetableRequestAndNEISPanel from "./TimetableRequestAndNEISPanel";
 import SemesterLedgerPanel from "./SemesterLedgerPanel";
+import { extractResolvedSubstitutionIds } from "./emptyMakeupUtils";
 import { useTimetableHistory } from "./useTimetableHistory";
 
 const ALLOWED_TABS = new Set(["board", "mastergrid", "multiweek", "requests", "ledger"]);
-const EMPTY_LEDGER_HOLDS = { heldMakeupIds: [], heldSubstitutionIds: [], heldLinkedMakeupIds: [], overlayHolds: [] };
+const EMPTY_LEDGER_HOLDS = { heldMakeupIds: [], heldSubstitutionIds: [], heldLinkedMakeupIds: [], overlayHolds: [], resolvedSubstitutionIds: [] };
 const extractLedgerHolds = (rep) => ({
   heldMakeupIds: Array.isArray(rep?.heldMakeupIds) ? rep.heldMakeupIds : [],
   heldSubstitutionIds: Array.isArray(rep?.heldSubstitutionIds) ? rep.heldSubstitutionIds : [],
   heldLinkedMakeupIds: Array.isArray(rep?.heldLinkedMakeupIds) ? rep.heldLinkedMakeupIds : [],
   overlayHolds: Array.isArray(rep?.overlayHolds) ? rep.overlayHolds : [],
+  resolvedSubstitutionIds: extractResolvedSubstitutionIds(rep?.debts),
 });
 
-// TimetableView는 그룹 2 [결보강 · 시간표 운영] 전용 화면입니다.
-// 주간·다주간 시간표(Canvas), 주중 미출근 일괄 대책, 결보강 신청·승인함, 학기 시수 원장·나이스 4개 탭으로 슬림화되어
-// 학기 중 일상 운영에 집중하며 일과계 즉시 반영 스위치 및 정규 잠금 안전장치를 제공합니다.
+// TimetableView는 [결보강 · 시간표 운영] 화면(주간 시간표, 전교사 장판지, 미출근 대책, 신청·승인함, 시수 원장·나이스)을 제공합니다.
 export default function TimetableView({
-  serverUrl,
-  user,
-  cells,
-  teachers,
-  requests,
-  events = [],
-  bellSchedule,
-  schoolConfig,
-  requestedSubTab = "",
-  onRefresh,
-  onOpenApproval,
-  onRespondAgreement,
-  onNotify,
+  serverUrl, user, cells, teachers, requests, events = [], bellSchedule, schoolConfig,
+  requestedSubTab = "", onRefresh, onOpenApproval, onRespondAgreement, onNotify,
 }) {
   const [subTab, setSubTab] = useState(ALLOWED_TABS.has(requestedSubTab) ? requestedSubTab : "board");
   const [selectedWeekStart, setSelectedWeekStart] = useState(() => getMondayISO());
@@ -56,10 +46,15 @@ export default function TimetableView({
   const [weekCells, setWeekCells] = useState(null);
   const [filterClass, setFilterClass] = useState("ALL");
   const [activeChain, setActiveChain] = useState(null);
-  const [reason, setReason] = useState("학년 협의 및 수업 교환");
-  const [reqType, setReqType] = useState("SWAP");
+  const [reason, setReason] = useState("학년 협의 및 대강 신청");
+  const [requestedFormTab, setRequestedFormTab] = useState("");
   const [sourceId, setSourceId] = useState(cells[0]?.id || "");
   const [partnerId, setPartnerId] = useState("");
+
+  const openRequestForm = (tab) => {
+    setRequestedFormTab(tab);
+    setSubTab("requests");
+  };
 
   useEffect(() => {
     if (requestedSubTab && ALLOWED_TABS.has(requestedSubTab)) {
@@ -85,12 +80,9 @@ export default function TimetableView({
 
   const facultyTeachers = useMemo(() => (teachers || []).filter(isFacultyTeacher), [teachers]);
   const partnerTeachers = useMemo(() => {
-    const list =
-      reqType === "SUBSTITUTE"
-        ? facultyTeachers.filter((t) => !isSubstituteExcluded(t))
-        : facultyTeachers.filter(hasRegularClasses);
+    const list = facultyTeachers.filter((t) => !isSubstituteExcluded(t));
     return list.length > 0 ? list : facultyTeachers;
-  }, [facultyTeachers, reqType]);
+  }, [facultyTeachers]);
 
   useEffect(() => {
     if (partnerTeachers.length === 0) {
@@ -247,7 +239,7 @@ export default function TimetableView({
               <AlertTriangle size={14} /> 미출근 대책
             </Tabs.Trigger>
             <Tabs.Trigger value="requests" className="radix-tabs-trigger">
-              <Inbox size={14} /> 승인함
+              <Inbox size={14} /> 신청 · 승인함
               {pendingCount > 0 && <span className="badge badge-amber" style={{ marginLeft: 3 }}>{pendingCount}</span>}
             </Tabs.Trigger>
             <Tabs.Trigger value="ledger" className="radix-tabs-trigger">
@@ -311,36 +303,23 @@ export default function TimetableView({
       ) : subTab === "requests" ? (
         <TimetableRequestAndNEISPanel
           mode="requests"
-          serverUrl={serverUrl}
-          user={user}
-          isAdmin={isAdmin}
-          isLocked={isLocked}
-          cells={cells}
-          requests={requests}
-          approvedList={approvedList}
+          serverUrl={serverUrl} user={user} isAdmin={isAdmin} isLocked={isLocked}
+          cells={cells} requests={requests} approvedList={approvedList} events={events}
           heldMakeupIds={ledgerHolds.heldMakeupIds}
           heldSubstitutionIds={ledgerHolds.heldSubstitutionIds}
           heldLinkedMakeupIds={ledgerHolds.heldLinkedMakeupIds}
           overlayHolds={ledgerHolds.overlayHolds}
-          teachers={facultyTeachers}
-          teachersMap={teachersMap}
-          partnerTeachers={partnerTeachers}
-          schoolConfig={schoolConfig}
-          reqType={reqType}
-          setReqType={setReqType}
-          sourceId={sourceId}
-          setSourceId={setSourceId}
-          partnerId={partnerId}
-          setPartnerId={setPartnerId}
-          reason={reason}
-          setReason={setReason}
-          changeScope={changeScope}
-          setChangeScope={setChangeScope}
-          selectedWeekStart={selectedWeekStart}
-          onOpenApproval={onOpenApproval}
-          onRespondAgreement={onRespondAgreement}
-          onRefresh={onRefresh}
-          onNotify={onNotify}
+          resolvedSubstitutionIds={ledgerHolds.resolvedSubstitutionIds}
+          teachers={facultyTeachers} teachersMap={teachersMap} partnerTeachers={partnerTeachers}
+          bellSchedule={bellSchedule} schoolConfig={schoolConfig}
+          sourceId={sourceId} setSourceId={setSourceId}
+          partnerId={partnerId} setPartnerId={setPartnerId}
+          reason={reason} setReason={setReason}
+          changeScope={changeScope} setChangeScope={setChangeScope}
+          selectedWeekStart={selectedWeekStart} requestedFormTab={requestedFormTab}
+          onOpenSwapExplorer={() => setExplorerOpen(true)}
+          onOpenApproval={onOpenApproval} onRespondAgreement={onRespondAgreement}
+          onRefresh={onRefresh} onNotify={onNotify}
         />
       ) : subTab === "ledger" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -358,7 +337,7 @@ export default function TimetableView({
             heldLinkedMakeupIds={ledgerHolds.heldLinkedMakeupIds}
             overlayHolds={ledgerHolds.overlayHolds}
             teachersMap={teachersMap} partnerTeachers={partnerTeachers}
-            reqType={reqType} setReqType={setReqType} sourceId={sourceId} setSourceId={setSourceId}
+            sourceId={sourceId} setSourceId={setSourceId}
             partnerId={partnerId} setPartnerId={setPartnerId} reason={reason} setReason={setReason}
             changeScope={changeScope} setChangeScope={setChangeScope}
             selectedWeekStart={selectedWeekStart} onRefresh={onRefresh} onNotify={onNotify}
@@ -402,7 +381,8 @@ export default function TimetableView({
                   </Popover.Trigger>
                   <Popover.Portal>
                     <Popover.Content className="radix-popover-content" align="start" sideOffset={6} style={{ width: 270, display: "flex", flexDirection: "column", gap: 10 }}>
-                      <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a" }}>시간표 드래그·변경 옵션</div>
+                      <div style={{ fontWeight: 800, fontSize: 13, color: "#0f172a" }}>시간표 드래그·교환 옵션</div>
+                      <div style={{ fontSize: 11.5, color: "#64748b" }}>드래그·클릭 교체는 이동·맞교환·연쇄교환에 적용됩니다.</div>
                       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 700, color: "#475569" }}>
                         변경 적용 범위
                         <select className="select" style={{ padding: "5px 8px", fontSize: 12 }} value={isLocked ? "DATE_ONLY" : changeScope} onChange={(e) => setChangeScope(e.target.value)}>
@@ -417,9 +397,6 @@ export default function TimetableView({
                     </Popover.Content>
                   </Popover.Portal>
                 </Popover.Root>
-                <button type="button" className="btn btn-sm" onClick={() => setExplorerOpen(true)}>
-                  <Compass size={13} /> 교체 탐색
-                </button>
                 {isAdmin && (
                   <button type="button" className={`btn btn-sm ${pendingCount > 0 ? "btn-primary" : ""}`} onClick={onOpenApproval}>
                     <CheckSquare size={13} /> 비교 승인 ({pendingCount})
@@ -428,6 +405,14 @@ export default function TimetableView({
                 <ActionMenu triggerLabel="문서 출력" triggerIcon={FileText} items={exportMenuItems} />
               </div>
             </div>
+
+            <TimetableQuickActionBar
+              isClassCanvas={filterClass !== "ALL"}
+              onOpenSwapExplorer={() => setExplorerOpen(true)}
+              onOpenSubstitute={() => openRequestForm("substitute")}
+              onOpenEmptyMakeup={() => openRequestForm("makeup_empty")}
+              onOpenReplaceMakeup={() => openRequestForm("makeup_replace")}
+            />
 
             {filterClass === "ALL" ? (
               <MasterBoardGridView
@@ -472,22 +457,22 @@ export default function TimetableView({
             onRefresh={onRefresh}
             onNotify={onNotify}
           />
-
-          <SwapExplorerModal
-            open={explorerOpen}
-            onOpenChange={setExplorerOpen}
-            serverUrl={serverUrl}
-            user={user}
-            cells={activeCells}
-            teachersMap={teachersMap}
-            weekStart={selectedWeekStart || thisMonday}
-            defaultScope={isLocked ? "DATE_ONLY" : changeScope}
-            initialSourceId={selectedCellId || sourceId}
-            onRefresh={onRefresh}
-            onNotify={onNotify}
-          />
         </>
       )}
+
+      <SwapExplorerModal
+        open={explorerOpen}
+        onOpenChange={setExplorerOpen}
+        serverUrl={serverUrl}
+        user={user}
+        cells={activeCells}
+        teachersMap={teachersMap}
+        weekStart={selectedWeekStart || thisMonday}
+        defaultScope={isLocked ? "DATE_ONLY" : changeScope}
+        initialSourceId={selectedCellId || sourceId}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

@@ -278,9 +278,11 @@ func (a *ServerApp) handleAbsenceApply(w http.ResponseWriter, r *http.Request) {
 	if req.RequesterName == "" {
 		req.RequesterName = actor.Name
 	}
+	// 항목 전체를 한 트랜잭션으로 처리하므로 실패 응답이면 저장·승인된 항목이 없습니다(absence_batch.go).
+	// 원수업 불일치·보강 칸 충돌·동의 대상 불일치 등 실제 시간표 충돌은 409, 그 밖의 입력 오류는 기존처럼 400입니다.
 	res, err := a.Timetable.ApplyAbsenceResolutions(req, actor.Name, canAutoApprove)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, makeupCommitErrorStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{

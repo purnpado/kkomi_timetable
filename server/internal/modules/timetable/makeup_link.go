@@ -272,7 +272,7 @@ func (s *Service) publishMakeupCancellations(cancelled []protocol.TimetableChang
 		return
 	}
 	for _, mk := range cancelled {
-		s.bus.Publish(protocol.DomainEvent{
+		s.publishTargeted(hideNoticeActor(protocol.DomainEvent{
 			Type:      protocol.EventTimetableRejected,
 			Title:     fmt.Sprintf("[보강 취소] %s반 %d교시", mk.TargetCell.ClassName, mk.TargetCell.Period),
 			Message:   fmt.Sprintf("%s %s 보강이 연결된 대강의 시수 인정 변경에 따라 취소되었습니다.", mk.TargetDate, mk.TargetCell.Subject),
@@ -280,7 +280,7 @@ func (s *Service) publishMakeupCancellations(cancelled []protocol.TimetableChang
 			ActorID:   strings.TrimSpace(actorID),
 			ActorName: actorName,
 			Payload:   notHeldNotifyPayload(mk), // 처리 사유·처리자 등 비공개 기록 제거(일반 교사 수신)
-		})
+		}))
 	}
 }
 
@@ -296,6 +296,8 @@ func redactMakeupLinkReasons(reqs []protocol.TimetableChangeRequest, isAdmin boo
 		h := append([]protocol.MakeupLinkDecision{}, reqs[i].MakeupLinkHistory...)
 		for j := range h {
 			h[j].Reason = ""
+			h[j].DecidedBy = ""
+			h[j].DecidedByID = ""
 		}
 		reqs[i].MakeupLinkHistory = h
 	}

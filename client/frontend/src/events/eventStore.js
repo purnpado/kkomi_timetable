@@ -5,6 +5,7 @@ import {
   getDefaultServerUrl,
   resolveRuntimeServerUrl,
 } from "./runtimeEnv.js";
+export { formatIncomingDomainEvent } from "./domainEventFormat.js";
 
 const BRIDGE_SERVICE = "kkomi-timetable/client/internal/bridge.AppBridge";
 

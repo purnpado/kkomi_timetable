@@ -216,7 +216,7 @@ func TestAbsenceApplyRequiresSubstituteAgreement(t *testing.T) {
 
 	// 2. 일과계 일괄 등록(대리)은 기존처럼 대강 교사 확인 완료로 등록
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/timetable/absence-apply", tokAdmin, map[string]interface{}{
-		"requesterId": "t06", "requesterName": "강국어", "autoApprove": false, "items": []interface{}{item("2026-12-16", "c-fabs-2")},
+		"requesterId": "t06", "requesterName": "강국어", "autoApprove": false, "items": []interface{}{item("2026-12-22", "c-fabs-2")}, // 원수업 요일(화)과 같은 날짜
 	})
 	if code != http.StatusOK {
 		t.Fatalf("일과계 결근 대책 등록 실패: %d %s", code, string(raw))

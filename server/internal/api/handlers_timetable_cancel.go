@@ -58,35 +58,26 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 			req.AutoApprove = false
 			credit = nil
 		}
-		saved, err := a.Timetable.SubmitRequestAs(req, isAdmin)
-		if errors.Is(err, timetable.ErrRequestIDConflict) {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		if errors.Is(err, timetable.ErrMakeupRequesterForbidden) || errors.Is(err, timetable.ErrMakeupRescheduleForbidden) {
-			writeError(w, http.StatusForbidden, err.Error())
-			return
-		}
-		if errors.Is(err, timetable.ErrMakeupLinkInvalid) || errors.Is(err, timetable.ErrMakeupRescheduleInvalid) {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if errors.Is(err, timetable.ErrMakeupSlotConflict) || errors.Is(err, timetable.ErrMakeupRescheduleConflict) {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
 		if req.AutoApprove && isAdmin {
-			committed, cErr := a.Timetable.CommitRequestReschedule(saved.ID, actor.ID, actor.Name, true, "", req.ForceApproved, req.ForceApproveReason, credit, &body.MakeupDonorSurplusInput, &body.MakeupRescheduleApproveInput)
+			// 즉시 반영은 신청 저장과 승인을 한 트랜잭션으로 처리해, 승인이 거부되면 저장·알림이 남지 않습니다(submit_approve.go)
+			committed, cErr := a.Timetable.SubmitAndApproveRequest(req, timetable.AutoApproveInput{ReviewerID: actor.ID, ReviewerName: actor.Name,
+				ForceApprove: req.ForceApproved, ForceApproveReason: req.ForceApproveReason, Credit: credit,
+				Surplus: &body.MakeupDonorSurplusInput, Resched: &body.MakeupRescheduleApproveInput})
+			var commitErr *timetable.AutoApproveCommitError
+			if errors.As(cErr, &commitErr) {
+				writeError(w, makeupCommitErrorStatus(commitErr.Err), commitErr.Err.Error())
+				return
+			}
 			if cErr != nil {
-				_ = a.Store.DeleteRecord("timetable_requests", saved.ID)
-				writeError(w, makeupCommitErrorStatus(cErr), cErr.Error())
+				writeSubmitRequestError(w, cErr)
 				return
 			}
 			writeJSON(w, http.StatusOK, committed)
+			return
+		}
+		saved, err := a.Timetable.SubmitRequestAs(req, isAdmin)
+		if err != nil {
+			writeSubmitRequestError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, saved)
@@ -94,6 +85,23 @@ func (a *ServerApp) handleTimetableRequests(w http.ResponseWriter, r *http.Reque
 		a.handleDeleteTimetableRequest(w, r)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "지원하지 않는 메서드입니다")
+	}
+}
+
+// writeSubmitRequestError는 신청 저장 단계 오류를 응답 코드로 바꿉니다(일반 신청·즉시 반영 공통).
+func writeSubmitRequestError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, timetable.ErrRequestIDConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, timetable.ErrMakeupRequesterForbidden), errors.Is(err, timetable.ErrMakeupRescheduleForbidden):
+		writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, timetable.ErrMakeupLinkInvalid), errors.Is(err, timetable.ErrMakeupRescheduleInvalid):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, timetable.ErrMakeupSlotConflict), errors.Is(err, timetable.ErrMakeupRescheduleConflict),
+		errors.Is(err, timetable.ErrSubstitutionSourceMismatch): // 일회성 대강 원수업이 대상 날짜 수업과 다름(substitution_source_guard.go)
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
 	}
 }
 

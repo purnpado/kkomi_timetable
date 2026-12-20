@@ -101,7 +101,20 @@ func (s *Service) SubmitRequest(req protocol.TimetableChangeRequest) (protocol.T
 // SubmitRequestAs는 SubmitRequest와 같되, 일반 교사 신청(isAdmin=false)이면 수업 대체형 보강의 신청 권한을 확인하고
 // 신청자가 보낸 상대 교사 동의 값을 믿지 않습니다.
 func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin bool) (protocol.TimetableChangeRequest, error) {
-	sanitizeSubmittedRequest(&req, isAdmin)
+	if err := s.prepareSubmit(&req, isAdmin); err != nil {
+		return req, err
+	}
+	// 실제 원수업 참여 교사 확인과 동의 맵 정규화는 저장 트랜잭션 안에서 합니다(request_submit_guard.go)
+	if err := s.saveNewRequest(&req, isAdmin); err != nil {
+		return req, err
+	}
+	s.publishSubmitted(req)
+	return req, nil
+}
+
+// prepareSubmit은 저장 전 신청 자료를 정리합니다(서버 관리 값 비우기·ID·날짜·상태, 보강 재편성·보강 신청 검사).
+func (s *Service) prepareSubmit(req *protocol.TimetableChangeRequest, isAdmin bool) error {
+	sanitizeSubmittedRequest(req, isAdmin)
 	if req.ID == "" {
 		req.ID = newRequestID() // 동시 신청에도 겹치지 않는 서버 ID(request_submit_guard.go)
 	}
@@ -114,32 +127,33 @@ func (s *Service) SubmitRequestAs(req protocol.TimetableChangeRequest, isAdmin b
 	req.Status = protocol.StatusStaging
 	// 시수 인정 판정은 일과계 승인 시 서버가 기록하므로 신청 단계의 값은 받지 않음
 	req.SameSubjectSub, req.CreditDecision, req.CreditHistory, req.MakeupLinkHistory, req.DonorSurplus = nil, nil, nil, nil, nil
-	if err := s.prepareRescheduleSubmit(&req, isAdmin); err != nil { // 기존 승인 보강의 일정 재편성(makeup_reschedule.go)
-		return req, err
+	if err := s.prepareRescheduleSubmit(req, isAdmin); err != nil { // 기존 승인 보강의 일정 재편성(makeup_reschedule.go)
+		return err
 	}
-	if err := s.validateMakeupOnSubmit(&req, isAdmin); err != nil {
-		return req, err
+	if err := s.validateMakeupOnSubmit(req, isAdmin); err != nil {
+		return err
 	}
 	if req.CreatedAt == "" {
 		req.CreatedAt = time.Now().Format("2006-01-02 15:04:05")
 	}
-	// 실제 원수업 참여 교사 확인과 동의 맵 정규화는 저장 트랜잭션 안에서 합니다(request_submit_guard.go)
-	if err := s.saveNewRequest(&req, isAdmin); err != nil {
-		return req, err
+	return nil
+}
+
+// publishSubmitted는 저장(커밋)된 새 신청을 알립니다.
+func (s *Service) publishSubmitted(req protocol.TimetableChangeRequest) {
+	if s.bus == nil {
+		return
 	}
-	if s.bus != nil {
-		participants := CollectParticipantTeacherIDs(req)
-		s.bus.Publish(protocol.DomainEvent{
-			Type:      protocol.EventTimetableRequested,
-			Title:     fmt.Sprintf("[%s] 수업 변경 승인 대기 등록", req.RequesterName),
-			Message:   fmt.Sprintf("%s %s반 %d교시 (%s)", req.TargetDate, req.SourceCell.ClassName, req.SourceCell.Period, req.Reason),
-			TargetIDs: compactIDs(append([]string{req.RequesterID}, participants...)...),
-			ActorID:   req.RequesterID,
-			ActorName: req.RequesterName,
-			Payload:   req,
-		})
-	}
-	return req, nil
+	participants := CollectParticipantTeacherIDs(req)
+	s.publishTargeted(protocol.DomainEvent{
+		Type:      protocol.EventTimetableRequested,
+		Title:     fmt.Sprintf("[%s] 수업 변경 승인 대기 등록", req.RequesterName),
+		Message:   requestSubmittedMessage(req), // 보강은 실제 보강 칸(날짜·학급·교시·과목), 그 외는 원수업 칸(request_event_label.go)
+		TargetIDs: compactIDs(append([]string{req.RequesterID}, participants...)...),
+		ActorID:   req.RequesterID,
+		ActorName: req.RequesterName,
+		Payload:   req,
+	})
 }
 
 // AgreeRequest는 수업 교환·보강 대상(상대) 교사가 사전 합의 동의 여부와 메모를 기록합니다.
@@ -163,19 +177,31 @@ func (s *Service) CancelRequest(requestID, actorID, actorName string, isAdmin bo
 	if !isAdmin && loaded.RequesterID != actorID {
 		return nil, fmt.Errorf("권한 없음: 본인이 신청한 수업 변경 건 또는 시간표 관리자만 취소할 수 있습니다")
 	}
-	if err := s.store.DeleteRecord("timetable_requests", loaded.ID); err != nil {
+	// 삭제와 자동 출장 철회 기록(재발행 부활 방지, auto_trip_withdraw.go)을 한 트랜잭션에서 처리하고, 그 사이 상태가 바뀌었으면 거부합니다
+	err = s.store.WithTx(func(tx *database.TxStore) error {
+		cur, lErr := database.LoadRecordTx[protocol.TimetableChangeRequest](tx, "timetable_requests", loaded.ID)
+		if lErr != nil || cur == nil || cur.Status != protocol.StatusStaging {
+			return fmt.Errorf("이미 처리 완료된 신청은 취소할 수 없습니다 (다른 사용자가 먼저 처리했습니다)")
+		}
+		if dErr := tx.DeleteRecord("timetable_requests", cur.ID); dErr != nil {
+			return dErr
+		}
+		*loaded = *cur
+		return recordAutoTripWithdrawalTx(tx, *cur, actorID, actorName, isAdmin, time.Now().Format("2006-01-02 15:04:05"))
+	})
+	if err != nil {
 		return nil, err
 	}
 	if s.bus != nil {
 		participants := CollectParticipantTeacherIDs(*loaded)
-		s.bus.Publish(protocol.DomainEvent{
+		s.publishTargeted(protocol.DomainEvent{
 			Type:      protocol.EventTimetableRejected,
 			Title:     fmt.Sprintf("[%s] 수업 변경 신청 취소", actorName),
-			Message:   fmt.Sprintf("%s %s반 %d교시 (%s) 신청이 취소되었습니다.", loaded.TargetDate, loaded.SourceCell.ClassName, loaded.SourceCell.Period, loaded.SourceCell.Subject),
+			Message:   fmt.Sprintf("%s %s (%s) 신청이 취소되었습니다.", loaded.TargetDate, requestSlotLabel(*loaded), requestSubjectLabel(*loaded)),
 			TargetIDs: compactIDs(append([]string{loaded.RequesterID}, participants...)...),
 			ActorID:   actorID,
 			ActorName: actorName,
-			Payload:   loaded,
+			Payload:   notHeldNotifyPayload(*loaded),
 		})
 	}
 	return loaded, nil
@@ -203,176 +229,18 @@ func (s *Service) CommitRequestFull(requestID, reviewerID, reviewerName string, 
 
 // CommitRequestReschedule은 CommitRequestFull에 보강 일정 재편성 승인 확인값(resched, 기존 보강 당일 미실시 확인)을 더합니다.
 func (s *Service) CommitRequestReschedule(requestID, reviewerID, reviewerName string, approve bool, rejectReason string, forceApprove bool, forceApproveReason string, credit *protocol.SubstitutionCreditInput, surplus *protocol.MakeupDonorSurplusInput, resched *protocol.MakeupRescheduleApproveInput) (*protocol.TimetableChangeRequest, error) {
-	var target, replaced *protocol.TimetableChangeRequest
-	cellsChanged := false
-
+	var out commitOutcome
 	err := s.store.WithTx(func(tx *database.TxStore) error {
-		loaded, lErr := database.LoadRecordTx[protocol.TimetableChangeRequest](tx, "timetable_requests", requestID)
-		if lErr != nil || loaded == nil {
-			return fmt.Errorf("요청(%s)을 찾을 수 없습니다", requestID)
-		}
-		if loaded.Status != protocol.StatusStaging {
-			return fmt.Errorf("이미 처리된 요청입니다 (현재 상태: %s)", loaded.Status)
-		}
-		loaded.ReviewedByID = strings.TrimSpace(reviewerID)
-		loaded.ReviewedBy = reviewerName
-		loaded.CommittedAt = time.Now().Format("2006-01-02 15:04:05")
-
-		if !approve {
-			loaded.Status = protocol.StatusRejected
-			loaded.RejectReason = rejectReason
-			if sErr := tx.SaveRecord("timetable_requests", loaded.ID, *loaded); sErr != nil {
-				return sErr
-			}
-			target = loaded
-			return nil
-		}
-
-		// 재편성 보강은 기존 보강을 먼저 확인·취소한 상태에서 아래 검사를 합니다(실패 시 전체 롤백, makeup_reschedule.go)
-		var rErr error
-		if replaced, rErr = applyRescheduleOnApproveTx(tx, loaded, resched, reviewerID, reviewerName, loaded.CommittedAt); rErr != nil {
-			return rErr
-		}
-		// 보강은 승인 시점에 날짜·교시 충돌과 대강 연결 조건(미인정 대강·학급·과목·중복·수동 보충완료 없음)을 다시 확인
-		if lErr := checkMakeupSlotTx(tx, *loaded); lErr != nil {
-			return lErr
-		}
-		if lErr := checkMakeupLinkTx(tx, *loaded, true); lErr != nil {
-			return lErr
-		}
-		if lErr := checkMakeupOverwriteTx(tx, *loaded); lErr != nil { // 승인된 보강을 덮거나 무시하는 일회성 변경 거부
-			return lErr
-		}
-		if lErr := checkProjectedSurplusTx(tx, *loaded); lErr != nil {
-			return lErr
-		}
-		if lErr := confirmDonorSurplus(loaded, surplus, reviewerID, reviewerName, loaded.CommittedAt); lErr != nil {
-			return lErr
-		}
-		// 원수업 참여 교사 재확인 + 전원 동의 검증(미동의는 사유 있는 예외 확정만, request_participants.go)
-		if aErr := checkParticipantAgreementTx(tx, loaded, forceApprove, forceApproveReason); aErr != nil {
-			return aErr
-		}
-		// 승인 즉시 반영 보류가 될 일회성 대강·주차 교환 중 보강 칸·동의 대상 아님은 거부(overlay_hold.go)
-		if hErr := checkOverlayHoldOnApproveTx(tx, *loaded); hErr != nil {
-			return hErr
-		}
-
-		// 보강(MAKEUP_CLASS)은 범위(Scope) 값과 관계없이 정규 시간표를 영구 변경하지 않음(주차 시간표에만 표시)
-		if loaded.RequestType != "CROSS_WEEK_SWAP" && loaded.Scope != "DATE_ONLY" && !isMakeupRequest(*loaded) {
-			if locked, wf := isWorkflowLockedTx(tx); locked {
-				return fmt.Errorf("정규 시간표가 '%s'에 의해 최종 확정(잠금)되어 영구 수정할 수 없습니다. 일회성(주차 한정) 변경을 이용해 주세요", wf.LockedBy)
-			}
-			cells, cErr := database.LoadCollectionTx[protocol.TimetableCell](tx, "timetable_cells")
-			if cErr != nil {
-				return cErr
-			}
-			teachers, tErr := database.LoadCollectionTx[protocol.Teacher](tx, "teachers")
-			if tErr != nil {
-				return tErr
-			}
-			tMap := make(map[string]protocol.Teacher, len(teachers))
-			for _, t := range teachers {
-				tMap[t.ID] = t
-			}
-			constraints, _ := database.LoadCollectionTx[protocol.TeacherConstraint](tx, "teacher_constraints")
-			cfg := loadSchoolConfigTx(tx)
-			changed, uErr := validateAndApplyCellUpdateTx(tx, cells, tMap, constraints, cfg, *loaded, reviewerName)
-			if uErr != nil {
-				return uErr
-			}
-			cellsChanged = changed
-		}
-
-		if IsSubstitutionCreditTarget(*loaded) {
-			tMapC, cross, cErr := loadCreditContextTx(tx)
-			if cErr != nil {
-				return cErr
-			}
-			// 입력이 없으면 기존 판정(대개 학교 기본 정책)을 승인 이력으로 남김
-			input := protocol.SubstitutionCreditInput{Mode: substitutionCreditMode(*loaded)}
-			if credit != nil {
-				input = *credit
-			}
-			if aErr := applySubstitutionCredit(loaded, input, protocol.SubstitutionCreditStageApproval, reviewerID, reviewerName, tMapC, cross, credit != nil); aErr != nil {
-				return aErr
-			}
-		} else if credit != nil && strings.TrimSpace(credit.Mode) != "" {
-			return fmt.Errorf("대강 교사가 지정된 대강 신청만 시수 인정 여부를 정할 수 있습니다")
-		}
-
-		if loaded.PartnerID != "" && isSubstitutionType(loaded.RequestType) {
-			if pt, pErr := database.LoadRecordTx[protocol.Teacher](tx, "teachers", loaded.PartnerID); pErr == nil && pt != nil {
-				pt.SubstitutionCount++
-				if sErr := tx.SaveRecord("teachers", pt.ID, *pt); sErr != nil {
-					return sErr
-				}
-			}
-		}
-
-		loaded.Status = protocol.StatusApproved
-		if sErr := tx.SaveRecord("timetable_requests", loaded.ID, *loaded); sErr != nil {
-			return sErr
-		}
-		if loaded.ForceApproved {
-			if aErr := tx.AppendAuditLog(protocol.DomainEvent{
-				Type:       protocol.EventTimetableApproved,
-				ActorID:    loaded.ReviewedByID,
-				ActorName:  reviewerName,
-				Title:      fmt.Sprintf("[예외 확정] %s반 %d교시 미동의 수업 변경 반영", loaded.SourceCell.ClassName, loaded.SourceCell.Period),
-				Message:    fmt.Sprintf("요청(%s) 미동의 예외 확정 · 처리자: %s · 사유: %s", loaded.ID, reviewerName, loaded.ForceApproveReason),
-				OccurredAt: loaded.CommittedAt,
-			}); aErr != nil {
-				return fmt.Errorf("예외 확정 감사 로그 기록 실패: %w", aErr)
-			}
-		}
-		target = loaded
-		return nil
+		var cErr error
+		out, cErr = commitRequestTx(tx, commitInput{requestID: requestID, reviewerID: reviewerID, reviewerName: reviewerName, approve: approve,
+			rejectReason: rejectReason, forceApprove: forceApprove, forceApproveReason: forceApproveReason, credit: credit, surplus: surplus, resched: resched})
+		return cErr
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	if !approve {
-		if s.bus != nil {
-			targets := append([]string{target.RequesterID}, CollectParticipantTeacherIDs(*target)...)
-			s.bus.Publish(protocol.DomainEvent{
-				Type:      protocol.EventTimetableRejected,
-				Title:     "수업 변경 신청 반려",
-				Message:   fmt.Sprintf("%s반 %d교시 요청이 반려되었습니다. (사유: %s)", target.SourceCell.ClassName, target.SourceCell.Period, rejectReason),
-				TargetIDs: compactIDs(targets...),
-				ActorName: reviewerName,
-				Payload:   *target,
-			})
-		}
-		return target, nil
-	}
-
-	if s.bus != nil {
-		targets := append([]string{target.RequesterID}, CollectParticipantTeacherIDs(*target)...)
-		title, message := approvalNotice(*target, s.teacherNameOf(target.TargetCell.TeacherID))
-		s.bus.Publish(protocol.DomainEvent{
-			Type:      protocol.EventTimetableApproved,
-			Title:     title,
-			Message:   message,
-			TargetIDs: compactIDs(targets...),
-			ActorName: reviewerName,
-			Payload:   *target,
-		})
-		if replaced != nil {
-			s.publishMakeupRescheduled(*replaced, *target, reviewerName)
-		}
-		if cellsChanged {
-			s.bus.Publish(protocol.DomainEvent{
-				Type:      protocol.EventTimetableCellsUpdated,
-				Title:     "정규 시간표 변경 반영",
-				Message:   "승인된 시간표 변경이 정규 시간표에 반영되었습니다.",
-				ActorName: reviewerName,
-				Payload:   map[string]string{"requestId": target.ID},
-			})
-		}
-	}
-	return target, nil
+	s.publishCommitOutcome(out)
+	return out.target, nil
 }
 
 func isSubstitutionType(reqType string) bool {

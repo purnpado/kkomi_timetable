@@ -8,21 +8,9 @@ import MakeupDonorSurplusBox from "../../features/timetable/MakeupDonorSurplusBo
 import MakeupSameDayConfirmBox from "../../features/timetable/MakeupSameDayConfirmBox";
 import MakeupRescheduleCompareBox from "../../features/timetable/MakeupRescheduleCompareBox";
 import { getLocalTodayISO } from "../../features/timetable/makeupNotHeldUtils";
-import {
-  formatApprovalCommitError,
-  formatRequestCellTeachers,
-} from "../../features/timetable/agreementUiUtils";
-import {
-  getRescheduleNextSummary,
-  getRescheduleOriginalSummary,
-  isRescheduleMakeupRequest,
-  isRescheduleOriginalSameDay,
-} from "../../features/timetable/makeupRescheduleUtils";
-import {
-  formatMakeupReplaceSummary,
-  isMakeupReplaceRequest,
-  validateDonorSurplusInput,
-} from "../../features/timetable/makeupReplaceUtils";
+import { formatApprovalCommitError, formatRequestCellTeachers } from "../../features/timetable/agreementUiUtils";
+import { getRescheduleNextSummary, getRescheduleOriginalSummary, isRescheduleMakeupRequest, isRescheduleOriginalSameDay } from "../../features/timetable/makeupRescheduleUtils";
+import { formatEmptyMakeupSummary, formatMakeupReplaceSummary, isEmptyPeriodMakeupRequest, isMakeupReplaceRequest, validateDonorSurplusInput } from "../../features/timetable/makeupReplaceUtils";
 import {
   autoSameSubjectSubstitution,
   CREDIT_MODE_DEFAULT,
@@ -56,6 +44,7 @@ function formatRequestTypeLabel(type, item = null) {
     return isMakeupReplaceRequest(item) ? "보강 재편성 (수업 대체형)" : "보강 일정 재편성";
   }
   if (item && isMakeupReplaceRequest(item)) return "수업 대체형 보강";
+  if (item && isEmptyPeriodMakeupRequest(item)) return "빈 교시 보강";
   return REQUEST_TYPE_LABELS[String(type || "").toUpperCase()] || type || "수업 변경";
 }
 
@@ -110,8 +99,10 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
   const needsForceApprove = (participants.length > 0 && !allParticipantsAgreed) || serverForceApproveRequired;
   const isSubTarget = isSubstitutionCreditTarget(item);
   const isMakeupReplace = isMakeupReplaceRequest(item);
+  const isEmptyMakeup = isEmptyPeriodMakeupRequest(item);
   const isReschedule = isRescheduleMakeupRequest(item);
   const makeupReplaceInfo = isMakeupReplace ? formatMakeupReplaceSummary(item, teachersMap) : null;
+  const emptyMakeupInfo = isEmptyMakeup ? formatEmptyMakeupSummary(item, teachersMap) : null;
   const rescheduleOrigSummary = isReschedule ? getRescheduleOriginalSummary(item, [], teachersMap) : null;
   const rescheduleNextSummary = isReschedule ? getRescheduleNextSummary(item, teachersMap) : null;
   const requiresOrigSameDayConfirm = isReschedule && (isRescheduleOriginalSameDay(item, [], todayISO) || serverSameDayRequired);
@@ -319,28 +310,34 @@ export default function ApprovalModal({ open, onOpenChange, queue, currentIndex,
             <div className="grid-2" style={{ marginBottom: 16 }}>
               <div className="card" style={{ background: "#f8fafc" }}>
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: "#64748b", marginBottom: 8 }}>
-                  {isMakeupReplace ? "대체 전 (내어주는 원수업)" : "변경 전 (원 시간표)"}
+                  {isMakeupReplace ? "대체 전 (내어주는 원수업)" : isEmptyMakeup ? "추가 대상 칸 (기존 빈 교시)" : "변경 전 (원 시간표)"}
                 </div>
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #cbd5e1" }}>
-                  <div style={{ fontWeight: 700 }}>{src.className}반 {DAYS[src.dayOfWeek] || ""} {src.period}교시</div>
-                  <div style={{ fontSize: 14, marginTop: 4 }}>
-                    {src.subject} ({isMakeupReplace ? makeupReplaceInfo.donorTeacherNames : originalTeacherNames})
+                  <div style={{ fontWeight: 700 }}>
+                    {isEmptyMakeup
+                      ? `${emptyMakeupInfo.className}반 ${DAYS[emptyMakeupInfo.dayOfWeek] || ""} ${emptyMakeupInfo.period}교시`
+                      : `${src.className}반 ${DAYS[src.dayOfWeek] || ""} ${src.period}교시`}
                   </div>
-                  <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {src.room || "-"}</div>
+                  <div style={{ fontSize: 14, marginTop: 4 }}>
+                    {isEmptyMakeup ? "빈 교시 (기존 수업 없음)" : `${src.subject} (${isMakeupReplace ? makeupReplaceInfo.donorTeacherNames : originalTeacherNames})`}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                    {isEmptyMakeup ? `일자: ${emptyMakeupInfo.date || "-"}` : `교실: ${src.room || "-"}`}
+                  </div>
                 </div>
               </div>
 
               <div className="card" style={{ background: "#edf2ff", borderColor: "#91a7ff" }}>
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: "#364fc7", marginBottom: 8 }}>
                   <ArrowRight size={13} style={{ verticalAlign: "middle" }} />{" "}
-                  {isMakeupReplace ? "대체 후 (보강 반영 예정)" : "변경 후 (서버 반영 예정)"}
+                  {isMakeupReplace ? "대체 후 (보강 반영 예정)" : isEmptyMakeup ? "보강 반영 예정 (빈 교시 추가)" : "변경 후 (서버 반영 예정)"}
                 </div>
                 <div style={{ padding: 12, borderRadius: 8, background: "#fff", border: "1px solid #748ffc" }}>
                   <div style={{ fontWeight: 700 }}>
                     {tgt.className || src.className}반 {DAYS[tgt.dayOfWeek || src.dayOfWeek] || ""} {tgt.period || src.period}교시
                   </div>
                   <div style={{ fontSize: 14, marginTop: 4 }}>
-                    {tgt.subject || src.subject} ({isMakeupReplace ? makeupReplaceInfo.makeupTeacherNames : targetTeacherNames})
+                    {tgt.subject || src.subject} ({isMakeupReplace ? makeupReplaceInfo.makeupTeacherNames : isEmptyMakeup ? emptyMakeupInfo.makeupTeacherNames : targetTeacherNames})
                   </div>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>교실: {tgt.room || src.room || "-"}</div>
                 </div>

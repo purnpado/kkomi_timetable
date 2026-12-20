@@ -100,3 +100,10 @@ func (b *Bus) RecentEvents(limit int) []protocol.DomainEvent {
 	}
 	return result
 }
+
+// ClearHistory는 초기화 또는 백업 복원 이전 알림이 새 자료에 남지 않게 합니다.
+func (b *Bus) ClearHistory() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.history = nil
+}

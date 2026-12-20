@@ -187,34 +187,10 @@ func restoredTeacherClash(woWeek, baseWeek []protocol.TimetableCell, inSlot func
 // pendingRequestsOnMakeupSlot은 보강 날짜에 같은 학급·교시나 보강 칸·원수업 칸을 가리키는 승인 대기 신청 ID를 돌려줍니다.
 func pendingRequestsOnMakeupSlot(mk protocol.TimetableChangeRequest, reqs []protocol.TimetableChangeRequest) []string {
 	cls, _ := makeupClassAndSubject(mk)
-	date, period := strings.TrimSpace(mk.TargetDate), mk.TargetCell.Period
 	ids := []string{makeupCellID(mk)}
 	if src := strings.TrimSpace(mk.SourceCell.ID); src != "" && IsMakeupReplaceRequest(mk) {
 		ids = append(ids, src)
 	}
-	out := []string{}
-	for _, rq := range reqs {
-		if rq.ID == mk.ID || rq.Status != protocol.StatusStaging {
-			continue
-		}
-		if strings.TrimSpace(rq.SourceDate) != date && strings.TrimSpace(rq.TargetDate) != date {
-			continue
-		}
-		touch := false
-		for _, c := range []protocol.TimetableCell{rq.SourceCell, rq.TargetCell} {
-			if (c.ClassName == cls && c.Period == period) || (c.ID != "" && slices.Contains(ids, c.ID)) {
-				touch = true
-			}
-		}
-		for _, st := range rq.ChainSteps {
-			if slices.Contains(ids, st.CellID) {
-				touch = true
-			}
-		}
-		if touch {
-			out = append(out, rq.ID)
-		}
-	}
-	sort.Strings(out)
-	return out
+	return pendingRequestsTouchingSlot(pendingSlot{excludeID: mk.ID, date: strings.TrimSpace(mk.TargetDate), className: cls,
+		period: mk.TargetCell.Period, cellIDs: ids}, reqs)
 }

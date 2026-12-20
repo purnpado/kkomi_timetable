@@ -20,6 +20,14 @@ func futureMonday(weeks int) string {
 	return d.Format("2006-01-02")
 }
 
+// weekdayOnOrBefore는 d 또는 그 이전의 가장 가까운 wd 요일 날짜입니다(일회성 대강은 원수업 요일과 같은 날짜여야 함).
+func weekdayOnOrBefore(d time.Time, wd time.Weekday) string {
+	for d.Weekday() != wd {
+		d = d.AddDate(0, 0, -1)
+	}
+	return d.Format("2006-01-02")
+}
+
 func cellsAt(cells []protocol.TimetableCell, date, cls string, period int) []protocol.TimetableCell {
 	var out []protocol.TimetableCell
 	for _, c := range cells {
@@ -180,7 +188,7 @@ func TestMakeupManualResolveNoDoubleCount(t *testing.T) {
 			t.Fatalf("셀 저장 실패: %v", err)
 		}
 	}
-	past := time.Now().AddDate(0, 0, -20).Format("2006-01-02")
+	past := weekdayOnOrBefore(time.Now().AddDate(0, 0, -20), time.Tuesday) // 원수업(화요일)과 같은 요일
 	future := futureMonday(2)
 	approveDiff := func(id, cls string) string {
 		t.Helper()

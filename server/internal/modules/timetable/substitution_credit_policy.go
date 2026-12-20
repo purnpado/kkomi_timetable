@@ -347,7 +347,7 @@ func (s *Service) ChangeCreditPolicy(in protocol.SubstitutionCreditPolicyChangeI
 			Payload:   savedCfg,
 		})
 		if len(res.AppliedIDs) > 0 {
-			s.bus.Publish(protocol.DomainEvent{
+			s.publishTargeted(protocol.DomainEvent{
 				Type:      protocol.EventSubstitutionCreditChanged,
 				Title:     "학교 기준 변경에 따른 대강 시수 인정 변경",
 				Message:   fmt.Sprintf("학교 설정 변경으로 대강 %d건의 시수 인정 여부가 바뀌었습니다. (사유: %s)", len(res.AppliedIDs), reason),

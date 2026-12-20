@@ -44,8 +44,7 @@ const (
 	TeacherTypeOther     TeacherType = "OTHER"     // 기타 비교과
 )
 
-// Teacher는 교사 기초 인사 및 업무분장 모델입니다.
-// 주의: 수당 지급, 은행명, 계좌번호 등 금융정보 필드는 학교 실무 요구에 따라 일체 취급하지 않습니다.
+// Teacher는 교사 기초 인사 및 업무분장 모델입니다(주의: 수당 지급, 은행명, 계좌번호 등 금융정보 필드는 학교 실무 요구에 따라 일체 취급하지 않습니다).
 type Teacher struct {
 	ID                       string      `json:"id"`
 	Username                 string      `json:"username"`
@@ -278,6 +277,9 @@ type TimetableChangeRequest struct {
 	AgreementNote     string          `json:"agreementNote,omitempty"`     // 사전 합의/동의 메모
 	PartnerAgreedAt   string          `json:"partnerAgreedAt,omitempty"`   // 상대 교사 전원 동의 완료 시각
 	VerifiedParticipantIDs []string `json:"verifiedParticipantIds,omitempty"` // 서버가 실제 시간표에서 확인한 원수업·교환 수업 교사(협력 교사 포함, 서버 관리, request_participants.go)
+	SourceSlotRule         string   `json:"sourceSlotRule,omitempty"`         // 일회성 대강 반영 칸 규칙: ""(기존 기록, 학급·교시 첫 칸) 또는 EXACT_ID(원수업 ID 칸만, 서버 관리, substitution_source_guard.go)
+	SourceTeacherBinding   *SubstitutionSourceBinding `json:"sourceTeacherBinding,omitempty"` // EXACT_ID 일회성 대강을 승인할 때 고정한 반영 허용 원수업 교사(서버 관리, nil=기존 기록, models_source_binding.go)
+	AutoTripOrigin         *AutoTripOrigin `json:"autoTripOrigin,omitempty"` // 행사·외부 감독 연동 자동 출장 대강의 원천 발생분(서버 관리, nil=사용자 신청·기존 기록, models_auto_trip.go)
 	AutoApprove     bool            `json:"autoApprove,omitempty"`     // 일과계·교무부장 즉시 반영 요청 플래그
 	SourceCell      TimetableCell   `json:"sourceCell"`                // 변경 전 셀
 	TargetCell    TimetableCell   `json:"targetCell"`           // 변경 후/대상 셀
@@ -456,25 +458,6 @@ type SchoolEvent struct {
 	StudentVisible  *bool          `json:"studentVisible,omitempty"` // 학생 교실보드 공개 여부 (nil이면 TEACHER_TRIP 외 기본 공개)
 	ProposedBy      string         `json:"proposedBy"`
 	CommittedBy     string         `json:"committedBy"`
-}
-
-// IsStudentVisible은 해당 행사가 학생용 교실보드에 공개 가능한 행사인지 반환합니다.
-func (e SchoolEvent) IsStudentVisible() bool {
-	if e.LinkType == EventLinkTeacherTrip || strings.EqualFold(strings.TrimSpace(e.TargetAudience), "FACULTY") {
-		return false
-	}
-	if e.StudentVisible != nil {
-		return *e.StudentVisible
-	}
-	return true
-}
-
-// IsCountsAsClass는 수업블록 행사 시간을 교과수업 이수로 인정할지(결손·미보충 부채 제외) 반환합니다.
-func (e SchoolEvent) IsCountsAsClass() bool {
-	if e.CountsAsClass != nil {
-		return *e.CountsAsClass
-	}
-	return true
 }
 
 // BellPeriod는 교시별 시종시간(수업 중 방해 금지 모드 판정 기준) 및 점심시간 구간을 정의합니다.

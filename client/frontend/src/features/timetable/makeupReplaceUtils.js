@@ -24,6 +24,14 @@ export function isMakeupReplaceRequest(req) {
   return String(req.makeupMode || "").trim().toUpperCase() === MAKEUP_MODE_REPLACE_LESSON;
 }
 
+// isEmptyPeriodMakeupRequest는 원수업을 대체하지 않는 일반 빈 교시 보강(MAKEUP_CLASS, 재편성 제외)인지 판별합니다.
+export function isEmptyPeriodMakeupRequest(req) {
+  if (!isMakeupRequest(req)) return false;
+  if (isMakeupReplaceRequest(req)) return false;
+  if (String(req.reschedulesMakeupId || "").trim()) return false;
+  return true;
+}
+
 // buildHeldMakeupIdSet은 원장 응답의 heldMakeupIds 배열을 조회용 Set으로 변환합니다.
 export function buildHeldMakeupIdSet(heldMakeupIds = []) {
   const set = new Set();
@@ -316,5 +324,30 @@ export function formatMakeupReplaceSummary(req, teachersMap = {}) {
     makeupSubject: tgt.subject || "-",
     makeupTeacherNames: formatTeacherNames(makeupIds, teachersMap, "-"),
     room: tgt.room || src.room || "-",
+  };
+}
+
+// formatEmptyMakeupSummary는 빈 교시 보강(MAKEUP_CLASS) 요청의 날짜·학급·교시·과목·보강 교사 정보를 targetCell 기준으로 반환합니다.
+export function formatEmptyMakeupSummary(req, teachersMap = {}) {
+  const tgt = req?.targetCell || {};
+  const src = req?.sourceCell || {};
+  const date = String(req?.targetDate || req?.sourceDate || "").trim();
+  const parsedMs = parseISODateUTC(date);
+  const isoDay = Number.isNaN(parsedMs) ? 0 : new Date(parsedMs).getUTCDay();
+  const makeupIds = collectCellTeacherIds(tgt);
+  const partnerId = String(req?.partnerId || "").trim();
+  const fallbackTeacher =
+    String(req?.partnerName || "").trim() ||
+    (partnerId ? teachersMap[partnerId]?.name || partnerId : "") ||
+    String(req?.requesterName || "").trim() ||
+    "-";
+  return {
+    date,
+    dayOfWeek: Number(tgt.dayOfWeek || src.dayOfWeek || isoDay || 0),
+    period: Number(tgt.period || src.period || 0),
+    className: String(tgt.className || src.className || "").trim(),
+    subject: String(tgt.subject || src.subject || "").trim() || "-",
+    makeupTeacherNames: formatTeacherNames(makeupIds, teachersMap, fallbackTeacher),
+    room: String(tgt.room || src.room || "").trim() || "-",
   };
 }

@@ -39,6 +39,8 @@ func newTestServerApp(t *testing.T) (*api.ServerApp, http.Handler) {
 	app := api.NewServerApp(store, nil)
 	t.Cleanup(func() {
 		app.InternalExam.StopScheduler()
+		// 반영 보류 판정 백그라운드 갱신을 멈춘 뒤 저장소를 닫음(닫힌 DB를 읽는 경합 방지, 운영 종료 순서와 같음)
+		_ = app.Timetable.StopOverlayHoldRefresh(5 * time.Second)
 		_ = store.Close()
 	})
 	return app, app.Handler(nil)

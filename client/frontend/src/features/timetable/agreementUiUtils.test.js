@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildAgreementRespondPayload,
   buildManualTimetableRequestPayload,
+  buildSubstitutionSubmitNotification,
   canUserRespondAgreement,
   formatApprovalCommitError,
   formatRequestCellTeachers,
@@ -350,4 +351,111 @@ test("formatApprovalCommitError는 서버 승인 실패 메시지와 예외 확�
   assert.equal(conflictErr.status, 409);
   assert.equal(conflictErr.needsForceApprove, false);
   assert.equal(conflictErr.message, "동시간대 수업이 이미 존재합니다");
+});
+
+test("buildSubstitutionSubmitNotification은 서버 응답 정본에 맞춰 관리자 본인 대강·대리 신청·상대 미동의·즉시 반영 완료 안내를 구분한다", () => {
+  const teachers = { admin: { name: "이수업" }, t05: { name: "최사회" }, t06: { name: "강국어" }, t08: { name: "박영어" } };
+  const korCell = { id: "c-1-1-1", className: "1-1", dayOfWeek: 1, period: 1, subject: "국어", teacherId: "t06" };
+  const noticeOf = (savedRequest, instantApply = false) =>
+    buildSubstitutionSubmitNotification({ savedRequest, instantApply, teachersMap: teachers });
+
+  // 1) 관리자(일과계) 본인 대강 대기 등록: 원수업 교사는 일과계 등록으로 갈음되어 전원 동의 완료
+  const adminSelf = noticeOf({
+    id: "treq-admin-self", status: "STAGING", requestType: "SUBSTITUTE", scope: "DATE_ONLY", targetDate: "2026-12-21",
+    requesterId: "admin", requesterName: "이수업", partnerId: "admin", partnerName: "이수업",
+    partnerAgreed: true, verifiedParticipantIds: ["t06"], partnerAgreements: { t06: true }, sourceCell: korCell,
+  });
+  assert.equal(adminSelf.title, "대강 승인 대기 등록 완료");
+  assert.match(adminSelf.message, /전원 동의 완료/);
+  assert.doesNotMatch(adminSelf.message, /동의 대기/);
+
+  // 2) 참여 교사 없이 동의 완료된 대기 등록
+  const noParticipant = noticeOf({
+    id: "treq-no-part", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "admin",
+    partnerAgreed: true, sourceCell: { id: "c-empty", className: "1-1", dayOfWeek: 1, period: 2, subject: "국어", teacherId: "" },
+  });
+  assert.equal(noParticipant.title, "대강 승인 대기 등록 완료");
+  assert.match(noParticipant.message, /추가 동의 없이/);
+  assert.doesNotMatch(noParticipant.message, /동의 대기/);
+
+  // 3) 관리자 타인 대강 대기 등록: 원수업 교사(강국어)는 갈음 완료, 대강 교사(박영어)만 미동의
+  const adminOtherPartner = noticeOf({
+    id: "treq-admin-other", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "t08",
+    partnerName: "박영어", partnerAgreed: false, verifiedParticipantIds: ["t06"], partnerAgreements: { t06: true, t08: false }, sourceCell: korCell,
+  });
+  assert.equal(adminOtherPartner.title, "대강 신청 완료");
+  assert.match(adminOtherPartner.message, /박영어 교사 동의 대기/);
+  assert.doesNotMatch(adminOtherPartner.message, /강국어/);
+
+  // 4) 일반 교사 본인 수업 대강 신청: 대강 교사(박영어) 상대 미동의
+  const selfLesson = noticeOf({
+    id: "treq-self-lesson", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "t06", partnerId: "t08",
+    partnerName: "박영어", partnerAgreed: false, partnerAgreements: { t08: false }, sourceCell: korCell,
+  });
+  assert.equal(selfLesson.title, "대강 신청 완료");
+  assert.match(selfLesson.message, /박영어 교사 동의 대기/);
+
+  // 5) 일반 교사 대리 신청(대강 교사=본인): 원수업 교사(강국어) 미동의
+  const proxySelfPartner = noticeOf({
+    id: "treq-proxy-self", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "t08", partnerId: "t08",
+    partnerAgreed: false, verifiedParticipantIds: ["t06"], partnerAgreements: { t06: false }, sourceCell: korCell,
+  });
+  assert.equal(proxySelfPartner.title, "대강 신청 완료");
+  assert.match(proxySelfPartner.message, /강국어 교사 동의 대기/);
+
+  // 6) 일반 교사 대리 신청(대강 교사=제3자): 원수업 교사(강국어)·대강 교사(박영어) 2명 모두 미동의
+  const proxyThirdParty = noticeOf({
+    id: "treq-proxy-third", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "t05", partnerId: "t08",
+    partnerName: "박영어", partnerAgreed: false, verifiedParticipantIds: ["t06"], partnerAgreements: { t06: false, t08: false }, sourceCell: korCell,
+  });
+  assert.equal(proxyThirdParty.title, "대강 신청 완료");
+  assert.match(proxyThirdParty.message, /박영어/);
+  assert.match(proxyThirdParty.message, /강국어/);
+  assert.match(proxyThirdParty.message, /\(2명\) 동의 대기/);
+
+  // 7) 실 서버 계약: 일과계 즉시 반영(APPROVED)은 즉시 반영 완료로 처리(instantApply 값과 무관하게 응답 정본 우선)
+  const instantApproved = noticeOf({
+    id: "treq-instant-approved", status: "APPROVED", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "t08",
+    partnerAgreed: true, committedAt: "2026-12-20T09:00:00+09:00", sourceCell: korCell,
+  }, true);
+  assert.equal(instantApproved.title, "대강 즉시 반영 완료");
+  assert.match(instantApproved.message, /일과계 즉시 반영/);
+
+  const approvedWithoutFlag = noticeOf({
+    id: "treq-approved-no-flag", status: "APPROVED", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "t08",
+    partnerAgreed: true, sourceCell: korCell,
+  }, false);
+  assert.equal(approvedWithoutFlag.title, "대강 즉시 반영 완료");
+
+  // 8) STAGING 응답은 instantApply 플래그보다 응답 정본을 우선(미동의·전원 동의 대기 모두 즉시 반영으로 오인하지 않음)
+  const stagingOverridesInstant = noticeOf({
+    id: "treq-staging-override", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "t06", partnerId: "t08",
+    partnerAgreed: false, partnerAgreements: { t08: false }, sourceCell: korCell,
+  }, true);
+  assert.equal(stagingOverridesInstant.title, "대강 신청 완료");
+  assert.match(stagingOverridesInstant.message, /박영어 교사 동의 대기/);
+
+  const stagingAgreedOverridesInstant = noticeOf({
+    id: "treq-staging-agreed-override", status: "STAGING", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "admin",
+    partnerAgreed: true, verifiedParticipantIds: ["t06"], partnerAgreements: { t06: true }, sourceCell: korCell,
+  }, true);
+  assert.equal(stagingAgreedOverridesInstant.title, "대강 승인 대기 등록 완료");
+  assert.match(stagingAgreedOverridesInstant.message, /전원 동의 완료/);
+
+  // 9) 구버전 호환: COMMITTED 상태 및 status 누락/응답 부재 시 instantApply 폴백 유지
+  const legacyCommitted = noticeOf({
+    id: "treq-legacy-committed", status: "COMMITTED", requestType: "SUBSTITUTE", requesterId: "admin", partnerId: "t08",
+    partnerAgreed: true, sourceCell: korCell,
+  }, true);
+  assert.equal(legacyCommitted.title, "대강 즉시 반영 완료");
+
+  const legacyMissingStatusInstant = noticeOf({ id: "treq-legacy-empty-status" }, true);
+  assert.equal(legacyMissingStatusInstant.title, "대강 즉시 반영 완료");
+
+  const nullResponseInstant = noticeOf(null, true);
+  assert.equal(nullResponseInstant.title, "대강 즉시 반영 완료");
+
+  const nullResponseStaging = noticeOf(null, false);
+  assert.equal(nullResponseStaging.title, "대강 승인 대기 등록 완료");
+  assert.match(nullResponseStaging.message, /승인 대기열에 등록/);
 });

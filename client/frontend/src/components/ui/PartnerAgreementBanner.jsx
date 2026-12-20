@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import { ArrowRight, Check, Handshake, X } from "lucide-react";
 import {
   collectCellTeacherIds,
+  formatEmptyMakeupSummary,
   formatMakeupReplaceSummary,
+  isEmptyPeriodMakeupRequest,
   isMakeupReplaceRequest,
 } from "../../features/timetable/makeupReplaceUtils";
 import {
@@ -81,6 +83,15 @@ export default function PartnerAgreementBanner({
         </span>
       );
     }
+    if (isEmptyPeriodMakeupRequest(r)) {
+      const info = formatEmptyMakeupSummary(r, teachersMap);
+      return (
+        <span>
+          <b>{info.date ? `${info.date} ` : ""}{info.className}반 {DAYS[info.dayOfWeek] || ""}{info.period}교시 {info.subject}</b>{" "}
+          · 보강 교사 <b>{info.makeupTeacherNames}</b>
+        </span>
+      );
+    }
     const src = r.sourceCell || {};
     const tgt = r.targetCell || {};
     const srcTeacherIds = collectCellTeacherIds(src);
@@ -108,7 +119,7 @@ export default function PartnerAgreementBanner({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 15, color: "#92400e" }}>
             <Handshake size={16} />{" "}
-            {pending.some((r) => isRescheduleMakeupRequest(r) || isMakeupReplaceRequest(r))
+            {pending.some((r) => isRescheduleMakeupRequest(r) || isMakeupReplaceRequest(r) || isEmptyPeriodMakeupRequest(r))
               ? "내 동의가 필요한 수업교환·보강 요청"
               : "내 동의가 필요한 수업교환 요청"}
             <span className="badge badge-amber" style={{ fontVariantNumeric: "tabular-nums" }}>{pending.length}건</span>
@@ -148,13 +159,18 @@ export default function PartnerAgreementBanner({
                     {isMakeupReplaceRequest(r) && (
                       <span className="badge badge-blue">수업 대체 보강</span>
                     )}
+                    {isEmptyPeriodMakeupRequest(r) && (
+                      <span className="badge badge-blue">빈 교시 보강</span>
+                    )}
                     <b>
                       {r.requesterName} 선생님의{" "}
                       {isRescheduleMakeupRequest(r)
                         ? "보강 일정 재편성 요청"
                         : isMakeupReplaceRequest(r)
                           ? "수업 대체형 보강 요청"
-                          : "수업교환 요청"}
+                          : isEmptyPeriodMakeupRequest(r)
+                            ? "빈 교시 보강 요청"
+                            : "수업교환 요청"}
                     </b>
                     {participants.length > 1 && (
                       <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -234,6 +250,9 @@ export default function PartnerAgreementBanner({
             {isMakeupReplaceRequest(r) && (
               <span className="badge badge-blue">수업 대체 보강</span>
             )}
+            {isEmptyPeriodMakeupRequest(r) && (
+              <span className="badge badge-blue">빈 교시 보강</span>
+            )}
             {participants.length > 1 && (
               <span className="badge badge-gray" style={{ fontVariantNumeric: "tabular-nums" }}>
                 동의 {agreedCount}/{participants.length}명
@@ -246,7 +265,9 @@ export default function PartnerAgreementBanner({
                   ? "보강 일정 재편성 요청"
                   : isMakeupReplaceRequest(r)
                     ? "수업 대체형 보강 요청"
-                    : "수업교환 요청"}
+                    : isEmptyPeriodMakeupRequest(r)
+                      ? "빈 교시 보강 요청"
+                      : "수업교환 요청"}
               </b>{" "}
               · {renderSummary(r)}
             </span>

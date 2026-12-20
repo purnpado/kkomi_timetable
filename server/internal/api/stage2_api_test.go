@@ -10,6 +10,9 @@ import (
 
 // TestStage2APIEndpointsAndPermissions는 전수 탐색, 사전 합의 동의, 일과계 즉시 반영,
 // 창체 고정 편성, 3단계 워크플로우 잠금, 교과 제출·피드백 및 학기 시수 원장 REST API와 권한을 검증합니다.
+// stage2WeekDates는 2026-11-23 주의 요일별 날짜입니다(일회성 대강은 원수업 요일과 같은 날짜여야 함).
+var stage2WeekDates = []string{"", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", ""}
+
 func TestStage2APIEndpointsAndPermissions(t *testing.T) {
 	_, h := newTestServerApp(t)
 	tokAdmin := loginForToken(t, h, "admin", "1234")
@@ -85,8 +88,8 @@ func TestStage2APIEndpointsAndPermissions(t *testing.T) {
 	code, raw = doRecorderReq(t, h, http.MethodPost, "/api/timetable/requests", tokAdmin, map[string]interface{}{
 		"requestType":   "SUBSTITUTE",
 		"scope":         "DATE_ONLY",
-		"sourceDate":    "2026-11-24",
-		"targetDate":    "2026-11-24",
+		"sourceDate":    stage2WeekDates[srcCell.DayOfWeek], // 원수업 요일과 같은 날짜(substitution_source_guard.go)
+		"targetDate":    stage2WeekDates[srcCell.DayOfWeek],
 		"requesterId":   srcCell.TeacherID,
 		"requesterName": "담당교사",
 		"partnerId":     "t06",

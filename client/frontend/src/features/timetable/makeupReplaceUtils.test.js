@@ -6,9 +6,11 @@ import {
   buildMakeupReplaceSubmitPayload,
   canSubmitMakeupReplaceCandidate,
   collectCellTeacherIds,
+  formatEmptyMakeupSummary,
   formatMakeupReplaceSummary,
   getApprovedMakeupApplicationMeta,
   getMakeupReplaceParticipantIds,
+  isEmptyPeriodMakeupRequest,
   isHeldMakeupRequest,
   isMakeupReplaceRequest,
   isMakeupRequest,
@@ -246,4 +248,45 @@ test("resolveHeldMakeupItems와 summarizeHeldMakeups는 원장 보류 계약(hel
   assert.equal(heldSummary.heldCount, 2);
   assert.equal(heldSummary.rowHeldTotal, 2);
   assert.deepEqual(heldSummary.heldIds, ["mk-r1", "mk-e1"]);
+});
+
+test("isEmptyPeriodMakeupRequest는 빈 교시 보강만 판별하고 수업 대체형·재편성·교환·대강을 제외한다", () => {
+  assert.equal(isEmptyPeriodMakeupRequest({ requestType: "MAKEUP_CLASS", makeupMode: "" }), true);
+  assert.equal(isEmptyPeriodMakeupRequest({ requestType: "MAKEUP_CLASS" }), true);
+  assert.equal(
+    isEmptyPeriodMakeupRequest({ requestType: "MAKEUP_CLASS", makeupMode: "REPLACE_LESSON" }),
+    false
+  );
+  assert.equal(
+    isEmptyPeriodMakeupRequest({ requestType: "MAKEUP_CLASS", reschedulesMakeupId: "mk-1" }),
+    false
+  );
+  assert.equal(isEmptyPeriodMakeupRequest({ requestType: "SUBSTITUTE" }), false);
+  assert.equal(isEmptyPeriodMakeupRequest({ requestType: "SWAP" }), false);
+  assert.equal(isEmptyPeriodMakeupRequest(null), false);
+});
+
+test("formatEmptyMakeupSummary는 sourceCell이 비어 있어도 targetCell 기준으로 날짜·학급·교시·과목·교사를 반환한다", () => {
+  const teachersMap = {
+    t02: { id: "t02", name: "김수학" },
+    t03: { id: "t03", name: "박협력" },
+  };
+  const info = formatEmptyMakeupSummary(
+    {
+      requestType: "MAKEUP_CLASS",
+      targetDate: "2026-12-21",
+      requesterId: "t01",
+      requesterName: "이국어",
+      sourceCell: { className: "", period: 0, subject: "" },
+      targetCell: { className: "1-1", dayOfWeek: 0, period: 7, subject: "수학", teacherId: "t02", coTeacherId: "t03", room: "1-1" },
+    },
+    teachersMap
+  );
+  assert.equal(info.date, "2026-12-21");
+  assert.equal(info.dayOfWeek, 1); // 2026-12-21 월요일 자동 추론
+  assert.equal(info.period, 7);
+  assert.equal(info.className, "1-1");
+  assert.equal(info.subject, "수학");
+  assert.equal(info.makeupTeacherNames, "김수학·박협력");
+  assert.equal(info.room, "1-1");
 });

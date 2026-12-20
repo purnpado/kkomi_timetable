@@ -41,7 +41,7 @@ func TestMakeupLinkOnCreditRaise(t *testing.T) {
 	approveDiff := func(id, cls string) protocol.TimetableChangeRequest {
 		t.Helper()
 		rq, err := svc.SubmitRequest(protocol.TimetableChangeRequest{
-			ID: id, RequestType: "SUBSTITUTE", Scope: "DATE_ONLY", TargetDate: day(-20),
+			ID: id, RequestType: "SUBSTITUTE", Scope: "DATE_ONLY", TargetDate: weekdayOnOrBefore(time.Now().AddDate(0, 0, -20), time.Tuesday), // 원수업(화) 요일
 			RequesterID: kor.ID, RequesterName: kor.Name, PartnerID: sci.ID, PartnerName: sci.Name, SourceCell: cellOf(cls), Reason: "연수",
 		})
 		if err != nil {
@@ -242,7 +242,7 @@ func TestMakeupLinkOnPolicyApply(t *testing.T) {
 	cell := protocol.TimetableCell{ID: "c-mp-1", DayOfWeek: 3, Period: 2, ClassName: "1-9", Grade: 1, Subject: "국어", TeacherID: kor.ID}
 	_ = store.SaveRecord("timetable_cells", cell.ID, cell)
 	sub, _ := svc.SubmitRequest(protocol.TimetableChangeRequest{ID: "req-mp-sub", RequestType: "SUBSTITUTE", Scope: "DATE_ONLY",
-		TargetDate: time.Now().AddDate(0, 0, -10).Format("2006-01-02"), RequesterID: kor.ID, RequesterName: kor.Name,
+		TargetDate: weekdayOnOrBefore(time.Now().AddDate(0, 0, -10), time.Wednesday), RequesterID: kor.ID, RequesterName: kor.Name, // 원수업(수) 요일
 		PartnerID: sci.ID, PartnerName: sci.Name, SourceCell: cell, Reason: "병가"})
 	if _, err := svc.CommitRequestWithOptions(sub.ID, "t02", "이수업", true, "", true, "긴급"); err != nil {
 		t.Fatalf("대강 승인 실패: %v", err)

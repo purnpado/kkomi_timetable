@@ -289,3 +289,57 @@ export function partitionNotHeldSourceRequests(requests = []) {
   }
   return { pending, held, notHeld, all };
 }
+
+// buildApprovedMakeupReplaceAlertItems는 승인된 수업 대체형 보강 목록 상단 AlertBox 안내 항목을 생성합니다.
+// 적용 보류 건수와 미실시 정정(NOT_HELD) 건수, 원수업 실시 확인 상태(미확인·미실시·실시)를 구분해 표시합니다.
+export function buildApprovedMakeupReplaceAlertItems({ heldCount = 0, notHeldRequests = [] } = {}) {
+  const safeHeldCount = Math.max(0, Number(heldCount) || 0);
+  const part = partitionNotHeldSourceRequests(notHeldRequests);
+  const notHeldCount = part.all.length;
+  const sourcePendingCount = part.pending.length;
+  const sourceNotHeldCount = part.notHeld.length;
+  const sourceHeldCount = part.held.length;
+
+  const items = [];
+  if (safeHeldCount > 0) {
+    items.push({
+      badge: `적용 보류 ${safeHeldCount}건 · 미반영`,
+      tone: "red",
+      message:
+        "실제 시간표에 반영되지 못한 보류 항목은 학기 원장의 추가 시수·예정·실시 및 내어준 수업 참고 집계에서 제외되었습니다.",
+    });
+  }
+  if (notHeldCount > 0) {
+    items.push({
+      badge: `미실시 정정 ${notHeldCount}건 (NOT_HELD)`,
+      tone: "red",
+      message:
+        "날짜 경과 후 일과계가 미실시로 정정한 보강은 기록이 보존되며 학기 원장 시수·연결 대강 보충·나이스 입력에서 제외되었습니다.",
+    });
+  }
+  if (sourcePendingCount > 0) {
+    items.push({
+      badge: `원수업 실시 확인 필요 ${sourcePendingCount}건`,
+      tone: "amber",
+      message:
+        "내어준 원수업의 실제 진행 여부가 아직 확인되지 않아 시간표·원장·나이스 일괄 자료에서 확인 필요로 구분됩니다.",
+    });
+  }
+  if (sourceNotHeldCount > 0) {
+    items.push({
+      badge: `원수업 미실시 확인 ${sourceNotHeldCount}건`,
+      tone: "red",
+      message:
+        "일과계가 원수업도 진행되지 않음으로 확인한 교시는 시간표·나이스 일괄 자료·교사별 시수 합계에서 제외됩니다(원장은 설정된 기준에 따라 반영).",
+    });
+  }
+  if (sourceHeldCount > 0) {
+    items.push({
+      badge: `원수업 실시 확인 ${sourceHeldCount}건`,
+      tone: "green",
+      message:
+        "일과계가 원수업이 실제 진행된 것으로 확인한 교시는 시간표·나이스 일괄 자료·교사별 시수 합계에서 정상 수업으로 집계됩니다.",
+    });
+  }
+  return items;
+}

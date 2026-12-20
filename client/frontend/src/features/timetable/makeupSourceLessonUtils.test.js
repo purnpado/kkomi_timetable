@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  buildApprovedMakeupReplaceAlertItems,
   buildSourceLessonConfirmPayload,
   canConfirmSourceLesson,
   formatSourceLessonConfirmError,
@@ -133,4 +134,95 @@ test("getSourceLessonStateMeta·getSourceLessonActionMeta·getLatestSourceLesson
     sourceLessonHistory: [{ action: "HELD", decidedAt: "2026-04-07 09:00:00" }, { action: "CLEAR", decidedAt: "2026-04-07 10:00:00" }],
   });
   assert.equal(latest.action, "CLEAR");
+});
+
+test("buildApprovedMakeupReplaceAlertItems는 원수업 HELD 단건 시 확인 필요·미확정 경고를 표시하지 않는다", () => {
+  const items = buildApprovedMakeupReplaceAlertItems({
+    heldCount: 0,
+    notHeldRequests: [{ ...baseNotHeldReplace, id: "h1", sourceLessonResult: "HELD" }],
+  });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].badge, "미실시 정정 1건 (NOT_HELD)");
+  assert.equal(items[0].tone, "red");
+  assert.equal(items[1].badge, "원수업 실시 확인 1건");
+  assert.equal(items[1].tone, "green");
+  assert.match(items[1].message, /정상 수업으로 집계/);
+  for (const item of items) {
+    assert.doesNotMatch(item.badge, /확인 필요/);
+    assert.doesNotMatch(item.message, /미확정|확인 필요/);
+  }
+});
+
+test("buildApprovedMakeupReplaceAlertItems는 원수업 NOT_HELD·미확인 단건과 빈 상태를 정확히 구분한다", () => {
+  assert.deepEqual(buildApprovedMakeupReplaceAlertItems({ heldCount: 0, notHeldRequests: [] }), []);
+
+  const notHeldOnly = buildApprovedMakeupReplaceAlertItems({
+    heldCount: 0,
+    notHeldRequests: [{ ...baseNotHeldReplace, id: "n1", sourceLessonResult: "NOT_HELD" }],
+  });
+  assert.deepEqual(
+    notHeldOnly.map((it) => [it.badge, it.tone]),
+    [
+      ["미실시 정정 1건 (NOT_HELD)", "red"],
+      ["원수업 미실시 확인 1건", "red"],
+    ]
+  );
+  for (const item of notHeldOnly) {
+    assert.doesNotMatch(item.badge, /확인 필요/);
+  }
+
+  const pendingOnly = buildApprovedMakeupReplaceAlertItems({
+    heldCount: 0,
+    notHeldRequests: [{ ...baseNotHeldReplace, id: "p1", sourceLessonResult: "" }],
+  });
+  assert.deepEqual(
+    pendingOnly.map((it) => [it.badge, it.tone]),
+    [
+      ["미실시 정정 1건 (NOT_HELD)", "red"],
+      ["원수업 실시 확인 필요 1건", "amber"],
+    ]
+  );
+});
+
+test("buildApprovedMakeupReplaceAlertItems는 적용 보류와 원수업 HELD/NOT_HELD/미확인 혼합 건수를 정확히 구분한다", () => {
+  const mixed = buildApprovedMakeupReplaceAlertItems({
+    heldCount: 2,
+    notHeldRequests: [
+      { ...baseNotHeldReplace, id: "p1", sourceLessonResult: "" },
+      { ...baseNotHeldReplace, id: "n1", sourceLessonResult: "not_held" },
+      { ...baseNotHeldReplace, id: "n2", sourceLessonResult: "NOT_HELD" },
+      { ...baseNotHeldReplace, id: "h1", sourceLessonResult: " held " },
+      { ...baseNotHeldReplace, id: "h2", sourceLessonResult: "HELD" },
+      { ...baseNotHeldReplace, id: "h3", sourceLessonResult: "HELD" },
+      // 대상 외(승인 상태, 빈 교시 보강)는 제외되어야 함
+      { ...baseNotHeldReplace, id: "ignored-approved", status: "APPROVED", sourceLessonResult: "" },
+      { ...baseNotHeldReplace, id: "ignored-free", makeupMode: "", sourceLessonResult: "" },
+    ],
+  });
+  assert.deepEqual(
+    mixed.map((it) => [it.badge, it.tone]),
+    [
+      ["적용 보류 2건 · 미반영", "red"],
+      ["미실시 정정 6건 (NOT_HELD)", "red"],
+      ["원수업 실시 확인 필요 1건", "amber"],
+      ["원수업 미실시 확인 2건", "red"],
+      ["원수업 실시 확인 3건", "green"],
+    ]
+  );
+
+  const confirmedMix = buildApprovedMakeupReplaceAlertItems({
+    heldCount: 0,
+    notHeldRequests: [
+      { ...baseNotHeldReplace, id: "n1", sourceLessonResult: "NOT_HELD" },
+      { ...baseNotHeldReplace, id: "h1", sourceLessonResult: "HELD" },
+    ],
+  });
+  assert.deepEqual(
+    confirmedMix.map((it) => [it.badge, it.tone]),
+    [
+      ["미실시 정정 2건 (NOT_HELD)", "red"],
+      ["원수업 미실시 확인 1건", "red"],
+      ["원수업 실시 확인 1건", "green"],
+    ]
+  );
 });

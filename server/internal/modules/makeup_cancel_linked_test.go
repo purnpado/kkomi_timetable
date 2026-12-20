@@ -124,7 +124,7 @@ func TestLinkedMakeupCancelGuard(t *testing.T) {
 	if err != nil || len(res.CancelledMakeupIDs) != 1 {
 		t.Fatalf("정합성 위반이 없으면 연동 취소가 되어야 합니다: %+v, err=%v", res, err)
 	}
-	if mk := load("req-lmc-replace"); mk.Status != protocol.StatusCancelled || len(mk.MakeupLinkHistory) != 1 || mk.MakeupLinkHistory[0].Reason == "" {
+	if mk := load("req-lmc-replace"); mk.Status != protocol.StatusCancelled || len(mk.MakeupLinkHistory) != 1 || mk.MakeupLinkHistory[0].Reason == "" || mk.MakeupLinkHistory[0].DecidedByID == "" {
 		t.Fatalf("연동 취소 기록(사유 포함)은 저장소에 보존되어야 합니다: %+v", mk)
 	}
 	mu.Lock()
@@ -138,7 +138,7 @@ func TestLinkedMakeupCancelGuard(t *testing.T) {
 			got = &p
 		}
 	}
-	if got == nil || len(got.MakeupLinkHistory) != 1 || got.MakeupLinkHistory[0].Reason != "" || got.CreditDecision != nil || got.CreditHistory != nil {
+	if got == nil || len(got.MakeupLinkHistory) != 1 || got.MakeupLinkHistory[0].Reason != "" || got.MakeupLinkHistory[0].DecidedBy != "" || got.MakeupLinkHistory[0].DecidedByID != "" || got.CreditDecision != nil || got.CreditHistory != nil {
 		t.Fatalf("연동 취소 알림 자료에서 처리 사유·인정 판정을 지워야 합니다: %+v", got)
 	}
 }

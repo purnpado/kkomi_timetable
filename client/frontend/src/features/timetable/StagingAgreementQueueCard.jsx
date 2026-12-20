@@ -2,7 +2,13 @@ import React from "react";
 import { AlertTriangle, Check, CheckSquare, Handshake, RotateCcw, Trash2, X } from "lucide-react";
 import { getRequestParticipants, isRequestAllParticipantsAgreed } from "../../components/ui/PartnerAgreementBanner";
 import { HelpTip } from "../../components/ui/SmartVisualKit";
-import { collectCellTeacherIds, formatMakeupReplaceSummary, isMakeupReplaceRequest } from "./makeupReplaceUtils";
+import {
+  collectCellTeacherIds,
+  formatEmptyMakeupSummary,
+  formatMakeupReplaceSummary,
+  isEmptyPeriodMakeupRequest,
+  isMakeupReplaceRequest,
+} from "./makeupReplaceUtils";
 import {
   getRescheduleNextSummary,
   getRescheduleOriginalSummary,
@@ -62,17 +68,20 @@ export default function StagingAgreementQueueCard({
             });
             const isMakeupReplace = isMakeupReplaceRequest(r);
             const isReschedule = isRescheduleMakeupRequest(r);
+            const isEmptyMakeup = isEmptyPeriodMakeupRequest(r);
             const mrInfo = isMakeupReplace ? formatMakeupReplaceSummary(r, teachersMap) : null;
+            const emInfo = isEmptyMakeup ? formatEmptyMakeupSummary(r, teachersMap) : null;
             const rsOrig = isReschedule ? getRescheduleOriginalSummary(r, allRequests, teachersMap) : null;
             const rsNext = isReschedule ? getRescheduleNextSummary(r, teachersMap) : null;
             const srcTeacherIds = collectCellTeacherIds(r.sourceCell);
             const showSrcTeachers =
               !isMakeupReplace &&
               !isReschedule &&
+              !isEmptyMakeup &&
               (srcTeacherIds.length > 1 || (srcTeacherIds.length === 1 && srcTeacherIds[0] !== String(r.requesterId || "").trim()));
             const srcTeacherLabel = showSrcTeachers ? formatRequestCellTeachers(r.sourceCell, teachersMap, "") : "";
             const tgtTeacherLabel =
-              !isMakeupReplace && !isReschedule
+              !isMakeupReplace && !isReschedule && !isEmptyMakeup
                 ? formatRequestCellTeachers(r.targetCell, teachersMap, r.partnerName || "")
                 : "";
             const memoText = String(r.agreementNote || "").trim();
@@ -113,6 +122,9 @@ export default function StagingAgreementQueueCard({
                         <span className="badge badge-amber">여유 수동확인 필요</span>
                       </>
                     )}
+                    {isEmptyMakeup && (
+                      <span className="badge badge-blue">빈 교시 보강</span>
+                    )}
                     {isReschedule ? (
                       <span style={{ fontVariantNumeric: "tabular-nums" }}>
                         기존 {rsOrig.date || "-"} {rsOrig.period}교시({rsOrig.makeupTeacherNames}) → <b>새 {rsNext.date || "-"} {rsNext.period}교시 {rsNext.className}반 {rsNext.subject}</b>({rsNext.makeupTeacherNames})
@@ -122,6 +134,11 @@ export default function StagingAgreementQueueCard({
                       <span>
                         <b>{mrInfo.className}반 {mrInfo.period}교시</b>{" "}
                         원수업 {mrInfo.donorSubject}({mrInfo.donorTeacherNames}) → <b>보강 {mrInfo.makeupSubject}({mrInfo.makeupTeacherNames})</b>
+                      </span>
+                    ) : isEmptyMakeup ? (
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                        <b>{emInfo.className}반 {emInfo.period}교시 {emInfo.subject}</b> · 보강 교사 <b>{emInfo.makeupTeacherNames}</b>
+                        {r.requesterName && r.requesterName !== emInfo.makeupTeacherNames ? ` (신청: ${r.requesterName})` : ""}
                       </span>
                     ) : (
                       <span>

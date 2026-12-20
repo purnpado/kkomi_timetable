@@ -27,7 +27,11 @@ import {
   isCancelledByReschedule,
 } from "./makeupRescheduleUtils";
 import { buildOverlayHoldMap, getLinkedSubstitutionHoldForRequest } from "./overlayHoldUtils";
-import { getEffectiveSourceLessonResult, getSourceLessonStateMeta } from "./makeupSourceLessonUtils";
+import {
+  buildApprovedMakeupReplaceAlertItems,
+  getEffectiveSourceLessonResult,
+  getSourceLessonStateMeta,
+} from "./makeupSourceLessonUtils";
 
 const DAYS = ["", "월", "화", "수", "목", "금", "토", "일"];
 
@@ -96,10 +100,27 @@ export default function ApprovedMakeupReplaceListCard({
       });
   }, [requests, teachersMap, heldIdSet, heldLinkedIdSet, overlayHoldMap, todayISO, isAdmin, user?.id]);
 
-  const notHeldCount = items.filter((item) => item.notHeld).length;
-  const cancelledCount = items.filter((item) => item.cancelled).length;
-  const heldCount = items.filter((item) => !item.notHeld && !item.cancelled && item.meta.held).length;
-  const activeCount = items.length - heldCount - notHeldCount - cancelledCount;
+  const { notHeldCount, cancelledCount, heldCount, activeCount, alertItems } = useMemo(() => {
+    const notHeldReqs = [];
+    let cancelledCnt = 0;
+    let heldCnt = 0;
+    for (const item of items) {
+      if (item.notHeld) notHeldReqs.push(item.req);
+      else if (item.cancelled) cancelledCnt += 1;
+      else if (item.meta.held) heldCnt += 1;
+    }
+    const notHeldCnt = notHeldReqs.length;
+    return {
+      notHeldCount: notHeldCnt,
+      cancelledCount: cancelledCnt,
+      heldCount: heldCnt,
+      activeCount: items.length - heldCnt - notHeldCnt - cancelledCnt,
+      alertItems: buildApprovedMakeupReplaceAlertItems({
+        heldCount: heldCnt,
+        notHeldRequests: notHeldReqs,
+      }),
+    };
+  }, [items]);
   const selectedNotHeldRequest = useMemo(
     () => (requests || []).find((r) => r.id === selectedNotHeldId) || null,
     [requests, selectedNotHeldId]
@@ -149,32 +170,11 @@ export default function ApprovedMakeupReplaceListCard({
         </div>
       </div>
 
-      {(heldCount > 0 || notHeldCount > 0) && (
+      {alertItems.length > 0 && (
         <AlertBox
           tone="amber"
           title="원장 집계·나이스 입력에서 제외된 수업 대체형 보강이 있습니다"
-          items={[
-            ...(heldCount > 0
-              ? [
-                  {
-                    badge: `적용 보류 ${heldCount}건 · 미반영`,
-                    tone: "red",
-                    message:
-                      "실제 시간표에 반영되지 못한 보류 항목은 학기 원장의 추가 시수·예정·실시 및 내어준 수업 참고 집계에서 제외되었습니다.",
-                  },
-                ]
-              : []),
-            ...(notHeldCount > 0
-              ? [
-                  {
-                    badge: `미실시 정정 ${notHeldCount}건 · 원수업 실시 확인 필요`,
-                    tone: "amber",
-                    message:
-                      "날짜 경과 후 일과계가 미실시로 정정한 항목은 원장 시수·나이스 입력에서 제외되며, 내어준 원수업은 실제 진행 여부가 미확정이라 '원수업 실시 확인 필요'로 표시됩니다.",
-                  },
-                ]
-              : []),
-          ]}
+          items={alertItems}
         />
       )}
 
